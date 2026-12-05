@@ -1,11 +1,12 @@
 import { promises as fsp } from 'node:fs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import { isSensitivePath } from '@orquestador/claude';
-import { CHECK_TIMEOUT_SEC, clipMiddle, redactString, type CheckResult, type RunEvent, type StepCheck } from '@orquestador/core';
+import { CHECK_TIMEOUT_SEC, clipMiddle, redactString, type CheckResult, type GitAction, type ReviewDraft, type RunEvent, type StepCheck } from '@orquestador/core';
 import { checkRunnerFor } from '../checks';
 import type { ProjectStore } from '@orquestador/store';
 import { CHANNELS, type RunAction, type StartRunRequest } from '@orquestador/editor';
-import { Batcher, type RunService } from '@orquestador/runtime';
+import { Batcher, type GitService, type RunService } from '@orquestador/runtime';
+import { reviewTokenKey } from '../composition';
 import { MAX_ATTACHMENT_BYTES, MAX_INPUT_FILES, StoreError } from '@orquestador/store';
 import { UNHANDLED, requireRuns, requireStore, type HandlerState } from './state';
 
@@ -29,10 +30,51 @@ async function subscribe(h: HandlerState, runId: string, fromSeq: number): Promi
   return backlog;
 }
 
+/** El git del proyecto abierto, para el visor [R98.1]. */
+function requireGit(h: HandlerState): GitService {
+  const git = requireRuns(h).git;
+  if (!git) throw new StoreError('unavailable', 'Este proyecto no tiene control de versiones');
+  return git;
+}
+
 export async function handleRuns(h: HandlerState, channel: string, arg: unknown): Promise<unknown> {
   switch (channel) {
     case CHANNELS.startRun:
       return requireRuns(h).submit(arg as StartRunRequest);
+    case CHANNELS.gitOverview:
+      return (await requireRuns(h).git?.overview()) ?? null;
+    case CHANNELS.gitHistory:
+      return requireGit(h).history((arg as { limit?: number }).limit ?? 200);
+    case CHANNELS.gitDiff:
+      // Lo que puede llevar secretos no llega a la interfaz, como en el visor de ficheros [R98.3].
+      if (isSensitivePath((arg as { path: string }).path)) return 'Este archivo puede contener secretos: no se enseña.';
+      return requireGit(h).diff((arg as { path: string }).path);
+    case CHANNELS.gitAct: {
+      const git = requireGit(h);
+      const action = arg as GitAction;
+      // Un commit se lleva todo lo que haya: si hay algo nuevo que puede llevar secretos, no se hace desde aquí [R98.10].
+      if (action.kind === 'commit') {
+        const risky = ((await git.overview())?.changes ?? []).filter((c) => (c.status === 'untracked' || c.status === 'added') && isSensitivePath(c.path)).map((c) => c.path);
+        if (risky.length > 0) throw new StoreError('invalid', `No se hace el commit: ${risky.slice(0, 3).join(', ')} puede llevar secretos y entraría en él. Añádelo a .gitignore, o haz el commit en la terminal.`);
+      }
+      return git.act(action);
+    }
+    case CHANNELS.gitReviews:
+      return (await requireRuns(h).git?.reviews()) ?? null;
+    case CHANNELS.gitCreateReview:
+      return requireGit(h).createReview(arg as ReviewDraft);
+    case CHANNELS.setReviewToken:
+    case CHANNELS.clearReviewToken: {
+      // El token es del servidor de `origin` de ahora: se guarda cifrado y no vuelve a la interfaz [R99.8].
+      const remote = await requireGit(h).remote();
+      if (!remote) throw new StoreError('invalid', 'Este repositorio no tiene un origin de GitHub ni de GitLab');
+      if (!h.deps.mcpVault) throw new StoreError('unavailable', 'No hay almacén seguro para guardar el token');
+      if (channel === CHANNELS.setReviewToken) await h.deps.mcpVault.set(reviewTokenKey(remote.host), 'token', (arg as { token: string }).token);
+      else await h.deps.mcpVault.remove(reviewTokenKey(remote.host));
+      return null;
+    }
+    case CHANNELS.gitGuard:
+      return requireRuns(h).gitGuard((arg as { diagramId: string }).diagramId);
     case CHANNELS.listQueue:
       return requireRuns(h).queued();
     case CHANNELS.unqueue:
@@ -82,7 +124,7 @@ export async function handleRuns(h: HandlerState, channel: string, arg: unknown)
       return requireRuns(h).saveMemoryEntry(entry, by ?? 'user');
     }
     case CHANNELS.tryCheck:
-      return tryCheck(requireStore(h), h.root ?? requireStore(h).paths.root, arg as StepCheck);
+      return tryCheck(requireStore(h), arg as StepCheck);
     case CHANNELS.controlRun: {
       const { runId, action } = arg as { runId: string; action: RunAction };
       const runs = requireRuns(h);
@@ -165,8 +207,8 @@ export async function handleRuns(h: HandlerState, channel: string, arg: unknown)
  * «Ejecutar ahora» desde el lateral [R75.24]: la persona escribe y lanza el comando, así que queda aprobado. Las que
  * miran la salida del paso solo se pueden probar al ejecutarlo.
  */
-export async function tryCheck(store: ProjectStore, root: string, check: StepCheck): Promise<CheckResult> {
-  const runner = checkRunnerFor(store, root);
+export async function tryCheck(store: ProjectStore, check: StepCheck): Promise<CheckResult> {
+  const runner = checkRunnerFor(store);
   const started = Date.now();
   const base = { checkId: check.id, label: check.label, kind: check.kind };
   if (check.kind === 'command') {

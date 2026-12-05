@@ -1,5 +1,5 @@
-import type { AgentDefinition, AppSettings, ContextDefinition, Diagram, ImportPlan, LibraryFolders, McpServerDefinition, Orchestrator, RecentView, RunEvent, RunHandle, SkillDefinition, SourceTree } from '@orquestador/core';
-import type { ApiResult, AssistantMessage, ConnectionResult, DraftRequest, DraftResult, FilePreview, McpTestResult, ProjectApi, RunSummary, TerminalProgram } from '@orquestador/editor';
+import type { AgentDefinition, AppSettings, ContextDefinition, Diagram, GitAction, GitChoice, GitState, ReviewDraft, ImportPlan, LibraryFolders, McpServerDefinition, Orchestrator, RecentView, RunEvent, RunHandle, SkillDefinition, SourceTree } from '@orquestador/core';
+import type { ApiResult, AssistantMessage, ConnectionResult, DraftRequest, DraftResult, FilePreview, GitHistoryView, GitOverviewView, GitReviewsView, McpTestResult, ProjectApi, RunSummary, TerminalProgram } from '@orquestador/editor';
 
 export interface MemoryApiOptions {
   /** Simula unos ajustes que estaban dañados [R89.6]. */
@@ -29,8 +29,16 @@ export interface MemoryApiOptions {
   skillFiles?: Record<string, Record<string, string>>;
   /** Archivos que «elegirá» el usuario al añadir referencias; sin ellos el diálogo se cancela [R24.9]. */
   pickedFiles?: SourceTree;
-  /** Carpeta que «elegirá» el usuario como carpeta de trabajo; sin ella el diálogo se cancela [R31.1]. */
-  workFolderPick?: { name: string; files: number };
+  /** La carpeta del proyecto; `separate` simula un proyecto antiguo sin unir [R96.2][R96.4]. */
+  workFolder?: { name: string; files: number; separate?: boolean };
+  /** Git simulado de la carpeta del proyecto para la guarda de rama; sin él, no hay repositorio [R97.2]. */
+  git?: { state: GitState; suggested?: string; otherRuns?: number };
+  /** Repositorio simulado para la sección «Versiones»; sin él, la carpeta no es un repositorio [R98.2]. */
+  repo?: { overview: GitOverviewView; history?: GitHistoryView; diffs?: Record<string, string>; actError?: string; /** PR o MR simuladas; sin ellas, `origin` no es de GitHub ni GitLab [R99.7]. */ reviews?: GitReviewsView; reviewError?: string };
+  /** Motivo con el que falla «Unir» [R96.6]. */
+  joinError?: string;
+  /** La opción «Orquestador y git»; sin ella no se ofrece [R96.9]. */
+  gitIgnore?: { available: boolean; exists: boolean; mode: 'shared' | 'all' };
   /** Lo que devuelven «Adjuntar» y «Del proyecto…» (en los tests) [R48.3]. */
   attachPick?: { name: string; size: number }[];
   projectPick?: { path: string; size: number }[];
@@ -89,6 +97,13 @@ export type MemoryApi = ProjectApi & {
   terminalOutput(id: string, data: string): void;
   /** Lo que la interfaz devolvió a Claude por cada herramienta (para comprobar que no lleva secretos) [R30.12]. */
   assistantResults: { name: string; ok: boolean; result: unknown }[];
+  /** Elección de rama de cada lanzamiento, en orden [R97.3]. */
+  gitChoices: (GitChoice | undefined)[];
+  /** Acciones de git hechas desde el visor o el asistente, en orden [R98.6]. */
+  gitActions: GitAction[];
+  /** Revisiones abiertas desde el visor o el asistente, y los tokens guardados (nunca se devuelven) [R99.8]. */
+  reviewDrafts: ReviewDraft[];
+  reviewTokens: string[];
   /** Mensajes que recibió el asistente en cada turno. */
   assistantTurns: AssistantMessage[][];
 };

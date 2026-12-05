@@ -1,8 +1,9 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { GitCli, connectReviewHost, type CliRunner, type FetchFn } from '@orquestador/git';
 import { MEMORY_SERVER, claudePathPolicy, createClaudeEngine, type AppToolDef, type ClaudeEnvironment, type CreateAppServer, type QueryFn } from '@orquestador/claude';
 import { agentsTotal, defaultSettings, searchMemory, type MemoryEntry } from '@orquestador/core';
-import type { AppSettings, LibraryReader, Orchestrator } from '@orquestador/core';
+import type { AppSettings, BranchGuardPort, LibraryReader, Orchestrator } from '@orquestador/core';
 import { AppResources, createEngineOrchestrator, snapshotLibrary, withBuiltinAgents, type RunPorts, type RunSnapshots } from '@orquestador/runtime';
 import { ProjectStore, libraryReaderOf, runRepositoryOf } from '@orquestador/store';
 import { BranchSpaceManager, cleanupBranchSpaces, workspaceFiles } from '@orquestador/workspace';
@@ -44,7 +45,7 @@ export const stepSpaceDir = (runId: string, key: string): string | undefined => 
 /** Espacios de las ramas en paralelo de una ejecución; se olvidan al cerrarlos todos [R73.2][R73.18]. */
 export function branchSpacesFor(ctx: Pick<OrchestratorContext, 'store' | 'projectRoot' | 'spacesRoot'>) {
   return (runId: string): BranchSpaceManager => {
-    const m = new BranchSpaceManager({ workRoot: async () => (await ctx.store.getWorkFolder()) ?? ctx.projectRoot, runDir: ctx.store.paths.runDir(runId), spacesRoot: ctx.spacesRoot ?? path.join(tmpdir(), 'orquestador-spaces') });
+    const m = new BranchSpaceManager({ workRoot: () => ctx.store.getWorkFolder(), runDir: ctx.store.paths.runDir(runId), spacesRoot: ctx.spacesRoot ?? path.join(tmpdir(), 'orquestador-spaces') });
     liveSpaces.set(runId, m);
     const closeAll = m.closeAll.bind(m);
     m.closeAll = async () => {
@@ -100,13 +101,13 @@ export function claudeEnvironment(ctx: OrchestratorContext): ClaudeEnvironment {
  * Devuelve al punto de partida lo que tocó un intento fallido [R71.10]: lo modificado desde la copia de la ejecución
  * (R31.6) y lo creado se borra. Nunca sale de la carpeta de trabajo.
  */
-export function restoreAttemptFiles(store: Pick<ProjectStore, 'restoreBackup' | 'getWorkFolder'>, projectRoot: string) {
+export function restoreAttemptFiles(store: Pick<ProjectStore, 'restoreBackup' | 'getWorkFolder'>) {
   return async (runId: string, files: { path: string; change?: 'created' | 'modified' }[], dir?: string) => {
     const restored: string[] = [];
     const removed: string[] = [];
     const failed: { path: string; reason: string }[] = [];
     // En una rama aislada se devuelve en su espacio [R73.8].
-    const root = path.resolve(dir ?? (await store.getWorkFolder()) ?? projectRoot);
+    const root = path.resolve(dir ?? (await store.getWorkFolder()));
     for (const f of files) {
       const abs = path.resolve(root, ...f.path.split('/'));
       if (abs !== root && !abs.startsWith(root + path.sep)) {
@@ -136,14 +137,37 @@ export const appResources = new AppResources({ maxAgents: () => agentsTotal(appS
 export function composeOrchestrator(ctx: OrchestratorContext, query: QueryFn): Orchestrator {
   appSettings = ctx.settings;
   return createEngineOrchestrator(
-    { ...(ctx.secretValues ? { secretValues: ctx.secretValues } : {}), library: libraryOf(ctx), settings: ctx.settings, resources: appResources, restoreFiles: restoreAttemptFiles(ctx.store, ctx.projectRoot), spaces: branchSpacesFor(ctx), checkRunner: checkRunnerFor(ctx.store, ctx.projectRoot, ctx.checksApprovalsFile), evidence: evidenceFor(ctx.store, ctx.projectRoot) },
+    { ...(ctx.secretValues ? { secretValues: ctx.secretValues } : {}), library: libraryOf(ctx), settings: ctx.settings, resources: appResources, restoreFiles: restoreAttemptFiles(ctx.store), spaces: branchSpacesFor(ctx), checkRunner: checkRunnerFor(ctx.store, ctx.checksApprovalsFile), evidence: evidenceFor(ctx.store) },
     [createClaudeEngine(claudeEnvironment(ctx), query)],
   );
 }
 
 /** Puertos del servicio de ejecución para un proyecto [R56.5]. */
-export function composeRunPorts(store: ProjectStore): RunPorts {
-  return { runs: runRepositoryOf(store), library: libraryReaderOf(store), policy: claudePathPolicy, files: workspaceFiles, stepDir: stepSpaceDir, memory: { load: () => store.loadProjectMemory(), save: (entries) => store.saveProjectMemory(entries) } };
+/** Git de la carpeta del proyecto; apagado (motor simulado) se comporta como una carpeta sin repositorio [R97.1]. */
+export function projectGit(store: Pick<ProjectStore, 'getWorkFolder'>, enabled: () => boolean = () => true): BranchGuardPort {
+  const cli = new GitCli(() => store.getWorkFolder());
+  return {
+    state: async () => (enabled() ? cli.state() : { repo: false, dirty: 0, branches: [] }),
+    createBranch: (name, from) => cli.createBranch(name, from),
+    stash: (label) => cli.stash(label),
+  };
+}
+
+/** Clave del token de las PR o MR de un servidor en el almacén cifrado [R99.8]. */
+export const reviewTokenKey = (host: string): string => `review:${host.toLowerCase()}`;
+
+export interface ReviewDeps {
+  /** Token guardado para ese servidor, si lo hay. */
+  token?: (host: string) => Promise<string | undefined>;
+  run?: CliRunner;
+  fetch?: FetchFn;
+}
+
+export function composeRunPorts(store: ProjectStore, opts: { git?: () => boolean; reviews?: ReviewDeps } = {}): RunPorts {
+  return { runs: runRepositoryOf(store), library: libraryReaderOf(store), policy: claudePathPolicy, files: workspaceFiles, stepDir: stepSpaceDir, memory: { load: () => store.loadProjectMemory(), save: (entries) => store.saveProjectMemory(entries) }, git: projectGit(store, opts.git), repo: new GitCli(() => store.getWorkFolder()),
+    // El token solo se lee para el servidor de `origin`, y solo viaja a él [R99.5].
+    reviews: async (repo) => connectReviewHost(repo, { cwd: await store.getWorkFolder(), token: await opts.reviews?.token?.(repo.host), ...(opts.reviews?.run ? { run: opts.reviews.run } : {}), ...(opts.reviews?.fetch ? { fetch: opts.reviews.fetch } : {}) }),
+  };
 }
 
 /** Biblioteca del proyecto sin copias, para listar trabajos [R52.4]. */

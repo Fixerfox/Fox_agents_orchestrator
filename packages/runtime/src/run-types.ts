@@ -1,5 +1,6 @@
 import type { ProjectMemoryPort } from './run-memory';
-import type { DeliverableSpec, Diagram, LibraryReader, Payload, PathPolicy, RunHandle, RunOptions, RunRepository, WorkspaceFiles, UnansweredPolicy } from '@orquestador/core';
+import type { ReviewConnector } from './git-service';
+import type { BranchGuardPort, DeliverableSpec, Diagram, GitChoice, VersionControl, LibraryReader, Payload, PathPolicy, RunHandle, RunOptions, RunRepository, WorkspaceFiles, UnansweredPolicy } from '@orquestador/core';
 import { RunError } from './errors';
 import type { LibrarySnapshot } from './snapshot';
 
@@ -13,6 +14,12 @@ export interface RunPorts {
   stepDir?(runId: string, key: string): string | undefined;
   /** Memoria del proyecto [R76.2]. */
   memory?: ProjectMemoryPort;
+  /** Git de la carpeta del proyecto, para la guarda de rama [R97.1]. */
+  git?: BranchGuardPort;
+  /** Git completo de la carpeta, para el visor de control de versiones [R98.1]. */
+  repo?: VersionControl;
+  /** Cómo se llega a las PR o MR del repositorio [R99.7]. */
+  reviews?: ReviewConnector;
 }
 
 export interface StartRunInput {
@@ -30,6 +37,8 @@ export interface StartRunInput {
   whenBusy?: 'parallel' | 'queue';
   /** Qué hacer si nadie responde; sustituye al de Ajustes [R70.19]. */
   unanswered?: UnansweredPolicy;
+  /** En qué rama de git corre; sin elegir, la de por defecto [R97.3][R97.9]. */
+  git?: GitChoice;
 }
 
 /** Una ejecución lista para arrancar. */

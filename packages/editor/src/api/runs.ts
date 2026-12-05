@@ -1,5 +1,5 @@
-import { checkProblems, deliverableProblems, isRelativeInside, memoryEntryProblems, readUnanswered } from '@orquestador/core';
-import type { CheckResult, DeliverableSpec, Diagram, Id, MemoryEntry, MemoryKind, PendingQuestion, RuleStats, RunEvent, StepCheck, UnansweredPolicy } from '@orquestador/core';
+import { MAX_REVIEW_BODY, MAX_REVIEW_TITLE, checkProblems, deliverableProblems, isRelativeInside, memoryEntryProblems, readGitAction, readUnanswered, validBranchName } from '@orquestador/core';
+import type { CheckResult, DeliverableSpec, Diagram, ReviewDraft, ReviewInfo, ReviewProvider, GitAction, GitBranchInfo, GitChoice, GitCommit, GitFileChange, GitOrigin, GitStash, GitState, Id, MemoryEntry, MemoryKind, PendingQuestion, RuleStats, RunEvent, StepCheck, UnansweredPolicy } from '@orquestador/core';
 import { UNHANDLED, isObject, safeId, type RequestCheck } from './check';
 import { CHANNELS } from './contract';
 import type { ApiResult } from './result';
@@ -19,6 +19,15 @@ export interface StartRunRequest {
   whenBusy?: 'parallel' | 'queue';
   /** Qué hacer si nadie responde a una pregunta de esta ejecución [R70.19]. */
   unanswered?: UnansweredPolicy;
+  /** En qué rama de git corre: la actual o una nueva; sin elegir, la de por defecto [R97.3]. */
+  git?: GitChoice;
+}
+
+/** Lo que el diálogo «Ejecutar» sabe de git: estado sin rutas, nombre propuesto y ejecuciones en marcha [R97.2]. */
+export interface GitGuardView {
+  state: GitState;
+  suggested: string;
+  otherRuns: number;
 }
 
 /** Lo que devuelve lanzar: la ejecución, o el lanzamiento en cola [R52.4]. */
@@ -116,9 +125,62 @@ export interface OpenRunTarget {
 }
 
 /** Ejecuciones: lanzar y controlar, cola, entrada, resultados, correcciones y copias. */
+/** La sección «Versiones» de un vistazo: estado, ramas, cambios y apartados, sin rutas del equipo [R98.2]. */
+export interface GitOverviewView {
+  state: GitState;
+  branches: GitBranchInfo[];
+  changes: GitFileChange[];
+  stashes: GitStash[];
+  /** Ejecuciones en marcha en la carpeta [R98.8]. */
+  running: number;
+  /** Rama → el trabajo que la creó [R98.4]. */
+  origins: Record<string, GitOrigin>;
+}
+export interface GitHistoryView {
+  commits: GitCommit[];
+  /** Commit → el trabajo que lo hizo [R98.4]. */
+  origins: Record<string, GitOrigin>;
+}
+/** Las PR o MR del repositorio en GitHub o GitLab [R99.7]. */
+export interface GitReviewsView {
+  provider: ReviewProvider;
+  /** «PR» o «MR». */
+  word: 'PR' | 'MR';
+  host: string;
+  project: string;
+  /** Cómo está conectado; sin valor, no lo está. */
+  via?: 'cli' | 'token';
+  reviews: ReviewInfo[];
+  /** Destino que se propone para una revisión nueva. */
+  base?: string;
+  error?: string;
+}
+/** Tope de un token de GitHub o GitLab [R99.10]. */
+export const MAX_REVIEW_TOKEN = 400;
+
+/** Tope de commits que se piden de una vez [R98.11]. */
+export const MAX_GIT_HISTORY = 500;
+
 export interface RunsApi {
+  // --- control de versiones (SPEC-098) ---
+  /** Estado de git de la carpeta del proyecto; `null` si no es un repositorio [R98.2]. */
+  gitOverview(): Promise<ApiResult<GitOverviewView | null>>;
+  gitHistory(req: { limit?: number }): Promise<ApiResult<GitHistoryView>>;
+  /** Diferencia de un archivo con cambios, relativa al repositorio [R98.3]. */
+  gitDiff(req: { path: string }): Promise<ApiResult<string>>;
+  /** Hace una acción de git y devuelve cómo queda todo [R98.6]. */
+  gitAct(action: GitAction): Promise<ApiResult<GitOverviewView>>;
+  // --- PR y MR (SPEC-099) ---
+  /** Revisiones del repositorio; `null` si `origin` no es de GitHub ni de GitLab [R99.7]. */
+  gitReviews(): Promise<ApiResult<GitReviewsView | null>>;
+  gitCreateReview(draft: ReviewDraft): Promise<ApiResult<ReviewInfo>>;
+  /** Guarda cifrado el token para el servidor de `origin`; nunca vuelve a la interfaz [R99.8]. */
+  setReviewToken(req: { token: string }): Promise<ApiResult<null>>;
+  clearReviewToken(): Promise<ApiResult<null>>;
   // --- ejecución (R19.7) ---
   startRun(req: StartRunRequest): Promise<ApiResult<StartRunResult>>;
+  /** Estado de git de la carpeta del proyecto para elegir la rama; `null` si no hay git [R97.2]. */
+  gitGuard(req: { diagramId: Id }): Promise<ApiResult<GitGuardView | null>>;
   /** Cola de lanzamientos y quitar uno [R52.3]. */
   listQueue(): Promise<ApiResult<QueuedRunView[]>>;
   unqueue(queuedId: string): Promise<ApiResult<boolean>>;
@@ -177,6 +239,17 @@ export interface RunsApi {
   onOpenRun(listener: (target: OpenRunTarget) => void): () => void;
 }
 
+/** ¿Es una elección de rama bien formada? Los nombres se comprueban como los de git [R97.14]. */
+function readGitChoice(v: unknown): v is GitChoice {
+  if (!isObject(v)) return false;
+  if (v.mode === 'stay') return Object.keys(v).length === 1;
+  if (v.mode !== 'new') return false;
+  if (Object.keys(v).some((k) => !['mode', 'name', 'from', 'changes'].includes(k))) return false;
+  if (typeof v.name !== 'string' || !validBranchName(v.name)) return false;
+  if (typeof v.from !== 'string' || !validBranchName(v.from)) return false;
+  return v.changes === undefined || v.changes === 'carry' || v.changes === 'stash';
+}
+
 export function parseRunsRequest(channel: string, payload: unknown, { bad, exact, str }: RequestCheck): unknown {
   switch (channel) {
     case CHANNELS.listRuns:
@@ -187,7 +260,8 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       return undefined;
     case CHANNELS.startRun: {
       if (!isObject(payload)) throw bad('se esperaba un objeto');
-      exact(payload, ['diagramId', 'order', 'maxTokens', 'maxCostUsd', 'deliverable', 'files', 'attachments', 'whenBusy', 'unanswered']);
+      exact(payload, ['diagramId', 'order', 'maxTokens', 'maxCostUsd', 'deliverable', 'files', 'attachments', 'whenBusy', 'unanswered', 'git']);
+      if (payload.git !== undefined && !readGitChoice(payload.git)) throw bad('git no válido');
       if (payload.unanswered !== undefined && !readUnanswered(payload.unanswered)) throw bad('unanswered no válido');
       if (payload.whenBusy !== undefined && payload.whenBusy !== 'parallel' && payload.whenBusy !== 'queue') throw bad('whenBusy no válido');
       // Archivos de la entrada: rutas relativas y adjuntos ya guardados [R48.6].
@@ -214,6 +288,42 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       if (!(payload.data instanceof Uint8Array) || payload.data.byteLength === 0 || payload.data.byteLength > MAX_ATTACHMENT_BYTES) throw bad('el archivo está vacío o supera los 20 MB');
       return payload;
     }
+    case CHANNELS.gitOverview:
+    case CHANNELS.gitReviews:
+    case CHANNELS.clearReviewToken:
+      if (payload !== undefined) throw bad('no admite argumentos');
+      return undefined;
+    case CHANNELS.gitCreateReview:
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['title', 'body', 'head', 'base', 'draft']);
+      if (typeof payload.title !== 'string' || payload.title.trim() === '' || payload.title.length > MAX_REVIEW_TITLE || /[\r\n]/.test(payload.title)) throw bad('title no válido');
+      if (payload.body !== undefined && (typeof payload.body !== 'string' || payload.body.length > MAX_REVIEW_BODY)) throw bad('body no válido');
+      if (typeof payload.head !== 'string' || !validBranchName(payload.head) || typeof payload.base !== 'string' || !validBranchName(payload.base)) throw bad('rama no válida');
+      if (payload.draft !== undefined && typeof payload.draft !== 'boolean') throw bad('draft no válido');
+      return payload;
+    case CHANNELS.setReviewToken:
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['token']);
+      if (typeof payload.token !== 'string' || payload.token.length < 8 || payload.token.length > MAX_REVIEW_TOKEN || /\s/.test(payload.token)) throw bad('token no válido');
+      return payload;
+    case CHANNELS.gitHistory:
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['limit']);
+      if (payload.limit !== undefined && (!Number.isInteger(payload.limit) || (payload.limit as number) < 1 || (payload.limit as number) > MAX_GIT_HISTORY)) throw bad('limit no válido');
+      return payload;
+    case CHANNELS.gitDiff:
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['path']);
+      if (typeof payload.path !== 'string' || payload.path.length > 1000 || payload.path.startsWith('-') || !isRelativeInside(payload.path)) throw bad('path no válido');
+      return payload;
+    case CHANNELS.gitAct:
+      if (!readGitAction(payload)) throw bad('acción de git no válida');
+      return payload;
+    case CHANNELS.gitGuard:
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['diagramId']);
+      if (!safeId(payload.diagramId)) throw bad('diagramId no válido');
+      return payload;
     case CHANNELS.resumeRun:
     case CHANNELS.dismissRun:
     case CHANNELS.unqueue:
