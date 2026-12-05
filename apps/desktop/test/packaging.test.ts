@@ -65,7 +65,7 @@ describe('SPEC-091 · carpeta de datos', () => {
 describe('SPEC-091 · paquete', () => {
   it('[R91.3] la app declara nombre, versión, licencia y solo las dependencias de ejecución, exactas', () => {
     const app = json<{ productName: string; version: string; license: string; author: string; dependencies: Record<string, string> }>('apps/desktop/package.json');
-    expect(app).toMatchObject({ productName: 'Orquestador', version: '0.9.0', license: 'MIT', author: 'Nicolas Corta Avila' });
+    expect(app).toMatchObject({ productName: 'Orquestador', version: '0.10.0', license: 'MIT', author: 'Nicolas Corta Avila' });
     const runtime = Object.entries(app.dependencies).filter(([name]) => !name.startsWith('@orquestador/'));
     expect(runtime.map(([name]) => name).sort()).toEqual(['@anthropic-ai/claude-agent-sdk', '@anthropic-ai/sdk', '@lydell/node-pty', '@modelcontextprotocol/sdk', 'zod']);
     // Exactas y las mismas que están instaladas en el repositorio.

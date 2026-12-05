@@ -31,7 +31,7 @@ Además, la web (fixerfoxgames.com) necesita enlaces de descarga que no cambien 
 
 ### Paquete
 - **R91.3** [M17a] `apps/desktop/package.json` lleva:
-  - `productName: Orquestador`, versión `0.9.0`, la licencia MIT y el autor;
+  - `productName: Orquestador`, versión `0.10.0`, la licencia MIT y el autor;
   - como `dependencies`, lo que se carga en tiempo de ejecución fuera del bundle, con versiones exactas: el SDK de Claude, sus dependencias *peer* (`@anthropic-ai/sdk`, `@modelcontextprotocol/sdk`, `zod`) y `@lydell/node-pty`;
   - además, los `@orquestador/*` que importa (la matriz de SPEC-056 lo exige). Van dentro del bundle y se quitan del `package.json` empaquetado.
 - **R91.4** [M17a] `apps/desktop/electron-builder.json`:
