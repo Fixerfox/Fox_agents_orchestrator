@@ -2,6 +2,16 @@
   "name": "orquestador",
   "private": true,
   "license": "MIT",
+  "description": "Aplicación de escritorio para orquestar agentes de IA de forma visual",
+  "author": "Nicolas Corta Avila",
+  "homepage": "https://fixerfoxgames.com/es/herramientas/orquestador/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Fixerfox/Fox_agents_orchestrator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Fixerfox/Fox_agents_orchestrator/issues"
+  },
   "version": "0.0.0",
   "type": "module",
   "workspaces": [
