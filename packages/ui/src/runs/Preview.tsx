@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, FileDiff, GitCompare, Loader2, Monitor, Smartphone, Wrench, X } from 'lucide-react';
 import { t, type FilePreview, type ProjectApi } from '@orquestador/editor';
-import { Markdown } from '../common';
+import { Markdown, viewerUrl } from '../common';
 import { fileKind, type NodeFile } from '../diagrams';
 
 /** Pide la vista previa de un archivo de un paso; `undefined` mientras carga [R54.4]. */
@@ -51,6 +51,22 @@ export function PreviewBody({ preview, device = 'desktop', thumb = false }: { pr
           />
         </div>
       );
+    case 'model':
+      // El visor 3D en su propio marco aislado; la miniatura es una sola imagen y libera WebGL [R100.3][R100.4].
+      return preview.url && preview.format ? (
+        <div className={`orq-prev__frame is-model${thumb ? ' is-thumb' : ''}`}>
+          <iframe
+            key={preview.url}
+            title={t('viewer.title')}
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            src={viewerUrl(preview.url, preview.format, thumb)}
+            {...(thumb ? { tabIndex: -1, 'aria-hidden': true } : {})}
+          />
+        </div>
+      ) : (
+        <p className="orq-prev__empty">{t('prev.other')}</p>
+      );
     case 'markdown':
       return <Markdown text={preview.text ?? ''} className={`orq-prev__doc${thumb ? ' is-thumb' : ''}`} />;
     case 'text':
@@ -58,7 +74,7 @@ export function PreviewBody({ preview, device = 'desktop', thumb = false }: { pr
     case 'missing':
       return <p className="orq-prev__empty">{t('prev.missing')}</p>;
     default:
-      return <p className="orq-prev__empty">{t('prev.other')}</p>;
+      return <p className="orq-prev__empty">{t(preview.tooLarge && fileKind(preview.path) === 'model' ?'viewer.tooLarge' : 'prev.other')}</p>;
   }
 }
 

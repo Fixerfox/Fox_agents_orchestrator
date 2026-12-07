@@ -1960,6 +1960,11 @@ button.orq-story__line:hover { background: var(--raised); }
 .orq-prev__frame.is-mobile iframe { width: 390px; max-width: 100%; }
 .orq-prev__frame.is-thumb { position: relative; overflow: hidden; }
 .orq-prev__frame.is-thumb iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; transform: scale(0.22); transform-origin: 0 0; pointer-events: none; }
+/* El visor 3D dibuja a su tamaño: la miniatura no se escala como una web [R100.3][R100.4]. */
+.orq-prev__frame.is-model, .orq-prev__frame.is-model iframe { background: var(--bg); min-height: 240px; }
+.orq-prev__frame.is-model.is-thumb { min-height: 0; }
+.orq-prev__frame.is-model.is-thumb iframe { width: 100%; height: 100%; transform: none; min-height: 0; }
+.orq-node__file.is-model { color: var(--text); }
 .orq-prev__doc, .orq-prev__text { flex: 1; min-width: 0; overflow: auto; padding: 12px 14px; margin: 0; font-size: 13px; }
 .orq-prev__text { font: 12px/1.5 var(--mono); white-space: pre-wrap; }
 .orq-prev__doc.is-thumb, .orq-prev__text.is-thumb { overflow: hidden; font-size: 10px; pointer-events: none; }
@@ -2636,3 +2641,14 @@ button.orq-node__alerts:hover { text-decoration: underline; }
 .orq-media__skip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .orq-media__big { width: min(92vw, 1100px); max-height: 90vh; display: flex; flex-direction: column; }
 .orq-media__big > img { flex: 1; min-height: 0; }
+/* Galería de imágenes y modelos 3D [R100.9]. */
+.orq-gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.orq-gallery__item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.orq-gallery__open { padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; overflow: hidden; }
+.orq-gallery__open:hover, .orq-gallery__open:focus-visible { border-color: var(--accent); }
+.orq-gallery__thumb { display: flex; align-items: center; justify-content: center; height: 120px; overflow: hidden; }
+.orq-gallery__thumb > * { width: 100%; height: 100%; }
+.orq-gallery__thumb img { object-fit: cover; }
+.orq-gallery__caption { display: flex; align-items: center; gap: 4px; font-size: 12px; min-width: 0; }
+.orq-gallery__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orq-gallery__caption .orq-hint { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,0 +1,10 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1e2126; color: #d8dce3; font: 13px system-ui, sans-serif; }
+#stage { position: absolute; inset: 0 0 36px 0; }
+body.thumb #stage { inset: 0; }
+#stage canvas, #stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 16px; text-align: center; }
+#status[hidden], #bar[hidden] { display: none; }
+#bar { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; display: flex; align-items: center; gap: 12px; padding: 0 10px; background: #16181c; border-top: 1px solid #2c3037; }
+#stats { flex: 1; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bar button { background: #2c3037; color: inherit; border: 1px solid #3a3f48; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+#bar button:hover { background: #363b44; }

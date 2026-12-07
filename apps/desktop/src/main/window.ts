@@ -31,8 +31,26 @@ export const PREVIEW_CSP = [
   'base-uri orq-preview:',
 ].join('; ');
 
+/**
+ * Política del visor 3D: solo sus propios scripts y estilos; lee modelos y texturas del protocolo (y los `blob:`/`data:`
+ * que crean los cargadores), sin red [R100.3].
+ */
+export const VIEWER_CSP = [
+  "default-src 'none'",
+  'script-src orq-preview://viewer',
+  'style-src orq-preview://viewer',
+  'img-src orq-preview: data: blob:',
+  'connect-src orq-preview: data: blob:',
+  "form-action 'none'",
+  "base-uri 'none'",
+].join('; ');
+
 /** ¿Es una dirección del protocolo de vistas previas? [R54.4] */
 export const isPreviewUrl = (url: string): boolean => url.startsWith('orq-preview:');
+/** ¿Es una página del visor 3D? [R100.3] */
+export const isViewerUrl = (url: string): boolean => url.startsWith('orq-preview://viewer/');
+/** La política de una respuesta del protocolo: la del visor o la de las webs [R54.4][R100.3]. */
+export const previewCspFor = (url: string): string => (isViewerUrl(url) ? VIEWER_CSP : PREVIEW_CSP);
 
 export interface SecureWebPreferences {
   contextIsolation: true;
@@ -142,7 +160,7 @@ export function secureWebContents(wc: WebContentsLike, session: SessionLike, app
   });
   session.webRequest.onHeadersReceived((details, callback) => {
     callback({
-      responseHeaders: { ...(details.responseHeaders ?? {}), 'Content-Security-Policy': [isPreviewUrl(details.url ?? '') ? PREVIEW_CSP : CSP] },
+      responseHeaders: { ...(details.responseHeaders ?? {}), 'Content-Security-Policy': [isPreviewUrl(details.url ?? '') ? previewCspFor(details.url ?? '') : CSP] },
     });
   });
 }

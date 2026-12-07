@@ -35,4 +35,10 @@ await build({
 copyFileSync(join(app, 'assets/icon.png'), join(out, 'icon.png'));
 copyFileSync(join(app, 'src/renderer/index.html'), join(out, 'renderer', 'index.html'));
 copyFileSync(join(app, 'src/renderer/theme-init.js'), join(out, 'renderer', 'theme-init.js'));
+// El visor 3D va aparte: three.js solo se carga al abrir un modelo, en su propio marco [R100.3].
+const viewer = join(root, 'packages', 'ui', 'src', 'common', 'viewer');
+mkdirSync(join(out, 'viewer'), { recursive: true });
+await build({ ...common, entryPoints: [join(viewer, 'main.ts')], outfile: join(out, 'viewer', 'model.js'), platform: 'browser', format: 'iife', target: 'chrome140', minify: true });
+copyFileSync(join(viewer, 'model.html'), join(out, 'viewer', 'model.html'));
+copyFileSync(join(viewer, 'model.css'), join(out, 'viewer', 'model.css'));
 console.log('Compilado en', out);

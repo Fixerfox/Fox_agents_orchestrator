@@ -12,3 +12,4 @@ export { SideResizeHandle, readSideWidth } from './sidePanel';
 export { useOutside } from './useOutside';
 export { ErrorBoundary } from './ErrorBoundary';
 export { PrLink } from './PrLink';
+export { viewerUrl } from './viewer/params';

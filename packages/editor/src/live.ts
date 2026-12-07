@@ -1,3 +1,4 @@
+import type { ToolMediaView } from './gallery';
 import { branchesOf, type RunBranches } from './branches';
 import type { KnowledgeState } from './knowledge';
 import { describePreviousAttempt, pathKey, type Id, type NodeStatus, type Payload, type ReviewQuestion, type RunEvent, type RunStatus, type QuestionKind, type ConflictQuestion } from '@orquestador/core';
@@ -316,14 +317,6 @@ export function budgetRemaining(live: LiveView, limits: BudgetLimits): { tokens?
     ...(limits.maxTokens !== undefined ? { tokens: Math.max(0, limits.maxTokens - used) } : {}),
     ...(limits.maxCostUsd !== undefined ? { costUsd: Math.max(0, limits.maxCostUsd - live.usage.costUsd) } : {}),
   };
-}
-
-/** Imagen de una herramienta en la transcripción; sin `mediaId` si no se guardó [R100.8]. */
-export interface ToolMediaView {
-  mime: string;
-  size: number;
-  mediaId?: string;
-  skipped?: string;
 }
 
 export type TranscriptItem =

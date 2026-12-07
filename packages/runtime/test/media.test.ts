@@ -85,7 +85,7 @@ describe('SPEC-100 · imágenes de las herramientas guardadas', () => {
     for (const [f, format] of [['casa.glb', 'glb'], ['barco.gltf', 'gltf'], ['roca.obj', 'obj'], ['pieza.stl', 'stl']] as const) {
       const p = await svc.previewFile(runId, 'art', f);
       expect(p).toMatchObject({ kind: 'model', format, source: 'run' });
-      expect(p.url).toMatch(new RegExp(`^orq-preview://run/${runId}/art/${f.replace('.', '\.')}$`));
+      expect(p.url).toBe(`orq-preview://run/${runId}/art/${f}`);
       expect(p.dataUrl).toBeUndefined();
     }
     // Por encima de 100 MB no se intenta enseñar [R100.1].

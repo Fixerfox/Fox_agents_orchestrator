@@ -10,12 +10,12 @@ import { ApiKeyVault, McpSecretVault, ProjectTrustStore, RecentStore, SettingsSt
 import { crashLine } from './crash';
 import { Background } from './background';
 import { cleanupSpaces, composeOrchestrator } from './composition';
-import { openOutside, previewResponse } from './preview-protocol';
+import { openOutside, previewResponse, viewerFile } from './preview-protocol';
 import { secureStorageAvailable } from './secure-storage';
 import { IPC_FRAME_DENY, fromMainFrame } from './ipc-guard';
 import { DesktopHandlers } from './handlers';
 import { TerminalService, withClaudeOnPath, type SpawnPty } from './terminal';
-import { parseWindowTone, secureWebContents, titleBarOverlay, windowOptions, TITLEBAR, WINDOW_TONE_CHANNEL } from './window';
+import { isViewerUrl, parseWindowTone, secureWebContents, titleBarOverlay, windowOptions, TITLEBAR, WINDOW_TONE_CHANNEL } from './window';
 import { APP_USER_MODEL_ID, appIdRegistration } from './windows-app-id';
 import { ConsoleLog, DialogQueue, RendererBridge, consoleEntry } from './test-mcp/bridge';
 import { TEST_DATA_FOLDER, testMode } from './test-mcp/mode';
@@ -330,7 +330,9 @@ app.whenReady().then(() => {
   }
   void session; // la política de contenido se fija por ventana en secureWebContents
   // La CSP va en la propia respuesta [R89.9].
-  protocol.handle('orq-preview', async (req) => previewResponse(await handlers.previewAsset(req.url), (url) => net.fetch(url)));
+  // El visor 3D sale de los archivos de la app; lo demás, de las ejecuciones [R100.3].
+  const viewerDir = join(__dirname, 'viewer');
+  protocol.handle('orq-preview', async (req) => previewResponse(isViewerUrl(req.url) ? viewerFile(req.url, viewerDir) : await handlers.previewAsset(req.url), (url) => net.fetch(url), req.url));
   createWindow();
   if (smoke) {
     void smokeTest(mainWindow);

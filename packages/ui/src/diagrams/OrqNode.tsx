@@ -2,7 +2,7 @@ import { PrLink } from '../common';
 import { AgentAvatar, AskFirstMark, HandMark, type AgentLook } from '../common';
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, Bot, Boxes, Braces, Check, CircleDashed, CircleSlash, Eye, FileCode, FileText, GitBranch, GitCommitHorizontal, GitFork, GitMerge, GitPullRequest, Image as ImageIcon, Loader2, MessageCircleQuestion, Minus, Play, Repeat2, ShieldAlert, ShieldCheck, Square, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Bot, Box, Boxes, Braces, Check, CircleDashed, CircleSlash, Eye, FileCode, FileText, GitBranch, GitCommitHorizontal, GitFork, GitMerge, GitPullRequest, Image as ImageIcon, Loader2, MessageCircleQuestion, Minus, Play, Repeat2, ShieldAlert, ShieldCheck, Square, Trash2, Upload, X } from 'lucide-react';
 import { t, type LiveNodeStatus, type LoopInfo, type MessageKey, type ReviewInfo } from '@orquestador/editor';
 
 const GIT_ICON: Readonly<Record<string, typeof Upload>> = { commit: GitCommitHorizontal, push: Upload, pr: GitPullRequest, merge: GitMerge, delete: Trash2, switch: GitBranch };
@@ -257,7 +257,9 @@ export interface NodeFile {
 export const NODE_FILES_SHOWN = 2;
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
 const WEB_RE = /\.(html?|css|js|mjs|tsx?|jsx|json)$/i;
-export const fileKind = (path: string): 'image' | 'web' | 'doc' => (IMAGE_RE.test(path) ? 'image' : WEB_RE.test(path) ? 'web' : 'doc');
+const MODEL_RE = /\.(glb|gltf|obj|stl)$/i;
+/** Tipo de ficha de un archivo; los modelos 3D llevan su icono [R54.1][R100.4]. */
+export const fileKind = (path: string): 'image' | 'web' | 'model' | 'doc' => (IMAGE_RE.test(path) ? 'image' : MODEL_RE.test(path) ? 'model' : WEB_RE.test(path) ? 'web' : 'doc');
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** Nombre corto de cada archivo; si dos se llaman igual, se antepone su carpeta (`es/index.html`) [R54.1]. */
@@ -299,7 +301,7 @@ function NodeFiles({ files, name, onOpen, render }: { files: readonly NodeFile[]
     <div className="orq-node__files nodrag nopan" role="list" aria-label={t('node.files', { name })} onMouseDown={(e) => e.stopPropagation()}>
       {shown.map((f) => {
         const kind = fileKind(f.path);
-        const Icon = kind === 'image' ? ImageIcon : kind === 'web' ? FileCode : FileText;
+        const Icon = kind === 'image' ? ImageIcon : kind === 'model' ? Box : kind === 'web' ? FileCode : FileText;
         return (
           <button
             key={f.path}
