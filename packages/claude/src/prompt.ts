@@ -68,6 +68,9 @@ ${DELIVERABLE_RULE}` : d.text;
 }
 
 /** Prompt de sistema: quién es el agente, sus contextos por referencia y sus skills [R27.2][R27.3][R27.4]. */
+/** Para los agentes con servidores MCP: lo generado, dentro de la carpeta y los modelos en .glb [R100.10]. */
+export const MEDIA_RULE = 'Guarda lo que generes (imágenes, modelos) dentro de la carpeta de trabajo; si trabajas en Blender, exporta los modelos a .glb.';
+
 export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefinition[], skills: SkillDefinition[], folder?: { text: string }, plan?: KnowledgePlan, opts: { confirm?: boolean; split?: string; git?: string; deliverable?: { role: 'final' | 'goal'; text: string }; level?: PermissionLevel; projectMemory?: string; /** Para decir dónde está todo y que no busque por el disco [R92.4]. */ projectRoot?: string } = {}): string {
   const must = (kind: KnowledgeItem['kind']) => (plan?.items ?? []).filter((i) => i.kind === kind && i.required);
   const isMust = (kind: KnowledgeItem['kind'], id: string) => must(kind).some((i) => i.id === id);
@@ -105,6 +108,8 @@ export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefin
     if (agent.askFirst) parts.push(ASK_FIRST_RULE);
     parts.push('Responde con el resultado final de tu tarea.');
   }
+  // Lo que genere un MCP (imágenes, modelos) tiene que quedar donde el visor lo ve [R100.10].
+  if ((agent.mcpIds?.length ?? 0) > 0 || (plan?.items ?? []).some((i) => i.kind === 'mcp')) parts.push(MEDIA_RULE);
   if (opts.confirm) parts.push(CONFIRM_RULE);
   if (opts.split) parts.push(opts.split);
   if (opts.git) parts.push(opts.git);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MessageMapper, type SdkMessage } from '../src';
+import { newAgent } from '@orquestador/core';
+import { MEDIA_RULE, MessageMapper, buildSystemPrompt, type SdkMessage } from '../src';
 
 const B64 = Buffer.from([137, 80, 78, 71]).toString('base64');
 
@@ -34,5 +35,14 @@ describe('SPEC-100 · imágenes en los resultados de herramientas', () => {
   it('[R100.5] un resultado de solo texto no trae imágenes', () => {
     const out = new MessageMapper().map({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', content: 'hola' }] } } as SdkMessage);
     expect(out.map((e) => e.type)).toEqual(['tool_result']);
+  });
+});
+
+describe('SPEC-100 · pista a los agentes con MCP', () => {
+  it('[R100.10] el prompt de un agente con MCP pide guardar lo generado en la carpeta y exportar a .glb, una vez; sin MCP, no', () => {
+    const withMcp = buildSystemPrompt({ ...newAgent('art', 'Artista'), mcpIds: ['blender'] }, [], [], { text: '(vacía)' });
+    expect(withMcp.split(MEDIA_RULE)).toHaveLength(2);
+    expect(MEDIA_RULE).toContain('.glb');
+    expect(buildSystemPrompt(newAgent('dev', 'Dev'), [], [], { text: '(vacía)' })).not.toContain(MEDIA_RULE);
   });
 });
