@@ -1,6 +1,6 @@
 # SPEC-100 · Imágenes y 3D en la ejecución, y resumen visual en la Salida
 
-**Estado:** Borrador · **Hito:** M19a, M19b · **Paquetes:** `core`, `claude`, `runtime`, `store`, `editor`, `ui`, `apps/desktop` · **Rama:** `spec/100-imagenes-y-3d`
+**Estado:** Parcial: M19a implementada, M19b pendiente · **Hito:** M19a, M19b · **Paquetes:** `core`, `claude`, `runtime`, `store`, `editor`, `ui`, `apps/desktop` · **Rama:** `spec/100-imagenes-y-3d`
 
 ## Propósito
 El 07/12/2026, ejecutando un diagrama de preproducción de un RPG, el usuario preguntó si el visor de la ejecución enseña lo que generan los agentes cuando trabajan con un MCP de Blender o de imágenes. Hoy no del todo:
