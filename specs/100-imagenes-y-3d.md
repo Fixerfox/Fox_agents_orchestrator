@@ -18,7 +18,9 @@ Además, el usuario pidió que **la Salida pueda montar un resumen visual en HTM
 1. **Visor 3D.**
    - *Primera:* el componente `<model-viewer>`.
    - *Revisión:* trae su propia copia de three.js, es un web component (encaja peor con React) y no abre `.obj` ni `.stl`.
-   - *Segunda (elegida):* **three.js** con sus cargadores de glTF, OBJ y STL, **cargado bajo demanda** (`import()`), para que no pese en el arranque. Formatos: `.glb`, `.gltf` (con sus `.bin` y texturas), `.obj` y `.stl`. Fuera: `.fbx` (cargador pesado y formato cerrado) y `.blend`, que ningún visor web abre. A los agentes se les pide exportar a `.glb` (decisión 4).
+   - *Segunda:* **three.js** con sus cargadores de glTF, OBJ y STL, cargado con `import()` dentro de la interfaz.
+   - *Revisión de la segunda (07/12, al implementar):* la interfaz se empaqueta en un solo archivo (IIFE), así que `import()` no lo separa y three.js pesaría igual en el arranque. Además, para cargar los modelos habría que abrir la CSP de la ventana (`connect-src`) al protocolo de vistas previas.
+   - *Tercera (elegida):* **three.js en una página propia, `orq-preview://viewer/model.html`**, empaquetada aparte y abierta en un `iframe` aislado, como las webs (R54.4). La interfaz no carga three.js ni cambia su CSP. La página solo puede leer del protocolo de vistas previas. Formatos: `.glb`, `.gltf` (con sus `.bin` y texturas), `.obj` y `.stl`. Fuera: `.fbx` (cargador pesado y formato cerrado) y `.blend`, que ningún visor web abre. A los agentes se les pide exportar a `.glb` (decisión 4).
 2. **Imágenes de las herramientas.**
    - *Primera:* meterlas en el evento como `data:` en `events.jsonl`.
    - *Revisión:* una captura pesa cientos de KB. El registro se lee entero al abrir una ejecución y se manda por lotes a la interfaz, así que crecería sin límite.
@@ -40,14 +42,17 @@ Además, el usuario pidió que **la Salida pueda montar un resumen visual en HTM
 ## Requisitos
 
 ### A · Visor 3D (M19a)
-- **R100.1** [M19a] `previewFile` devuelve `kind: 'model'` para `.glb`, `.gltf`, `.obj` y `.stl`, con `format` y una `url` del protocolo `orq-preview`. Nunca usa `dataUrl`. Por encima de 100 MB devuelve `kind: 'other'` con `tooLarge: true`.
+- **R100.1** [M19a] `previewFile` devuelve `kind: 'model'` para `.glb`, `.gltf`, `.obj` y `.stl`, con `format` y una `url` del protocolo `orq-preview` (la copia del paso o, en marcha, la carpeta, como una web). Nunca usa `dataUrl`. Por encima de 100 MB devuelve `kind: 'other'` con `tooLarge: true`.
 - **R100.2** [M19a] La copia de un paso (R54.3) incluye, junto a un `.gltf`, los recursos relativos que nombra (`buffers[].uri` y `images[].uri`, sin `data:` ni rutas que salgan de la carpeta) y, junto a un `.obj`, su `.mtl` y las texturas que este nombra. El protocolo los sirve con la misma regla que los recursos de una web.
-- **R100.3** [M19a] `ModelViewer` (en `ui/src/runs/`) carga three.js con `import()` la primera vez que hace falta y enseña el modelo:
+- **R100.3** [M19a] El visor es la página `orq-preview://viewer/model.html#src=<url>&format=<f>`:
+  - El proceso principal la sirve desde los archivos de la app, con su propia CSP: scripts solo suyos y `connect-src`/`img-src` solo de `orq-preview:` (y `blob:`/`data:` para las texturas). Las respuestas de modelos llevan `Access-Control-Allow-Origin: *`, para que el marco aislado (origen `null`) pueda leerlas.
+  - Solo acepta un `src` del protocolo de vistas previas y un `format` conocido; si no, dice que no puede enseñarlo.
+  - La interfaz la abre en un `iframe` con `sandbox="allow-scripts"`. Dentro enseña el modelo:
   - centrado y encuadrado, con luz neutra y una rejilla, que se puede apagar;
   - se gira, se acerca y se mueve con el ratón, y «Reencuadrar» lo devuelve a la vista inicial;
   - pie con triángulos, materiales y tamaño;
   - si no se puede cargar, dice por qué sin romper la pantalla.
-- **R100.4** [M19a] En el lienzo de la ejecución, la ficha de un modelo lleva el icono de 3D. Su vista previa pequeña es estática, una sola imagen y sin girar, para que diez modelos no pongan diez escenas WebGL a la vez. La grande es el visor de R100.3.
+- **R100.4** [M19a] En el lienzo de la ejecución, la ficha de un modelo lleva el icono de 3D. Su vista previa pequeña es el visor con `&thumb=1`: dibuja una sola imagen, sin controles, y libera el contexto WebGL, para que diez modelos no pongan diez escenas a la vez. La grande es el visor de R100.3.
 
 ### B · Imágenes de las herramientas (M19a)
 - **R100.5** [M19a] `ClaudeMapper` conserva los bloques `image` del resultado de una herramienta (`source.type: 'base64'`, `media_type` de imagen) y emite `tool_media { tool, id, mime, bytes }` además del `tool_result` con el texto.
@@ -85,6 +90,6 @@ Además, el usuario pidió que **la Salida pueda montar un resumen visual en HTM
 - Ver archivos que un MCP guarda fuera de la carpeta de trabajo. La pista de R100.10 pide guardarlos dentro.
 
 ## Riesgos
-- **Peso:** three.js añade unos 600 KB al bundle de la interfaz. Se carga bajo demanda (decisión 1) y se mide el bundle antes y después.
+- **Peso:** three.js (unos 600 KB) va en el paquete del visor y no en el de la interfaz (decisión 1). Solo se descarga del disco al abrir un modelo.
 - **Secretos en capturas:** una imagen no se puede limpiar de secretos como el texto (SPEC-008). Se guarda solo en la carpeta de la ejecución, que no se sube a git (R90.7), y no se manda a ningún servicio.
 - **HTML hecho por un modelo:** aislado por la decisión 6. Un test comprueba que el `iframe` del resumen no puede llamar a `window.orquestador` ni pedir nada por red.

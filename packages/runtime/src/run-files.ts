@@ -15,7 +15,11 @@ export const MAX_READ_BYTES = 1024 * 1024;
 /** Vista previa de un archivo de un paso [R54.4]. */
 export interface FilePreview {
   path: string;
-  kind: 'image' | 'html' | 'markdown' | 'text' | 'other' | 'missing';
+  kind: 'image' | 'html' | 'markdown' | 'text' | 'model' | 'other' | 'missing';
+  /** Formato de un modelo 3D [R100.1]. */
+  format?: ModelFormat;
+  /** Demasiado grande para enseñarlo [R100.1]. */
+  tooLarge?: boolean;
   /** De dónde sale: la copia de esta ejecución, la de una anterior (paso reutilizado) o la carpeta tal como está. */
   source?: 'run' | 'previous' | 'live';
   /** Ejecución de la que es la copia. */
@@ -35,6 +39,10 @@ export interface FilePreview {
 export const PREVIEW_SCHEME = 'orq-preview';
 const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.avif': 'image/avif', '.bmp': 'image/bmp', '.ico': 'image/x-icon' };
 const IMAGE_MAX = 8 * 1024 * 1024;
+/** Modelos 3D que se enseñan y su tope [R100.1]. */
+export type ModelFormat = 'glb' | 'gltf' | 'obj' | 'stl';
+export const MODEL_FORMATS: readonly ModelFormat[] = ['glb', 'gltf', 'obj', 'stl'];
+export const MODEL_MAX = 100 * 1024 * 1024;
 const encPath = (rel: string) => rel.split('/').map(encodeURIComponent).join('/');
 
 /** Archivos de una ejecución: vista previa, recursos de webs y resultados [R56.16]. */
@@ -83,10 +91,11 @@ export class RunFiles {
       if (stat.size > IMAGE_MAX) return { ...base, kind: 'other' };
       return { ...base, kind: 'image', dataUrl: `data:${IMAGE_MIME[ext]};base64,${(await fs.readFile(abs)).toString('base64')}` };
     }
-    if (ext === '.html' || ext === '.htm') {
-      const url = source === 'live' ? `${PREVIEW_SCHEME}://live/${encodeURIComponent(runId)}/${encPath(rel)}` : `${PREVIEW_SCHEME}://run/${encodeURIComponent(from)}/${encodeURIComponent(encodeStepKey(key))}/${encPath(rel)}`;
-      return { ...base, kind: 'html', url };
-    }
+    const url = () => (source === 'live' ? `${PREVIEW_SCHEME}://live/${encodeURIComponent(runId)}/${encPath(rel)}` : `${PREVIEW_SCHEME}://run/${encodeURIComponent(from)}/${encodeURIComponent(encodeStepKey(key))}/${encPath(rel)}`);
+    if (ext === '.html' || ext === '.htm') return { ...base, kind: 'html', url: url() };
+    // Un modelo se lee por el protocolo, nunca entero en memoria [R100.1].
+    const format = ext.slice(1) as ModelFormat;
+    if (MODEL_FORMATS.includes(format)) return stat.size > MODEL_MAX ? { ...base, kind: 'other', tooLarge: true } : { ...base, kind: 'model', format, url: url() };
     const buf = Buffer.alloc(Math.min(stat.size, MAX_READ_BYTES));
     const fh = await fs.open(abs, 'r');
     try {

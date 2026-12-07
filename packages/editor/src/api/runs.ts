@@ -89,7 +89,10 @@ const MEDIA_ID_RE = /^[a-z0-9]{6,40}$/;
 /** Vista previa de un archivo que hizo un paso [R54.4]. */
 export interface FilePreview {
   path: string;
-  kind: 'image' | 'html' | 'markdown' | 'text' | 'other' | 'missing';
+  kind: 'image' | 'html' | 'markdown' | 'text' | 'model' | 'other' | 'missing';
+  /** Formato de un modelo 3D [R100.1]. */
+  format?: 'glb' | 'gltf' | 'obj' | 'stl';
+  tooLarge?: boolean;
   source?: 'run' | 'previous' | 'live';
   fromRunId?: string;
   dataUrl?: string;

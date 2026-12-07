@@ -66,4 +66,29 @@ describe('SPEC-100 · imágenes de las herramientas guardadas', () => {
     await expect(svc.previewMedia(runId, 'abcdef123')).rejects.toMatchObject({ code: 'not-found' });
     await expect(svc.previewMedia('otra', mediaId)).rejects.toMatchObject({ code: 'not-found' });
   });
+
+  it('[R100.1] un modelo 3D se ve por el protocolo con su formato; nunca como dataUrl', async () => {
+    const files = ['casa.glb', 'barco.gltf', 'roca.obj', 'pieza.stl', 'enorme.glb'];
+    const adapter: AgentAdapter = {
+      async *run() {
+        for (const f of files) {
+          await fs.writeFile(join(dir, f), 'modelo');
+          if (f === 'enorme.glb') await fs.truncate(join(dir, f), 100 * 1024 * 1024 + 1);
+          yield { type: 'file', path: f, change: 'created' };
+        }
+        yield { type: 'result', text: 'hecho', files };
+      },
+    };
+    const svc = new RunService(portsOf(store), new Orchestrator({ getAdapter: () => adapter, decider: new MockDecider() }));
+    const { runId } = await svc.start({ diagramId: 'arte', order: 'modela' });
+    await svc.settled(runId);
+    for (const [f, format] of [['casa.glb', 'glb'], ['barco.gltf', 'gltf'], ['roca.obj', 'obj'], ['pieza.stl', 'stl']] as const) {
+      const p = await svc.previewFile(runId, 'art', f);
+      expect(p).toMatchObject({ kind: 'model', format, source: 'run' });
+      expect(p.url).toMatch(new RegExp(`^orq-preview://run/${runId}/art/${f.replace('.', '\.')}$`));
+      expect(p.dataUrl).toBeUndefined();
+    }
+    // Por encima de 100 MB no se intenta enseñar [R100.1].
+    expect(await svc.previewFile(runId, 'art', 'enorme.glb')).toMatchObject({ kind: 'other', tooLarge: true });
+  });
 });
