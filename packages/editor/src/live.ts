@@ -41,6 +41,8 @@ export interface LiveView {
   knowledge: Record<string, Record<string, KnowledgeState>>;
   status: RunStatus | 'idle';
   reason?: string;
+  /** La persona o el asistente la dio por buena [R65.8]. */
+  accepted?: { by: 'user' | 'assistant'; reason: string; previousReason?: string };
   paused: boolean;
   /** Estado por nodo; la clave es la ruta completa (`bucle/nodo`). */
   nodeStatus: Record<string, LiveNodeStatus>;
@@ -142,6 +144,12 @@ export function deriveLive(events: readonly RunEvent[]): LiveView {
         v.status = e.status;
         if (e.reason !== undefined) v.reason = e.reason;
         v.paused = false;
+        break;
+      // Dada por buena: se ve terminada bien, con el motivo; el fallo original queda en `accepted` [R65.8].
+      case 'run.accepted':
+        v.status = 'succeeded';
+        v.reason = e.reason;
+        v.accepted = { by: e.by, reason: e.reason, ...(e.previousReason !== undefined ? { previousReason: e.previousReason } : {}) };
         break;
       case 'run.paused':
         v.paused = true;
