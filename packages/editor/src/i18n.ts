@@ -941,6 +941,9 @@ export const es = {
   'as.t.list_mcp': 'Ver los servidores MCP',
   'as.t.list_diagrams': 'Ver los diagramas',
   'as.t.get_diagram': 'Leer el diagrama',
+  'as.t.list_memory': 'Ver la memoria',
+  'as.t.save_memory': 'Guardar en la memoria',
+  'as.t.set_deliverable': 'Definir el entregable',
   'as.t.create_agent': 'Crear agente',
   'as.t.update_agent': 'Cambiar agente',
   'as.t.create_skill': 'Crear skill',
@@ -2516,7 +2519,8 @@ export const es = {
 export type MessageKey = keyof typeof es;
 
 export function t(key: MessageKey, params: Record<string, string | number> = {}): string {
-  const text: string = es[key];
+  // Sin texto, la clave: mejor ver «as.t.algo» que una pantalla rota [R29.10].
+  const text: string = es[key] ?? key;
   return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
     name in params ? String(params[name]) : whole,
   );
