@@ -68,6 +68,7 @@
   "pickAttachments",
   "pickProjectFiles",
   "previewFile",
+  "previewMedia",
   "projectMemory",
   "projectTrust",
   "proposeCorrection",

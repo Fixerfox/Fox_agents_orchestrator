@@ -3,6 +3,7 @@ import type { LibraryReader, RunRepository } from '@orquestador/core';
 import type { ProjectStore } from './project';
 import { MAX_INPUT_FILES } from './project-files';
 import { findConflict, findPreview, snapshotStep } from './previews';
+import { findMedia } from './media';
 import { acceptRun, addFeedback, appendRunEvent, appendSupervisorCase, dismissInterruptedRun, listRuns, markCorrectedBy, markResumedBy, readRunDiagram, readRunLog, startLoggedRun } from './run-log';
 
 /** El proyecto como `RunRepository` [R56.5]. */
@@ -24,6 +25,7 @@ export function runRepositoryOf(store: ProjectStore): RunRepository {
     snapshotStep: ({ runId, ...args }) => snapshotStep({ runDir: dir(runId), ...args }),
     findPreview: (runId, key, rel) => findPreview(dir(runId), key, rel),
     findConflict: (runId, rel) => findConflict(dir(runId), rel),
+    findMedia: (runId, mediaId) => findMedia(dir(runId), mediaId),
     outputFolder: (runId) => path.join(dir(runId), 'output'),
     workRoot: () => store.getWorkFolder(),
     inputFiles: (rels) => store.inputFiles(rels),

@@ -89,6 +89,10 @@ export async function handleRuns(h: HandlerState, channel: string, arg: unknown)
       const { runId, key, path } = arg as { runId: string; key: string; path: string };
       return requireRuns(h).previewFile(runId, key, path);
     }
+    case CHANNELS.previewMedia: {
+      const { runId, mediaId } = arg as { runId: string; mediaId: string };
+      return requireRuns(h).previewMedia(runId, mediaId);
+    }
     case CHANNELS.openPreview: {
       const { runId, key, path } = arg as { runId: string; key: string; path: string };
       const loc = await requireRuns(h).locatePreview(runId, key, path);

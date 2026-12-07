@@ -6,6 +6,7 @@ import type { NodeStatus, RunStatus } from './run-types';
 import type { SplitProblem } from './text/split';
 import type { MemoryProposal } from './memory-proposals';
 import type { MemoryStats } from './memory/memory-render';
+import type { MediaSkip } from './media';
 
 export type EventBody =
   | { type: 'run.started'; diagramId: Id; /** Ejecución que esta reanuda [R41.1]. */ resumedFrom?: string; /** Ejecución que esta corrige [R53.8]. */ correctedFrom?: string; /** Entregable efectivo [R46.3]. */ deliverable?: DeliverableSpec }
@@ -100,6 +101,8 @@ export type EventBody =
   | { type: 'token.stream'; nodeId: Id; text: string }
   | { type: 'tool.called'; nodeId: Id; tool: string; input: unknown }
   | { type: 'tool.result'; nodeId: Id; tool: string; ok: boolean; output?: string }
+  /** Imagen de una herramienta, guardada aparte; sin `mediaId` si no se guardó y `skipped` dice por qué [R100.6]. */
+  | { type: 'tool.media'; nodeId: Id; tool: string; mime: string; size: number; mediaId?: string; skipped?: MediaSkip }
   /** Skill, contexto o MCP entregado o usado por el agente en un intento [R36.13]. */
   | { type: 'knowledge.used'; nodeId: Id; attempt: number; kind: KnowledgeKind; id: Id; via: KnowledgeVia; required: boolean }
   /** Obligatorio que el agente no usó en un intento [R36.13]. */

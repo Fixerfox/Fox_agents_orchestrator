@@ -177,6 +177,12 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
       if (/\.html?$/i.test(path)) return ok({ path, kind: 'html' as const, source: 'run' as const, srcdoc: text });
       return ok({ path, kind: /\.md$/i.test(path) ? ('markdown' as const) : ('text' as const), source: 'run' as const, text });
     },
+    async previewMedia({ runId, mediaId }) {
+      // Las imágenes de las herramientas que se den en `media` [R100.7].
+      if (!run(runId) && !options.pastRuns?.some((p) => p.summary.runId === runId)) return missing();
+      const given = options.media?.[`${runId}|${mediaId}`];
+      return given ? ok(structuredClone(given)) : missing();
+    },
     async openPreview({ runId }) {
       return run(runId) || options.pastRuns?.some((p) => p.summary.runId === runId) ? ok(true) : missing();
     },

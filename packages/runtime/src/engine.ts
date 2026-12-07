@@ -1,4 +1,4 @@
-import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type RunOptions } from '@orquestador/core';
+import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type MediaStore, type RunOptions } from '@orquestador/core';
 import { createDemoParts } from './demo';
 import type { AppResources } from './resources';
 
@@ -18,6 +18,8 @@ export interface EngineContext {
   resources?: AppResources;
   /** Secretos que la app conoce, para ocultarlos tal cual en los eventos [R90.6]. */
   secretValues?(): readonly string[];
+  /** Dónde guardar las imágenes de las herramientas [R100.6]. */
+  media?: MediaStore;
 }
 
 /** Ficha de un agente con lo enchufado a su paso, para quien reparte [R59.18]. */
@@ -108,6 +110,7 @@ export function createEngineOrchestrator(ctx: EngineContext, engines: readonly A
       return { getAdapter: () => chosen.adapter, decider: deciderOf(() => chosen), review: () => chosen.decider.supervise !== undefined };
     },
     supervisor,
+    ...(ctx.media ? { media: ctx.media } : {}),
     ...(ctx.resources ? { resources: ctx.resources } : {}),
     // Los tokens seguidos de un paso van juntos al registro [R77.15].
     coalesceTokens: { ms: TOKEN_GROUP_MS, chars: TOKEN_GROUP_CHARS },

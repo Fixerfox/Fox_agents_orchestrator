@@ -98,6 +98,17 @@ export class RunFiles {
     return { ...base, kind: ext === '.md' || ext === '.markdown' ? 'markdown' : 'text', text: buf.toString('utf8'), truncated: stat.size > MAX_READ_BYTES };
   }
 
+  /** Imagen que devolvió una herramienta en una ejecución, como las imágenes de los pasos [R100.7]. */
+  async previewMedia(runId: string, mediaId: string): Promise<FilePreview> {
+    if (!(await this.history.list()).some((m) => m.runId === runId)) throw new RunError('not-found', 'No existe esa ejecución');
+    const found = await this.runs.findMedia?.(runId, mediaId);
+    if (!found) throw new RunError('not-found', 'No existe esa imagen');
+    const stat = await fs.stat(found.path);
+    const base = { path: `${mediaId}${extname(found.path)}`, source: 'run' as const, fromRunId: runId, size: stat.size };
+    if (stat.size > IMAGE_MAX) return { ...base, kind: 'other' };
+    return { ...base, kind: 'image', dataUrl: `data:${found.mime};base64,${(await fs.readFile(found.path)).toString('base64')}` };
+  }
+
   /** Dónde está el archivo que se previsualiza: copia de esta ejecución, de una anterior o la carpeta [R54.4]. */
   async locatePreview(runId: string, key: string, rel: string): Promise<{ abs: string; source: 'run' | 'previous' | 'live'; from: string } | undefined> {
     if (!this.policy.isPreviewable(rel)) throw new RunError('bad-request', 'Ese archivo no se puede previsualizar');

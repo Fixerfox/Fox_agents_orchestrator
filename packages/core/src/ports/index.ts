@@ -7,3 +7,4 @@ export type * from './branch-spaces';
 export type * from './checks';
 export type * from './shared-resources';
 export type * from './version-control';
+export type * from './media-store';

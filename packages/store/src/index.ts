@@ -9,6 +9,7 @@ export * from './settings';
 export * from './import';
 export * from './recent';
 export * from './previews';
+export * from './media';
 export * from './ports';
 export * from './project-memory';
 export * from './trust';

@@ -5,6 +5,7 @@ import type { Id, KnowledgeExtra, Payload, StepCheck, StepLimits } from '../../s
 import type { CheckRunner } from '../checks-port';
 import type { AgentAdapter, AgentProfile, AgentSnapshot, Decider, FileChange, RestoreResult, TransformUsage } from '../adapter';
 import type { BudgetTracker } from '../run/budget-tracker';
+import type { MediaQuota } from '../media';
 import type { ConcurrencyLimiter } from '../run/concurrency-limiter';
 import type { PauseGate } from '../run/pause-gate';
 import type { QuestionBroker } from '../run/question-broker';
@@ -46,6 +47,8 @@ export interface RunServices {
   gate: PauseGate;
   limiter: ConcurrencyLimiter;
   budget: BudgetTracker;
+  /** Imágenes de las herramientas de esta ejecución, con sus límites [R100.6]. */
+  media: MediaQuota;
   /** Hueco global y enfriamiento de los proveedores, si la app los comparte [R77.1][R77.4]. */
   resources?: SharedResources;
   /** Vigila la ejecución, si la app lo activa [R60.1]. */

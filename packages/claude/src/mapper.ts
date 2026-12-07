@@ -11,9 +11,22 @@ interface Block {
   tool_use_id?: string;
   content?: unknown;
   is_error?: boolean;
+  source?: { type?: string; media_type?: string; data?: string };
 }
 
 const MAX_OUTPUT = 4000;
+
+/** Imágenes de un resultado de herramienta (bloques `image` en base64) [R100.5]. */
+function imagesOf(content: unknown): { mime: string; bytes: Uint8Array }[] {
+  if (!Array.isArray(content)) return [];
+  const out: { mime: string; bytes: Uint8Array }[] = [];
+  for (const c of content as Block[]) {
+    const src = c && typeof c === 'object' && c.type === 'image' ? c.source : undefined;
+    if (src?.type !== 'base64' || typeof src.data !== 'string' || !src.media_type?.startsWith('image/')) continue;
+    out.push({ mime: src.media_type, bytes: new Uint8Array(Buffer.from(src.data, 'base64')) });
+  }
+  return out;
+}
 
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -61,6 +74,9 @@ export class MessageMapper {
           ...(output ? { output: output.length > MAX_OUTPUT ? `${output.slice(0, MAX_OUTPUT)}…` : output } : {}),
           ...(b.tool_use_id ? { id: b.tool_use_id } : {}),
         });
+        // Las imágenes van aparte: el texto no las lleva y el núcleo decide si se guardan [R100.5].
+        const tool = (b.tool_use_id && this.tools.get(b.tool_use_id)) || 'herramienta';
+        for (const img of imagesOf(b.content)) out.push({ type: 'tool_media', tool, mime: img.mime, bytes: img.bytes, ...(b.tool_use_id ? { id: b.tool_use_id } : {}) });
       }
       return out;
     }

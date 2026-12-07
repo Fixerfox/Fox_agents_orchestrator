@@ -11,6 +11,8 @@ export type AgentStreamEvent =
   | { type: 'token'; text: string }
   | { type: 'tool_call'; tool: string; input: unknown }
   | { type: 'tool_result'; tool: string; ok: boolean; output?: string; /** Id de la llamada, si el motor lo da [R55.2]. */ id?: string }
+  /** Imagen que devolvió una herramienta (captura, imagen generada) [R100.5]. */
+  | { type: 'tool_media'; tool: string; mime: string; bytes: Uint8Array; id?: string }
   /** Rama de git que el agente creó o en la que actuó [R58.1]. */
   | { type: 'branch'; branch: string; via: 'head' | 'command' | 'mcp' | 'ran'; created?: boolean }
   /** Lo que el agente hizo en una rama [R58.11]. */

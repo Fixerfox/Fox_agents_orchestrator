@@ -221,6 +221,11 @@ export class RunService {
   previewFile(runId: string, key: string, rel: string): Promise<FilePreview> {
     return this.files.previewFile(runId, key, rel);
   }
+
+  /** Imagen que devolvió una herramienta [R100.7]. */
+  previewMedia(runId: string, mediaId: string): Promise<FilePreview> {
+    return this.files.previewMedia(runId, mediaId);
+  }
   locatePreview(runId: string, key: string, rel: string): Promise<{ abs: string; source: 'run' | 'previous' | 'live'; from: string } | undefined> {
     return this.files.locatePreview(runId, key, rel);
   }

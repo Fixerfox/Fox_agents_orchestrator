@@ -12,6 +12,8 @@ export interface MemoryApiOptions {
   outputs?: Record<string, string>;
   /** Vistas previas de los archivos de los pasos, por `runId|key|ruta`; si falta, se usa `outputs` [R54.4]. */
   previews?: Record<string, FilePreview>;
+  /** Imágenes de las herramientas por `runId|mediaId` [R100.7]. */
+  media?: Record<string, FilePreview>;
   /** Agentes y contextos iniciales del proyecto. */
   agents?: AgentDefinition[];
   contexts?: ContextDefinition[];
