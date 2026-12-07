@@ -93,7 +93,7 @@ export interface StepHealth {
 }
 
 /** Eventos que dicen que un paso sigue vivo [R70.1]. */
-const ALIVE = new Set<RunEvent['type']>(['token.stream', 'tool.called', 'tool.result', 'file.produced', 'agent.usage', 'knowledge.used', 'knowledge.unmet', 'agent.answer']);
+const ALIVE = new Set<RunEvent['type']>(['token.stream', 'tool.called', 'tool.result', 'tool.media', 'file.produced', 'agent.usage', 'knowledge.used', 'knowledge.unmet', 'agent.answer']);
 
 export const EMPTY_LIVE: LiveView = {
   knowledge: {},
@@ -318,13 +318,21 @@ export function budgetRemaining(live: LiveView, limits: BudgetLimits): { tokens?
   };
 }
 
+/** Imagen de una herramienta en la transcripción; sin `mediaId` si no se guardó [R100.8]. */
+export interface ToolMediaView {
+  mime: string;
+  size: number;
+  mediaId?: string;
+  skipped?: string;
+}
+
 export type TranscriptItem =
   /** `pass` solo aparece cuando el nodo se ejecutó más de una vez [R15.14]. */
   | { kind: 'input'; attempt: number; pass?: number; agentId: Id; text: string; config?: unknown; model?: string; /** La memoria que recibió [R60.37]. */ memory?: string; /** Lo que se le contó del intento anterior [R71.15]. */ previous?: string; /** Bloques de la memoria que se recortaron [R72.23]. */ memoryTrimmed?: string[]; /** Entradas de la memoria del proyecto que recibió [R76.22]. */ projectMemory?: string[] }
   /** Empieza la pasada `n` (≥ 2); `by` y `reason`, si la devolvió una revisión [R15.14]. */
   | { kind: 'pass'; n: number; by?: Id; reason?: string }
   | { kind: 'text'; text: string }
-  | { kind: 'tool'; tool: string; input?: unknown; ok?: boolean; output?: string }
+  | { kind: 'tool'; tool: string; input?: unknown; ok?: boolean; output?: string; /** Imágenes que devolvió [R100.8]. */ media?: ToolMediaView[] }
   | { kind: 'question'; questionId: string; text: string; options?: string[]; answer?: string; /** Confirmación del paso [R43.9]. */ confirm?: { round: number }; /** Tipo de pregunta [R45.3]. */ ask?: QuestionKind; /** Revisión humana [R53.15]. */ review?: ReviewQuestion; /** Conflicto al juntar ramas [R73.16]. */ conflict?: ConflictQuestion }
   /** Nota que el paso dejó a los siguientes [R72.24]. */
   | { kind: 'note'; text: string }
@@ -393,6 +401,14 @@ export function transcriptItems(events: readonly RunEvent[], nodeId: Id, nodePat
           open.ok = e.ok;
           if (e.output !== undefined) open.output = e.output;
         } else items.push({ kind: 'tool', tool: e.tool, ok: e.ok, ...(e.output !== undefined ? { output: e.output } : {}) });
+        break;
+      }
+      case 'tool.media': {
+        // Va con la última llamada de esa herramienta; si no hay, con una propia [R100.8].
+        const view: ToolMediaView = { mime: e.mime, size: e.size, ...(e.mediaId ? { mediaId: e.mediaId } : {}), ...(e.skipped ? { skipped: e.skipped } : {}) };
+        const last = [...items].reverse().find((i) => i.kind === 'tool' && i.tool === e.tool);
+        if (last && last.kind === 'tool') (last.media ??= []).push(view);
+        else items.push({ kind: 'tool', tool: e.tool, ok: true, media: [view] });
         break;
       }
       case 'agent.question':
