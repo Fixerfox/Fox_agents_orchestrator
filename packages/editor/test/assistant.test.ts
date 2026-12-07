@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSISTANT_TOOLS, CHANNELS, ContractError, parseRequest } from '../src';
+import { ASSISTANT_TOOLS, CHANNELS, ContractError, parseRequest, t } from '../src';
 
 describe('SPEC-029 · catálogo y contrato del asistente', () => {
   it('[R29.1][R65.9] el catálogo tiene consultas, cambios y acciones destructivas con nombres únicos', () => {
@@ -55,5 +55,13 @@ describe('SPEC-030 · MCP asistido y terminal en el contrato', () => {
     const base = { id: 'gh', schemaVersion: 1, name: 'GitHub', description: '', transport: 'http', url: 'https://x.dev/mcp', enabled: true };
     expect(parseRequest(CHANNELS.saveMcp, { ...base, scope: 'app' })).toBeTruthy();
     expect(() => parseRequest(CHANNELS.saveMcp, { ...base, scope: 'global' })).toThrow(ContractError);
+  });
+});
+
+describe('SPEC-029 · textos de las herramientas', () => {
+  it('[R29.10] cada herramienta tiene su texto y una clave sin texto no rompe la interfaz', () => {
+    const missing = ASSISTANT_TOOLS.map((x) => x.name).filter((n) => t(`as.t.${n}` as never) === `as.t.${n}`);
+    expect(missing).toEqual([]);
+    expect(t('as.t.no_existe' as never)).toBe('as.t.no_existe');
   });
 });
