@@ -77,11 +77,17 @@ Además, el usuario pidió que **la Salida pueda montar un resumen visual en HTM
 - **R100.14** [M19b] La pestaña «Resumen» de la ejecución (R46.15) enseña el resumen visual arriba, en un `iframe` del protocolo `orq-preview` con su CSP (decisión 6), y con «Abrir en grande». Pulsar una tarjeta de modelo 3D dentro del resumen abre el visor de R100.3. Es un enlace `orq-model:<ruta>`: el `iframe` no puede navegar ahí, el proceso principal bloquea esa navegación y avisa a la interfaz con la ruta, después de comprobar que es un modelo de esa ejecución.
 - **R100.15** [M19b] Los tokens del agente cuentan como `agent.usage` del nodo Salida y en el presupuesto (R46.9). Con el motor simulado, el resumen es un HTML determinista con una tarjeta por archivo, sin tokens.
 - **R100.16** [M19b] Editor, diálogo de ejecutar y asistente (R46.12, R46.14, R46.16): «Resumen visual» se añade y se quita como los demás elementos, y `set_deliverable` acepta `visual`.
+- **R100.17** [M19b] En el lienzo, al terminar, la Salida lleva encima una tarjeta con el resultado, como la de archivos de un agente (R54.1):
+  - con resumen visual, su miniatura;
+  - sin él, la Galería de la ejecución si tiene algo (la primera imagen o modelo y «+N»), y si no, el principio de la respuesta final;
+  - si no hay nada, no hay tarjeta.
+  Pulsarla abre el resultado en grande. El borde de la tarjeta dice cómo acabó: bien, aceptada por ti o fallida, y entonces con el motivo.
 
 ## Escenarios
 - **E100.a** *Dado* un agente con el MCP de Blender que exporta `D:\RPG\modelos\cofre.glb`, *cuando* termina su paso, *entonces* el lienzo enseña la ficha 3D, la Galería la incluye, y el visor la muestra girable con sus triángulos y materiales.
 - **E100.b** *Dado* un agente que llama tres veces a `look` de Blender, *cuando* se abre su transcripción, *entonces* bajo cada llamada se ve su captura, y la Galería del paso tiene las tres.
 - **E100.c** *Dado* un diagrama con entregable `visual`, *cuando* termina, *entonces* «Resumen» enseña una página con las imágenes y una tarjeta por modelo, y al pulsar la tarjeta del cofre se abre el visor 3D.
+- **E100.e** *Dado* el diagrama de Blender que exporta el guerrero, *cuando* termina, *entonces* sobre la Salida se ve la miniatura del resultado y al pulsarla se abre en grande.
 - **E100.d** *Dado* un agente que devuelve 400 capturas, *cuando* pasa de 300, *entonces* las siguientes salen como «Imagen no guardada: límite de la ejecución» y la ejecución sigue.
 
 ## Fuera de alcance
