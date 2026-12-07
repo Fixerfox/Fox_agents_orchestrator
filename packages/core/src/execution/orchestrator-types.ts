@@ -2,6 +2,7 @@ import type { Diagram } from '../diagrams';
 import type { Id, KnowledgeExtra, Payload, StepCheck, StepLimits, StopAt } from '../shared';
 import type { AgentAdapter, AgentProfile, AgentSnapshot, Decider, FileChange, RestoreResult } from './adapter';
 import type { BranchSpaces } from './branch-spaces';
+import type { MediaStore } from './media';
 import type { CheckRunner, EvidenceSource } from './checks-port';
 import type { SharedResources } from './resources-port';
 import type { EventBus, RunEvent } from './events';
@@ -13,6 +14,8 @@ import type { Timers } from './run/timers';
 export interface OrchestratorDeps {
   getAdapter(agentId: Id): AgentAdapter;
   decider: Decider;
+  /** Dónde guardar las imágenes de las herramientas [R100.6]. */
+  media?: MediaStore;
   /** Foto de la configuración del agente para dejarla en el log. */
   describeAgent?(agentId: Id): AgentSnapshot | undefined;
   /** Ficha de un agente para quien reparte [R59.18]. */

@@ -83,10 +83,16 @@ export interface RunSummary {
   /** Reintentos de la ejecución [R77.19]. */
   retries?: number;
 }
+/** Id de una imagen de herramienta guardada [R100.7]. */
+const MEDIA_ID_RE = /^[a-z0-9]{6,40}$/;
+
 /** Vista previa de un archivo que hizo un paso [R54.4]. */
 export interface FilePreview {
   path: string;
-  kind: 'image' | 'html' | 'markdown' | 'text' | 'other' | 'missing';
+  kind: 'image' | 'html' | 'markdown' | 'text' | 'model' | 'other' | 'missing';
+  /** Formato de un modelo 3D [R100.1]. */
+  format?: 'glb' | 'gltf' | 'obj' | 'stl';
+  tooLarge?: boolean;
   source?: 'run' | 'previous' | 'live';
   fromRunId?: string;
   dataUrl?: string;
@@ -209,6 +215,8 @@ export interface RunsApi {
   previewFile(req: { runId: string; key: string; path: string }): Promise<ApiResult<FilePreview>>;
   /** Abre fuera de la app (con el programa del sistema) la copia que se previsualiza [R54.5]. */
   openPreview(req: { runId: string; key: string; path: string }): Promise<ApiResult<boolean>>;
+  /** Imagen que devolvió una herramienta en una ejecución [R100.7]. */
+  previewMedia(req: { runId: string; mediaId: string }): Promise<ApiResult<FilePreview>>;
   /** Corrige una ejecución en otra nueva desde el paso elegido [R53.12]. */
   correctRun(req: { runId: string; text: string; nodeId: string; files?: string[]; attachments?: string[] }): Promise<ApiResult<{ runId: string }>>;
   answerRun(req: { runId: string; questionId: string; text: string }): Promise<ApiResult<boolean>>;
@@ -398,6 +406,13 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       if (!key.split('/').every(safeId)) throw bad('key no válida');
       const rel = str(payload.path, 'path', 1024, 1);
       if (rel.includes('\\') || rel.startsWith('/') || rel.split('/').some((s) => s === '' || s === '.' || s === '..')) throw bad('path no válido');
+      return payload;
+    }
+    case CHANNELS.previewMedia: {
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['runId', 'mediaId']);
+      if (!safeId(payload.runId)) throw bad('runId no válido');
+      if (typeof payload.mediaId !== 'string' || !MEDIA_ID_RE.test(payload.mediaId)) throw bad('mediaId no válido');
       return payload;
     }
     case CHANNELS.correctRun: {

@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { CheckCircle2, Loader2, ShieldAlert, XCircle, Copy, X } from 'lucide-react';
-import { type ProjectApi, type RunSnapshot, summarizeRun, t, formatDuration, type MessageKey } from '@orquestador/editor';
+import { galleryItems, type ProjectApi, type RunSnapshot, summarizeRun, t, formatDuration, type MessageKey } from '@orquestador/editor';
 import { FileViewer } from './RunFiles';
 import { useRunData, type RunData } from './useRunData';
 import { type Btab, BTABS, RunTabBody } from './RunTabs';
@@ -26,6 +26,8 @@ export function RunModalView({ data: d, api, runId, initialTab = 'summary', onCl
   }, []);
   const summary = d.ready ? summarizeRun(d.events, d.label, 600, Date.now(), d.status === 'interrupted') : undefined;
   const name = t('rsum.modal', { name: d.title });
+  // «Galería» solo si hay algo que enseñar [R100.9].
+  const hasGallery = d.ready && galleryItems(d.events).length > 0;
   return (
     <div
       className="orq-modal"
@@ -76,7 +78,7 @@ export function RunModalView({ data: d, api, runId, initialTab = 'summary', onCl
           </div>
         </header>
         <div className="orq-run__tabs orq-rmodal__tabs" role="tablist" aria-label={t('runs.btab')}>
-          {BTABS.filter((b) => (b !== 'supervisor' || summary?.supervisor) && (b !== 'memory' || (summary?.supervisor && (summary.supervisor.notes.length > 0 || summary.supervisor.branch)))).map((b) => {
+          {BTABS.filter((b) => (b !== 'gallery' || hasGallery) && (b !== 'supervisor' || summary?.supervisor) && (b !== 'memory' || (summary?.supervisor && (summary.supervisor.notes.length > 0 || summary.supervisor.branch)))).map((b) => {
             const alerts = b === 'supervisor' ? (summary?.supervisor?.alerts.length ?? 0) : 0;
             return (
               <button key={b} type="button" role="tab" aria-selected={tab === b} className={b === 'supervisor' ? `orq-run__tab-sup${alerts > 0 ? ' has-alerts' : ''}` : undefined} onClick={() => setTab(b)}>

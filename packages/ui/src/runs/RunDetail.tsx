@@ -1,9 +1,11 @@
 import { useState, useCallback } from 'react';
 import { ArrowLeft, Play, Pause, Square } from 'lucide-react';
 import { correctionTargets, type RunEvent } from '@orquestador/core';
-import { type HistoryRow, type RunAction, defaultStep, t, formatDuration, filesByStep, stepFacts } from '@orquestador/editor';
+import { type HistoryRow, type RunAction, defaultStep, t, formatDuration, filesByStep, stepFacts, type ToolMediaView } from '@orquestador/editor';
 import { CorrectionDialog } from './CorrectionDialog';
 import { PreviewThumb, PreviewDialog } from './Preview';
+import { Gallery } from './Gallery';
+import { MediaLightbox, MediaThumb } from './ToolMedia';
 import { FoldedStep, NodePanel } from './NodePanel';
 import type { InboxItem } from './useRunsIndex';
 import { FileViewer } from './RunFiles';
@@ -59,6 +61,9 @@ export function RunDetail(
   const [previewing, setPreviewing] = useState<{ key: string; path: string }>();
   const openPreview = useCallback((key: string, path: string) => setPreviewing({ key, path }), []);
   const previewCard = useCallback((key: string, path: string) => <PreviewThumb api={p.api} runId={p.runId} stepKey={key} path={path} />, [p.api, p.runId]);
+  const [mediaOpen, setMediaOpen] = useState<string>();
+  const galleryOf = useCallback((key: string) => <Gallery api={p.api} runId={p.runId} events={d.events} stepKey={key} labelOf={(k) => d.label(k.split('/').pop()!, k.split('/').slice(0, -1))} />, [p.api, p.runId, d.events, d.label]);
+  const mediaCard = useCallback((m: ToolMediaView) => <MediaThumb api={p.api} runId={p.runId} media={m} onOpen={setMediaOpen} />, [p.api, p.runId]);
   const step = d.timeline.steps.find((s) => s.key === picked) ?? defaultStep(d.timeline.steps);
   const backId = crumbSection(p.nav, p.row);
   const back = SECTIONS.find((s) => s.id === backId)!;
@@ -199,7 +204,7 @@ export function RunDetail(
           {step && folded ? (
             <FoldedStep events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} onUnfold={() => setFolded(false)} />
           ) : step ? (
-            <NodePanel key={[...step.nodePath, step.nodeId].join('/')} events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} labelOf={(id) => label(id, step.nodePath)} onAnswer={answerHere} closed={!running} onOpenFile={setViewing} onPreview={openPreview} renderThumb={previewCard} onFold={() => setFolded(true)} onMemory={() => setModal('memory')} memoryTitles={memoryTitles} onMemoryEntry={setMemoryEntry} />
+            <NodePanel key={[...step.nodePath, step.nodeId].join('/')} events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} labelOf={(id) => label(id, step.nodePath)} onAnswer={answerHere} closed={!running} onOpenFile={setViewing} onPreview={openPreview} renderThumb={previewCard} renderMedia={mediaCard} renderGallery={galleryOf} onFold={() => setFolded(true)} onMemory={() => setModal('memory')} memoryTitles={memoryTitles} onMemoryEntry={setMemoryEntry} />
           ) : (
             <p className="orq-hint">{t('runs.step.none')}</p>
           )}
@@ -233,6 +238,7 @@ export function RunDetail(
         />
       )}
       {memoryEntry !== undefined && <MemoryEntryCard id={memoryEntry} entry={memoryEntries.find((e) => e.id === memoryEntry)} onClose={() => setMemoryEntry(undefined)} />}
+      {mediaOpen && <MediaLightbox api={p.api} runId={p.runId} mediaId={mediaOpen} onClose={() => setMediaOpen(undefined)} />}
       {viewing !== undefined && <FileViewer api={p.api} runId={p.runId} events={d.events} path={viewing} labelOf={label} onClose={() => setViewing(undefined)} />}
     </div>
   );

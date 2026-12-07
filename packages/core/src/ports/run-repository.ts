@@ -84,6 +84,8 @@ export interface RunRepository {
   addSupervisorCase?(c: unknown): Promise<void>;
   /** Ruta absoluta de una versión guardada de un conflicto (`<rama>/rama|destino/<ruta>`), si existe [R73.16]. */
   findConflict?(runId: string, rel: string): Promise<string | undefined>;
+  /** Imagen de una herramienta guardada en la ejecución [R100.7]. */
+  findMedia?(runId: string, mediaId: string): Promise<{ path: string; mime: string } | undefined>;
   /** Carpeta de los resultados de una ejecución (R20.6). */
   outputFolder(runId: string): string;
   /** Carpeta en la que trabajan los agentes [R48.5]. */

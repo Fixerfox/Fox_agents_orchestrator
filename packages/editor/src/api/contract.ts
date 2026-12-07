@@ -47,6 +47,7 @@ export const CHANNELS = {
   correctRun: 'run:correct',
   previewFile: 'run:preview',
   openPreview: 'run:preview-open',
+  previewMedia: 'run:media',
   answerRun: 'run:answer',
   subscribeRun: 'run:subscribe',
   unsubscribeRun: 'run:unsubscribe',

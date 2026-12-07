@@ -6,6 +6,7 @@ export * from './problems';
 export * from './templates';
 export * from './session';
 export * from './api';
+export * from './gallery';
 export * from './live';
 export * from './usage-text';
 export * from './run-client';

@@ -9,6 +9,7 @@ export * from './resume';
 export * from './git-guard';
 export * from './git-view';
 export * from './git-review';
+export * from './media';
 export { Orchestrator, type OrchestratorDeps, type PendingQuestion, type RunHandle, type RunResult } from './orchestrator';
 export { matchCandidate, proposeCorrectionWith } from './corrections';
 export { CONFIRM_APPROVE, composeConfirmInput, isApproval } from './text/confirm';

@@ -5,7 +5,7 @@ import { MEMORY_SERVER, claudePathPolicy, createClaudeEngine, type AppToolDef, t
 import { agentsTotal, defaultSettings, searchMemory, type MemoryEntry } from '@orquestador/core';
 import type { AppSettings, BranchGuardPort, LibraryReader, Orchestrator } from '@orquestador/core';
 import { AppResources, createEngineOrchestrator, snapshotLibrary, withBuiltinAgents, type RunPorts, type RunSnapshots } from '@orquestador/runtime';
-import { ProjectStore, libraryReaderOf, runRepositoryOf } from '@orquestador/store';
+import { ProjectStore, libraryReaderOf, mediaStoreOf, runRepositoryOf } from '@orquestador/store';
 import { BranchSpaceManager, cleanupBranchSpaces, workspaceFiles } from '@orquestador/workspace';
 import { tmpdir } from 'node:os';
 import { checkRunnerFor, evidenceFor } from './checks';
@@ -137,7 +137,7 @@ export const appResources = new AppResources({ maxAgents: () => agentsTotal(appS
 export function composeOrchestrator(ctx: OrchestratorContext, query: QueryFn): Orchestrator {
   appSettings = ctx.settings;
   return createEngineOrchestrator(
-    { ...(ctx.secretValues ? { secretValues: ctx.secretValues } : {}), library: libraryOf(ctx), settings: ctx.settings, resources: appResources, restoreFiles: restoreAttemptFiles(ctx.store), spaces: branchSpacesFor(ctx), checkRunner: checkRunnerFor(ctx.store, ctx.checksApprovalsFile), evidence: evidenceFor(ctx.store) },
+    { ...(ctx.secretValues ? { secretValues: ctx.secretValues } : {}), library: libraryOf(ctx), settings: ctx.settings, media: mediaStoreOf(ctx.store), resources: appResources, restoreFiles: restoreAttemptFiles(ctx.store), spaces: branchSpacesFor(ctx), checkRunner: checkRunnerFor(ctx.store, ctx.checksApprovalsFile), evidence: evidenceFor(ctx.store) },
     [createClaudeEngine(claudeEnvironment(ctx), query)],
   );
 }

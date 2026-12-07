@@ -64,6 +64,7 @@
   "pickAttachments": "input:pick",
   "pickProjectFiles": "input:pick-project",
   "previewFile": "run:preview",
+  "previewMedia": "run:media",
   "projectMemory": "memory:list",
   "projectTrust": "project:trust",
   "proposeCorrection": "run:correct-propose",

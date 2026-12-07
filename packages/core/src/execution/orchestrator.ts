@@ -28,6 +28,7 @@ import { stepKey } from './replay-plan';
 import { validateTree } from './run/prevalidate';
 import { supervisorExtras } from './run/supervisor-extras';
 import type { SpaceRef } from './branch-spaces';
+import { MediaQuota } from './media';
 import type { NodeStatus, RunOptions, RunStatus } from './run-types';
 import { mergeInputs } from './text/merge-inputs';
 import { splitInputs } from './text/split';
@@ -82,6 +83,7 @@ export class Orchestrator {
       gate,
       limiter: new ConcurrencyLimiter(Math.max(1, options.maxConcurrency ?? 4)),
       budget,
+      media: new MediaQuota(runId, this.deps.media),
       ...(this.deps.resources ? { resources: this.deps.resources } : {}),
       ...(supervisor ? { supervisor } : {}),
       ...(memory ? { memory } : {}),

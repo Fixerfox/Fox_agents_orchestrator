@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronsRight, Loader2, Maximize2, MessageCircleQuestion, X as XIcon } from 'lucide-react';
 import { MODELS, isApproval, type QuestionKind, type RunEvent } from '@orquestador/core';
 import { pathKey } from '@orquestador/core';
-import { conversationBlocks, filesSinceReview, questionGroup, stepFiles, stepOverview, t, toolTarget, transcriptItems, type LiveView, type MessageKey, type TranscriptItem } from '@orquestador/editor';
+import { conversationBlocks, filesSinceReview, galleryItems, questionGroup, stepFiles, stepOverview, t, toolTarget, transcriptItems, type LiveView, type MessageKey, type ToolMediaView, type TranscriptItem } from '@orquestador/editor';
 import { Markdown } from '../common';
 import { ConflictCard } from './ConflictCard';
 import { StepFilesBlock } from './RunFiles';
+import { ToolMediaStrip } from './ToolMedia';
 
 interface Props {
   events: readonly RunEvent[];
@@ -30,6 +31,10 @@ interface Props {
   memoryTitles?: Readonly<Record<string, string>> | undefined;
   /** Miniatura de un archivo de un paso [R54.6]. */
   renderThumb?: (key: string, path: string) => ReactNode;
+  /** Miniatura de una imagen que devolvió una herramienta [R100.8]. */
+  renderMedia?: (media: ToolMediaView) => ReactNode;
+  /** Pestaña «Galería» del paso: sus imágenes y modelos [R100.9]. */
+  renderGallery?: (key: string) => ReactNode;
   /** Pliega el panel a una franja [R68.3]. */
   onFold?: () => void;
   /** «Ver la memoria completa»: abre la pestaña «Memoria» de la ejecución [R72.23]. */
@@ -248,7 +253,7 @@ export function filesState(status: string | undefined, closed: boolean): 'done' 
   return 'unfinished';
 }
 
-export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onExpand, closed = false, labelOf, onOpenFile, onPreview, renderThumb, onFold, onMemory, onMemoryEntry, memoryTitles }: Props) {
+export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onExpand, closed = false, labelOf, onOpenFile, onPreview, renderThumb, onFold, onMemory, onMemoryEntry, memoryTitles, renderMedia, renderGallery }: Props) {
   const items = transcriptItems(events, nodeId, nodePath);
   const key = [...nodePath, nodeId].join('/');
   const status = live.nodeStatus[key];
@@ -257,12 +262,13 @@ export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onE
   const view = stepOverview(events, nodeId, nodePath);
   const pending = !closed && items.some((it) => it.kind === 'question' && it.answer === undefined);
   // Con salida y sin preguntas pendientes, primero el resumen; si no, la conversación [R68.2].
-  const [tab, setTab] = useState<'summary' | 'messages' | 'files'>(() => (view.output !== undefined && !pending ? 'summary' : 'messages'));
+  const [tab, setTab] = useState<'summary' | 'messages' | 'files' | 'gallery'>(() => (view.output !== undefined && !pending ? 'summary' : 'messages'));
   // Si el paso te pregunta algo, la conversación pasa delante para no perder la pregunta [R68.2].
   useEffect(() => {
     if (pending) setTab('messages');
   }, [pending]);
-  const shown = tab === 'files' && files.length === 0 ? 'messages' : tab;
+  const gallery = renderGallery ? galleryItems(events, key).length : 0;
+  const shown = (tab === 'files' && files.length === 0) || (tab === 'gallery' && gallery === 0) ? 'messages' : tab;
   // Terminado bien: el bloque va tras la salida; si no, al final con su aviso [R45.9].
   const blocks = conversationBlocks(items);
   const lastOutput = state === 'done' ? blocks.map((it) => it.kind).lastIndexOf('output') : -1;
@@ -326,6 +332,11 @@ export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onE
             {t('files.tab.files', { count: files.length })}
           </button>
         )}
+        {gallery > 0 && (
+          <button type="button" role="tab" aria-selected={shown === 'gallery'} onClick={() => setTab('gallery')}>
+            {t('gallery.tab', { count: gallery })}
+          </button>
+        )}
       </div>
       {shown === 'summary' ? (
         <div className="orq-nodepanel__summary">
@@ -336,6 +347,8 @@ export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onE
             </button>
           )}
         </div>
+      ) : shown === 'gallery' ? (
+        <div className="orq-nodepanel__files">{renderGallery?.(key)}</div>
       ) : shown === 'files' ? (
         <div className="orq-nodepanel__files">
           {block}
@@ -406,7 +419,7 @@ export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onE
                   </li>
                 );
               case 'tools':
-                return <ToolGroup key={i} tools={it.tools} />;
+                return <ToolGroup key={i} tools={it.tools} renderMedia={renderMedia} />;
               case 'question':
                 return <Question key={it.questionId} item={it} onAnswer={onAnswer} closed={closed} onOpenFile={onOpenFile} {...(it.review?.phase === 'feedback' ? { reviewFiles: filesSinceReview(events, nodeId, nodePath, it.questionId) } : {})} {...(onPreview ? { onPreview } : {})} {...(renderThumb ? { renderThumb } : {})} />;
               case 'checks': {
@@ -535,7 +548,8 @@ export function FoldedStep({ events, live, nodeId, nodePath, label, onUnfold }: 
 }
 
 /** Herramientas seguidas en una fila plegable: cuántas, de qué tipo y si alguna falló [R69.1]. */
-function ToolGroup({ tools }: { tools: readonly Extract<TranscriptItem, { kind: 'tool' }>[] }) {
+function ToolGroup({ tools, renderMedia }: { tools: readonly Extract<TranscriptItem, { kind: 'tool' }>[]; renderMedia?: ((media: ToolMediaView) => ReactNode) | undefined }) {
+  const media = tools.flatMap((x) => x.media ?? []);
   const counts = new Map<string, number>();
   for (const x of tools) counts.set(x.tool, (counts.get(x.tool) ?? 0) + 1);
   const kinds = [...counts].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name)).join(' · ');
@@ -572,6 +586,7 @@ function ToolGroup({ tools }: { tools: readonly Extract<TranscriptItem, { kind: 
           })}
         </ol>
       </details>
+      {renderMedia && <ToolMediaStrip media={media} render={renderMedia} />}
     </li>
   );
 }

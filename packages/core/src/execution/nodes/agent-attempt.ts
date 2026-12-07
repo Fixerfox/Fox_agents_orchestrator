@@ -231,6 +231,11 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
         case 'tool_result':
           step.emitter.emit({ type: 'tool.result', nodeId: node.id, tool: ev.tool, ok: ev.ok, ...(ev.output !== undefined ? { output: ev.output } : {}) }, path);
           break;
+        case 'tool_media': {
+          const saved = await step.media.record(ev.mime, ev.bytes);
+          step.emitter.emit({ type: 'tool.media', nodeId: node.id, tool: ev.tool, mime: ev.mime, size: ev.bytes.byteLength, ...saved }, path);
+          break;
+        }
         case 'knowledge':
           step.emitter.emit({ type: 'knowledge.used', nodeId: node.id, attempt, kind: ev.kind, id: ev.id, via: ev.via, required: ev.required }, path);
           break;
