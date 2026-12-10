@@ -5,7 +5,7 @@ import { MEMORY_SERVER, claudePathPolicy, createClaudeEngine, type AppToolDef, t
 import { agentsTotal, defaultSettings, searchMemory, type MemoryEntry } from '@orquestador/core';
 import type { AppSettings, BranchGuardPort, LibraryReader, Orchestrator } from '@orquestador/core';
 import { AppResources, createEngineOrchestrator, snapshotLibrary, withBuiltinAgents, type RunPorts, type RunSnapshots } from '@orquestador/runtime';
-import { ProjectStore, libraryReaderOf, mediaStoreOf, runRepositoryOf } from '@orquestador/store';
+import { ProjectStore, observationsOf, libraryReaderOf, mediaStoreOf, runRepositoryOf } from '@orquestador/store';
 import { BranchSpaceManager, cleanupBranchSpaces, workspaceFiles } from '@orquestador/workspace';
 import { tmpdir } from 'node:os';
 import { checkRunnerFor, evidenceFor } from './checks';
@@ -164,7 +164,7 @@ export interface ReviewDeps {
 }
 
 export function composeRunPorts(store: ProjectStore, opts: { git?: () => boolean; reviews?: ReviewDeps } = {}): RunPorts {
-  return { runs: runRepositoryOf(store), library: libraryReaderOf(store), policy: claudePathPolicy, files: workspaceFiles, stepDir: stepSpaceDir, memory: { load: () => store.loadProjectMemory(), save: (entries) => store.saveProjectMemory(entries) }, git: projectGit(store, opts.git), repo: new GitCli(() => store.getWorkFolder()),
+  return { runs: runRepositoryOf(store), library: libraryReaderOf(store), policy: claudePathPolicy, files: workspaceFiles, stepDir: stepSpaceDir, observations: observationsOf(store.paths, () => store.getWorkFolder()), memory: { load: () => store.loadProjectMemory(), save: (entries) => store.saveProjectMemory(entries) }, git: projectGit(store, opts.git), repo: new GitCli(() => store.getWorkFolder()),
     // El token solo se lee para el servidor de `origin`, y solo viaja a él [R99.5].
     reviews: async (repo) => connectReviewHost(repo, { cwd: await store.getWorkFolder(), token: await opts.reviews?.token?.(repo.host), ...(opts.reviews?.run ? { run: opts.reviews.run } : {}), ...(opts.reviews?.fetch ? { fetch: opts.reviews.fetch } : {}) }),
   };

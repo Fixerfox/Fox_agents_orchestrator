@@ -27,6 +27,8 @@ export interface DelegateRequest {
   /** Memoria de la ejecución, con las preguntas ya respondidas y quién respondió, y la del proyecto. */
   memory?: string;
   projectMemory?: string;
+  /** Opinión del Observador sobre esta pregunta, si la hay: un dato más [R105.11]. */
+  opinion?: string;
   /** Carpeta en la que trabajó el paso, si es la de una rama. */
   dir?: string;
 }

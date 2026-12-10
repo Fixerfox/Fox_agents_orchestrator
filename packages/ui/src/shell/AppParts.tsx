@@ -38,6 +38,7 @@ export function AppRunModal({ app }: { app: AppModel }) {
       onPick={(key) => (setRunModal(undefined), goRuns({ section: 'history', runId: runModal, step: key }))}
       {...(section !== 'runs' ? { onOpenRuns: () => (setRunModal(undefined), goRuns({ section: 'history', runId: runModal })) } : {})}
       onExport={(id, jsonl) => downloadText(`${id}.jsonl`, jsonl)}
+      onAsk={(text, title) => (setRunModal(undefined), app.askAssistant(text, false, title))}
     />
   );
 }
@@ -77,7 +78,7 @@ export function AppDialogs({ app }: { app: AppModel }) {
   const { api, snap, launcher, runsIndex, session, sel, lib, designer, guard, openLibrary, project, config: conf } = app;
   return (
     <>
-      <LaunchDialog api={api} launcher={launcher} runsIndex={runsIndex} engine={conf.engine} currentDiagramId={snap.diagram.id} defaultMaxTokens={conf.settings?.defaultMaxTokens} defaultUnanswered={conf.settings?.unanswered} onEngine={(e) => void conf.setEngine(e)} />
+      <LaunchDialog api={api} launcher={launcher} runsIndex={runsIndex} engine={conf.engine} currentDiagramId={snap.diagram.id} defaultMaxTokens={conf.settings?.defaultMaxTokens} defaultUnanswered={conf.settings?.unanswered} developerMode={conf.settings?.developerMode} onEngine={(e) => void conf.setEngine(e)} />
       <DesignerDialogs session={session} snap={snap} sel={sel} lib={lib} designer={designer} projectOpen={project !== undefined} guard={guard} openLibrary={openLibrary} />
       {app.trust.open && app.trust.info && <TrustDialog info={app.trust.info} onDecide={(d) => void app.trust.decide(d)} onClose={() => app.trust.setOpen(false)} />}
     </>

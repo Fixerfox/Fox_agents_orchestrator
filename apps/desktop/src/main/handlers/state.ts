@@ -20,6 +20,8 @@ export interface DesktopDeps {
   pickSkillFiles?(kind: 'files' | 'folder'): Promise<string[] | null>;
   /** Diálogo del sistema para elegir archivos de la entrada; `defaultPath` abre en esa carpeta [R48.6]. */
   pickInputFiles?(defaultPath?: string): Promise<string[] | null>;
+  /** Dónde guardar una copia, en el diálogo del sistema; `null` si se cancela [R105.17]. */
+  pickSaveFile?(name: string): Promise<string | null>;
   /** Crea el orquestador de cada proyecto; recibe Ajustes y la clave siempre al día [R27.1]. */
   createOrchestrator(ctx: OrchestratorContext): Orchestrator;
   /** Consulta al SDK de Claude; se inyecta para probar sin red [R27.12]. */

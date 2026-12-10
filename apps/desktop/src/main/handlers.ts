@@ -6,6 +6,7 @@ import { handleDiagrams } from './handlers/diagrams';
 import { handleKnowledge } from './handlers/knowledge';
 import { handleProject } from './handlers/project';
 import { handleRuns } from './handlers/runs';
+import { handleObservations } from './handlers/observations';
 import { handleSettings } from './handlers/settings';
 import { UNHANDLED, createHandlerState, disposeHandlers, scrubPaths, type DesktopDeps, type HandlerState } from './handlers/state';
 import { TerminalError } from './terminal';
@@ -14,7 +15,7 @@ export type { OrchestratorContext } from './composition';
 export { specKitTarget } from './handlers/project';
 export { mcpVaultKey, scrubPaths, type DesktopDeps } from './handlers/state';
 
-const HANDLERS = [handleProject, handleDiagrams, handleRuns, handleKnowledge, handleSettings, handleAssistant];
+const HANDLERS = [handleProject, handleDiagrams, handleRuns, handleObservations, handleKnowledge, handleSettings, handleAssistant];
 
 export class DesktopHandlers {
   private readonly state: HandlerState;

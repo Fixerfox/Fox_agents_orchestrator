@@ -1,6 +1,7 @@
 import { DEFAULT_UNANSWERED, type Id, type UnansweredPolicy } from '../../shared';
 import { AgentError, type AgentQuestion, type QuestionKind, type ReviewQuestion } from '../adapter';
 import type { DelegateSignature, DelegateView } from '../delegation';
+import type { ObserverAdvice } from '../observer/types';
 import type { RunEmitter } from './run-emitter';
 import { MINUTE_MS, realTimers, type Timers } from './timers';
 
@@ -17,6 +18,8 @@ export interface PendingQuestion {
   kind?: QuestionKind;
   /** Cómo va «Que decida un agente» [R106.2]. */
   delegate?: DelegateView;
+  /** Opinión del Observador, si la hay [R105.11]. */
+  advice?: ObserverAdvice;
 }
 
 /** Una respuesta de la ejecución que se reanuda, con quién la dio [R106.13]. */

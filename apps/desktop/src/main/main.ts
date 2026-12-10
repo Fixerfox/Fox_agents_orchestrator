@@ -148,6 +148,10 @@ const handlers = new DesktopHandlers({
     });
     return res.canceled || res.filePaths.length === 0 ? null : res.filePaths;
   }),
+  pickSaveFile: (name) => dialogs.one(async () => {
+    const res = await dialog.showSaveDialog({ title: 'Guardar una copia', defaultPath: name, filters: [{ name: 'Markdown', extensions: ['md'] }] });
+    return res.canceled ? null : (res.filePath ?? null);
+  }),
   pickImport: (kind) => dialogs.one(async () => {
     const res = await dialog.showOpenDialog({
       title: kind === 'zip' ? 'Elige el archivo Zip con agentes o skills' : 'Elige la carpeta con agentes o skills',

@@ -2,6 +2,7 @@ import type { TransformFormat } from '../diagrams';
 import type { Id, KnowledgeExtra, KnowledgeKind, Payload, Severity } from '../shared';
 import type { MemoryKind } from '../knowledge';
 import type { DelegateRequest, DelegateVerdict } from './delegation';
+import type { ObserverReport, ObserverRequest } from './observer/types';
 import type { MemoryProposal, MemorySignal } from './memory-proposals';
 
 export type FileChange = 'created' | 'modified';
@@ -351,6 +352,8 @@ export interface Decider {
   verifyRun?(request: RunVerification, signal: AbortSignal): Promise<RunVerdict>;
   /** Decide una pregunta del Supervisor porque la persona lo pide, con los archivos en solo lectura. Opcional [R106.4]. */
   resolve?(request: DelegateRequest, signal: AbortSignal): Promise<DelegateVerdict>;
+  /** Revisa una ejecución con el proyecto en solo lectura y devuelve hallazgos. Opcional [R105.6]. */
+  observe?(request: ObserverRequest, signal: AbortSignal): Promise<ObserverReport>;
   /** Propuestas para la memoria del proyecto a partir de lo que dijo la persona. Opcional [R76.6]. */
   proposeMemory?(request: MemoryProposalRequest, signal: AbortSignal): Promise<{ proposals: Omit<MemoryProposal, 'id'>[]; usage?: TransformUsage }>;
   /** Nodo «Transformar» con Claude: devuelve el texto convertido. Opcional: sin él, el nodo falla [R37.6]. */

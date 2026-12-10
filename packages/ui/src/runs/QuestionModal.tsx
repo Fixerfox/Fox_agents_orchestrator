@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Clock, FileDiff, FilePlus2, MessageSquareText, Terminal, X } from 'lucide-react';
-import { type DelegateView, type ReviewQuestion } from '@orquestador/core';
+import { type DelegateView, type ObserverAdvice, type ReviewQuestion } from '@orquestador/core';
 import { formatDuration, t, tokensText, type StepFacts } from '@orquestador/editor';
 import { Markdown } from '../common';
 import { DelegateBar } from './DelegateBar';
+import { AdviceBox } from './AdviceBox';
 import { money } from './runFormat';
 
-export type QuestionItem = { text: string; options?: string[]; confirm?: { round: number }; review?: ReviewQuestion; delegate?: DelegateView };
+export type QuestionItem = { text: string; options?: string[]; confirm?: { round: number }; review?: ReviewQuestion; delegate?: DelegateView; advice?: ObserverAdvice };
 
 /** «Confirmar lo que ha hecho <paso>», «… tu revisión» o «Pregunta de <paso>» [R43.8][R53.15]. */
 export const questionTitle = (item: QuestionItem, from: string) =>
@@ -121,6 +122,7 @@ export function QuestionModal({ item, from, agent, context, facts, onOpenFile, o
           {facts && <Facts facts={facts} onOpenFile={onOpenFile} />}
         </div>
         <footer className="orq-qmodal__foot">
+          {item.advice && <AdviceBox advice={item.advice} />}
           {item.delegate && onDelegate && <DelegateBar view={item.delegate} onDelegate={onDelegate} />}
           {changing && (
             <form

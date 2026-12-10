@@ -133,11 +133,12 @@ export class Delegate {
     questions.answer(q.questionId, text, { by: 'delegate', reason: verdict.reason, evidence, ...(verdict.decision === 'continue' && verdict.accepted?.trim() ? { accepted: verdict.accepted.trim() } : {}) });
   }
 
-  private async request(q: { nodeId: Id; nodePath: Id[]; text: string }, c: DelegateContext): Promise<DelegateRequest> {
+  private async request(q: { questionId: string; nodeId: Id; nodePath: Id[]; text: string }, c: DelegateContext): Promise<DelegateRequest> {
     const { emitter, root, templates, labelOf } = this.d;
     const history = emitter.history();
     const key = pathKey(q.nodePath, q.nodeId);
     const alert = [...history].reverse().find((e) => e.type === 'supervisor.alert' && e.rule === 'ai-review' && e.nodeId !== undefined && pathKey(e.nodePath, e.nodeId) === key);
+    const advice = [...history].reverse().find((e): e is Extract<RunEvent, { type: 'observer.advice' }> => e.type === 'observer.advice' && e.questionId === q.questionId);
     const status = new Map<string, string>();
     for (const e of history) {
       if (e.type === 'node.started') status.set(pathKey(e.nodePath, e.nodeId), 'en marcha');
@@ -167,6 +168,7 @@ export class Delegate {
       output: c.output,
       ...(memory ? { memory } : {}),
       ...(c.projectMemory ? { projectMemory: c.projectMemory } : {}),
+      ...(advice ? { opinion: `«${advice.option}»: ${advice.reason}` } : {}),
       ...(c.dir ? { dir: c.dir } : {}),
     };
   }

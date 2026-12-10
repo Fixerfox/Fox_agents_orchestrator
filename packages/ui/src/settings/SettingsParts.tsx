@@ -3,7 +3,7 @@ import { permissionName } from '../common';
 import type { ProjectPermission } from '@orquestador/core';
 import { PROJECT_LEVELS, permissionMatrix, t, type MessageKey, type PermAnswer } from '@orquestador/editor';
 
-export type SectionId = 'claude' | 'perms' | 'supervisor' | 'budget' | 'limits' | 'memory' | 'look' | 'work';
+export type SectionId = 'claude' | 'perms' | 'supervisor' | 'developer' | 'budget' | 'limits' | 'memory' | 'look' | 'work';
 
 /** Una sección de Ajustes: entrada del índice y su contenido [R67.1]. */
 export interface Section {

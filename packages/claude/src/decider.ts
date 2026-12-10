@@ -1,6 +1,7 @@
-import { AgentError, JUDGE_MODEL, type MemoryProposal, type MemoryProposalRequest, clipMiddle, clipOutline, neutralizeTag, supervisorModel, supervisorVerifyModel, type ReviewEvidence, type Severity, type AppSettings, type BlameCandidate, type Decider, type JudgeRequest, type JudgeVerdict, type Payload, type RouteCandidate, type RunVerdict, type DelegateRequest, type DelegateVerdict, type RunVerification, type SupervisorReview, type SupervisorVerdict, type TransformRequest, type TransformUsage } from '@orquestador/core';
+import { AgentError, JUDGE_MODEL, type MemoryProposal, type MemoryProposalRequest, clipMiddle, clipOutline, neutralizeTag, supervisorModel, supervisorVerifyModel, type ReviewEvidence, type Severity, type AppSettings, type BlameCandidate, type Decider, type JudgeRequest, type JudgeVerdict, type Payload, type RouteCandidate, type RunVerdict, type DelegateRequest, type ObserverReport, type ObserverRequest, type DelegateVerdict, type RunVerification, type SupervisorReview, type SupervisorVerdict, type TransformRequest, type TransformUsage } from '@orquestador/core';
 import { askOnce, extractJson } from './once';
 import { resolveQuestion } from './delegate';
+import { observeRun } from './observer';
 import type { QueryFn } from './sdk-types';
 
 export interface DeciderDeps {
@@ -213,6 +214,11 @@ export class ClaudeDecider implements Decider {
   /** «Que decida un agente» en una pregunta del Supervisor [R106.4]. */
   resolve(request: DelegateRequest, signal: AbortSignal): Promise<DelegateVerdict> {
     return resolveQuestion(this.d, request, signal);
+  }
+
+  /** El Observador: revisa la ejecución entera en solo lectura [R105.6]. */
+  observe(request: ObserverRequest, signal: AbortSignal): Promise<ObserverReport> {
+    return observeRun(this.d, request, signal);
   }
 
   /** ¿El resultado cumple lo que pidió la persona? Es la última red antes de dar una ejecución por buena [R62.9]. */

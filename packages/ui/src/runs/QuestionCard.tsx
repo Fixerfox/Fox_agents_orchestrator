@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { questionNeedsModal, questionPreview, t, type StepFacts } from '@orquestador/editor';
 import { Markdown } from '../common';
 import { DelegateBar } from './DelegateBar';
+import { AdviceBox } from './AdviceBox';
 import { QuestionModal, questionTitle, type QuestionItem } from './QuestionModal';
 
 export { QuestionModal } from './QuestionModal';
@@ -68,7 +69,12 @@ export function QuestionCard({ item, from, agent, context, facts, onOpenFile, on
   const long = questionNeedsModal(item);
   const [open, setOpen] = useState(long && autoOpen);
   const title = titleOf(item, from);
-  const bar = item.delegate && onDelegate ? <DelegateBar view={item.delegate} onDelegate={onDelegate} /> : null;
+  const bar = (
+    <>
+      {item.advice && <AdviceBox advice={item.advice} />}
+      {item.delegate && onDelegate && <DelegateBar view={item.delegate} onDelegate={onDelegate} />}
+    </>
+  );
   const confirmLike = item.confirm !== undefined || item.review !== undefined;
   if (long) {
     return (

@@ -145,6 +145,7 @@ export interface MockDeciderConfig {
   judgeReview?: NonNullable<Decider['judgeReview']>;
   verifyRun?: NonNullable<Decider['verifyRun']>;
   resolve?: NonNullable<Decider['resolve']>;
+  observe?: NonNullable<Decider['observe']>;
 }
 
 export class MockDecider implements Decider {
@@ -178,6 +179,10 @@ export class MockDecider implements Decider {
 
   get verifyRun(): Decider['verifyRun'] {
     return this.config.verifyRun;
+  }
+
+  get observe(): Decider['observe'] {
+    return this.config.observe;
   }
 
   get resolve(): Decider['resolve'] {

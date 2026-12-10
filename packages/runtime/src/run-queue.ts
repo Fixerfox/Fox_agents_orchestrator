@@ -36,6 +36,8 @@ export class RunQueue {
     private readonly onStepFiles: StepFilesHandler,
     /** Al cerrarse el registro de una ejecución (propuestas de memoria) [R76.5]. */
     private readonly onFinished?: (runId: string, diagram: Diagram, options: RunOptions) => void,
+    /** Recién lanzada, antes de su primer paso (el Observador) [R105.2]. */
+    private readonly onLaunched?: (live: Live, options: RunOptions, snapshot?: LibrarySnapshot) => void,
   ) {}
 
   /**
@@ -73,6 +75,7 @@ export class RunQueue {
       this.snapshots?.delete(handle.runId);
       this.drain(diagram.id);
     };
+    this.onLaunched?.(live, options, snapshot);
     void logged.then(done, done);
     return live;
   }

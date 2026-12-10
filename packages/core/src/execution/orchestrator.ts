@@ -1,10 +1,11 @@
 import { finalSteps, forwardEdges, returnEdges, splitBranchIds, validateDiagram, type Diagram, type DiagramNode, type Edge, type ReturnInfo } from '../diagrams';
 import { isCoordinator, mergeLimits, redactWith, type Id, type KnowledgeExtra, type Payload } from '../shared';
-import type { FileChange, MemoryProposalRequest, TransformUsage } from './adapter';
+import type { Decider, FileChange, MemoryProposalRequest, TransformUsage } from './adapter';
 import { MAX_PROPOSALS, ruleProposals, type MemoryProposal } from './memory-proposals';
 import { proposeCorrectionWith } from './corrections';
 import { EventBus, type RunEvent } from './events';
 import { delegateViews } from './delegation';
+import { observerAdvice } from './observer/advice';
 import { pathKey } from './replay';
 import { trailBody } from './resume';
 import { errorMessage, type DiagramOutcome, type Outcome, type ReviewLevel, type RunServices, type StepContext } from './nodes/handler';
@@ -212,7 +213,8 @@ export class Orchestrator {
       },
       pendingQuestions: () => {
         const views = delegateViews(bus.history());
-        return questions.list().map((q) => ({ ...q, ...(views.has(q.questionId) ? { delegate: views.get(q.questionId)! } : {}) }));
+        const advice = observerAdvice(bus.history());
+        return questions.list().map((q) => ({ ...q, ...(views.has(q.questionId) ? { delegate: views.get(q.questionId)! } : {}), ...(advice.has(q.questionId) ? { advice: advice.get(q.questionId)! } : {}) }));
       },
     };
   }
@@ -226,6 +228,12 @@ export class Orchestrator {
     if (!decider.proposeMemory) return { proposals: ruleProposals(req.signals) };
     const r = await decider.proposeMemory(req, signal);
     return { proposals: r.proposals.slice(0, MAX_PROPOSALS).map((p, i) => ({ ...p, id: `p${i + 1}` })), ...(r.usage ? { usage: r.usage } : {}) };
+  }
+
+  /** El Observador del motor de ahora, para toda una ejecución; `undefined` si no sabe [R105.6]. */
+  observer(): Decider['observe'] {
+    const decider = this.deps.forRun?.().decider ?? this.deps.decider;
+    return decider.observe ? (r, s) => decider.observe!(r, s) : undefined;
   }
 
   /** Candidatos y propuesta para corregir una ejecución terminada [R53.10]. */

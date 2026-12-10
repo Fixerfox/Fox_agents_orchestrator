@@ -1,4 +1,4 @@
-import { delegateViews, describePreviousAttempt, pathKey, type Payload, type ConflictQuestion, type DelegateView, type Id, type NodeStatus, type QuestionKind, type ReviewQuestion, type RunEvent } from '@orquestador/core';
+import { delegateViews, observerAdvice, describePreviousAttempt, pathKey, type Payload, type ConflictQuestion, type DelegateView, type ObserverAdvice, type Id, type NodeStatus, type QuestionKind, type ReviewQuestion, type RunEvent } from '@orquestador/core';
 import type { ToolMediaView } from './gallery';
 import { newTokens } from './usage-text';
 
@@ -11,7 +11,7 @@ export type TranscriptItem =
   | { kind: 'pass'; n: number; by?: Id; reason?: string }
   | { kind: 'text'; text: string }
   | { kind: 'tool'; tool: string; input?: unknown; ok?: boolean; output?: string; /** Imágenes que devolvió [R100.8]. */ media?: ToolMediaView[] }
-  | { kind: 'question'; questionId: string; text: string; options?: string[]; answer?: string; /** Confirmación del paso [R43.9]. */ confirm?: { round: number }; /** Tipo de pregunta [R45.3]. */ ask?: QuestionKind; /** Revisión humana [R53.15]. */ review?: ReviewQuestion; /** Conflicto al juntar ramas [R73.16]. */ conflict?: ConflictQuestion; /** Cómo va «Que decida un agente» [R106.2]. */ delegate?: DelegateView; /** Lo decidió un agente: por qué y con qué pruebas [R106.11]. */ decidedBy?: { reason: string; evidence: string[]; accepted?: string } }
+  | { kind: 'question'; questionId: string; text: string; options?: string[]; answer?: string; /** Confirmación del paso [R43.9]. */ confirm?: { round: number }; /** Tipo de pregunta [R45.3]. */ ask?: QuestionKind; /** Revisión humana [R53.15]. */ review?: ReviewQuestion; /** Conflicto al juntar ramas [R73.16]. */ conflict?: ConflictQuestion; /** Cómo va «Que decida un agente» [R106.2]. */ delegate?: DelegateView; /** Opinión del Observador [R105.11]. */ advice?: ObserverAdvice; /** Lo decidió un agente: por qué y con qué pruebas [R106.11]. */ decidedBy?: { reason: string; evidence: string[]; accepted?: string } }
   /** Nota que el paso dejó a los siguientes [R72.24]. */
   | { kind: 'note'; text: string }
   /** Comprobaciones seguidas del paso, en una fila que se despliega [R75.25]. */
@@ -127,6 +127,10 @@ export function transcriptItems(events: readonly RunEvent[], nodeId: Id, nodePat
   if (items.some((i) => i.kind === 'question' && i.ask === 'unfinished' && i.answer === undefined)) {
     const delegates = delegateViews(events);
     for (const i of items) if (i.kind === 'question' && delegates.has(i.questionId)) i.delegate = delegates.get(i.questionId)!;
+  }
+  if (items.some((i) => i.kind === 'question' && i.answer === undefined)) {
+    const advice = observerAdvice(events);
+    for (const i of items) if (i.kind === 'question' && i.answer === undefined && advice.has(i.questionId)) i.advice = advice.get(i.questionId)!;
   }
   // Con una sola pasada no se habla de pasadas: se ve como siempre.
   if (pass <= 1) for (const it of items) if (it.kind === 'input') delete it.pass;

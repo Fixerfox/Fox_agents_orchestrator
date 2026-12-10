@@ -1,8 +1,9 @@
-import type { Diagram, MemoryEntry, Orchestrator, PendingQuestion, RunAcceptance, RunEvent, RunMeta, RunOptions } from '@orquestador/core';
+import type { Diagram, FindingState, StoredObservations, MemoryEntry, Orchestrator, PendingQuestion, RunAcceptance, RunEvent, RunMeta, RunOptions } from '@orquestador/core';
 import { RunControl } from './run-control';
 import { RunCorrections } from './run-corrections';
 import { RunFeedback } from './run-feedback';
 import { RunMemory } from './run-memory';
+import { RunObserver } from './run-observer';
 import { RunError } from './errors';
 import { RunFiles, type FilePreview, type OutputFile } from './run-files';
 import { RunHistory } from './run-history';
@@ -38,7 +39,10 @@ export class RunService {
     this.files = new RunFiles(live, ports.runs, ports.policy, ports.files, this.history, ports.stepDir ? (runId, key) => ports.stepDir!(runId, key) : undefined);
     this.launcher = new RunLauncher(ports.runs, ports.library, defaults, snapshots, ports.git, () => this.queue.runningCount());
     this.memory = ports.memory ? new RunMemory(ports.runs, orchestrator, ports.memory) : undefined;
-    this.queue = new RunQueue(live, ports.runs, orchestrator, snapshots, (runId, key, files) => this.files.snapshotStep(runId, key, files), (runId, diagram, options) => void this.afterRun(runId, diagram, options.git !== undefined));
+    this.queue = new RunQueue(live, ports.runs, orchestrator, snapshots, (runId, key, files) => this.files.snapshotStep(runId, key, files), (runId, diagram, options) => void this.afterRun(runId, diagram, options.git !== undefined), (l, options, snapshot) => {
+      if (options.observe) this.observer?.attach(orchestrator, l, options.observe, snapshot);
+    });
+    this.observer = ports.observations ? new RunObserver({ runs: ports.runs, observations: ports.observations, policy: ports.policy, ...(ports.timers ? { timers: ports.timers } : {}), idle: (runId) => this.memoryProposed(runId) }) : undefined;
     this.git = ports.repo ? new GitService(ports.repo, ports.runs, () => this.queue.runningCount(), () => live.runningIds(), ports.reviews) : undefined;
     this.control = new RunControl(live);
     this.corrections = new RunCorrections(live, ports.runs, orchestrator, this.history, this.launcher, this.queue);
@@ -49,6 +53,7 @@ export class RunService {
   readonly git: GitService | undefined;
   private readonly feedback: RunFeedback;
   private readonly memory: RunMemory | undefined;
+  private readonly observer: RunObserver | undefined;
   /** Propuestas pendientes, para esperar a ellas (pruebas y cierre). */
   private readonly proposing = new Map<string, Promise<unknown>>();
   private readonly memoryWatchers = new Set<(n: { runId: string; diagramName: string; count: number }) => void>();
@@ -98,6 +103,23 @@ export class RunService {
 
   saveMemoryEntry(entry: Parameters<RunMemory['upsert']>[0], by: 'user' | 'assistant' = 'user'): Promise<MemoryEntry[]> {
     return this.requireMemory().upsert(entry, by);
+  }
+
+  /** Lo que apuntó el Observador de una ejecución; `null` si no se observó [R105.16]. */
+  async observations(runId: string): Promise<StoredObservations | null> {
+    return (await this.observer?.view(runId)) ?? null;
+  }
+
+  /** La persona cambia el estado o la nota de un hallazgo [R105.14]. */
+  decideFinding(runId: string, id: string, change: { state?: FindingState; note?: string }): Promise<StoredObservations> {
+    if (!this.observer) throw new RunError('bad-request', 'Este proyecto no guarda observaciones');
+    return this.observer.decide(runId, id, change);
+  }
+
+  /** Espera a la última revisión del Observador [R105.19]. */
+  async observed(runId: string): Promise<void> {
+    await this.settled(runId);
+    await this.observer?.settled(runId);
   }
 
   /** «No era un problema» / «Sí lo era» en un aviso del Supervisor [R75.21]. */

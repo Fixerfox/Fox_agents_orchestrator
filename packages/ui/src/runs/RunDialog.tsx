@@ -43,7 +43,9 @@ interface Props {
    * Lanzar con todas las opciones [R52.7]; si está, sustituye a `onStart`. `whenBusy` solo cuando hay otras;
    * `stay`: «Quedarme donde estoy».
    */
-  onLaunch?: (input: string, maxTokens: number | undefined, deliverable: DeliverableSpec | null | undefined, inputs: RunInputs | undefined, launch: { whenBusy?: 'parallel' | 'queue'; stay: boolean; git?: GitChoice; unanswered?: UnansweredPolicy }) => void;
+  onLaunch?: (input: string, maxTokens: number | undefined, deliverable: DeliverableSpec | null | undefined, inputs: RunInputs | undefined, launch: { whenBusy?: 'parallel' | 'queue'; stay: boolean; git?: GitChoice; unanswered?: UnansweredPolicy; observe?: boolean }) => void;
+  /** Modo desarrollador activo: se puede quitar el Observador de esta ejecución [R105.2]. */
+  developerMode?: boolean | undefined;
   /** Qué hacer si nadie responde: la última elegida con este diagrama o la de Ajustes [R70.19]. */
   unanswered?: UnansweredPolicy | undefined;
 }
@@ -55,7 +57,8 @@ const keyOf = (f: InputItem) => (f.kind === 'attachment' ? `a:${f.id}` : `p:${f.
  * Diálogo Ejecutar: un modal centrado con las pestañas «Ejecución» y «Entregable», cabecera y pie fijos y el cuerpo
  * con scroll [R48.1][R48.2]. La Entrada admite adjuntos [R48.3].
  */
-export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput = '', defaultLimit, onEngine, onStart, onClose, deliverable, finals = [], onSaveDeliverable, api, busyRuns, onLaunch, unanswered: initialUnanswered }: Props) {
+export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput = '', defaultLimit, onEngine, onStart, onClose, deliverable, finals = [], onSaveDeliverable, api, busyRuns, onLaunch, unanswered: initialUnanswered, developerMode = false }: Props) {
+  const [watched, setWatched] = useState(true);
   const [unanswered, setUnanswered] = useState<UnansweredPolicy>(initialUnanswered ?? DEFAULT_UNANSWERED);
   const others = (busyRuns?.running ?? 0) + (busyRuns?.queued ?? 0);
   const [whenBusy, setWhenBusy] = useState<'parallel' | 'queue'>('parallel');
@@ -96,7 +99,7 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
     if (!ok) return;
     if (onLaunch) {
       const inputs = files.length > 0 ? { attachments: files.flatMap((f) => (f.kind === 'attachment' ? [f.id] : [])), files: files.flatMap((f) => (f.kind === 'project' ? [f.path] : [])) } : undefined;
-      onLaunch(input.trim(), limit !== '' && Number(limit) > 0 ? Number(limit) : undefined, changed ? (dlv ?? null) : undefined, inputs, { ...(others > 0 ? { whenBusy } : {}), stay, unanswered, ...(gitView && pick ? { git: choiceOf(pick) } : {}) });
+      onLaunch(input.trim(), limit !== '' && Number(limit) > 0 ? Number(limit) : undefined, changed ? (dlv ?? null) : undefined, inputs, { ...(others > 0 ? { whenBusy } : {}), stay, unanswered, ...(developerMode && !watched ? { observe: false } : {}), ...(gitView && pick ? { git: choiceOf(pick) } : {}) });
       return;
     }
     const args: [string, number | undefined, ...unknown[]] = [input.trim(), limit !== '' && Number(limit) > 0 ? Number(limit) : undefined];
@@ -278,6 +281,14 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
                     </label>
                   )}
                 </fieldset>
+              )}
+              {developerMode && (
+                <label className="orq-check">
+                  <input type="checkbox" checked={watched} onChange={(e) => setWatched(e.target.checked)} />
+                  <span>
+                    {t('rundlg.observe')} <span className="orq-hint">{t('rundlg.observe.hint')}</span>
+                  </span>
+                </label>
               )}
               {gitView && pick && <BranchField view={gitView} pick={pick} label={diagramName} onChange={setPick} />}
               {others > 0 && (

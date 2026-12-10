@@ -3,7 +3,7 @@ import type { AppSettings, ProjectPermission } from '@orquestador/core';
 import { t, type ProjectApi, type SettingsView } from '@orquestador/editor';
 
 /** Todos los ajustes, sin lo que es solo del estado de la vista: lo que se deje fuera aquí se perdería al guardar. */
-const toSettings = ({ apiKeyStored: _stored, recovered: _recovered, app: _app, ...settings }: SettingsView): AppSettings => settings;
+export const toSettings = ({ apiKeyStored: _stored, recovered: _recovered, app: _app, ...settings }: AppSettings & Partial<SettingsView>): AppSettings => settings;
 
 /** Ajustes de la aplicación y carpeta de trabajo del proyecto; `section` hace que la carpeta se relea al navegar. */
 export function useAppSettings(api: ProjectApi, project: string | undefined, section: string, fail: (message: string) => void) {

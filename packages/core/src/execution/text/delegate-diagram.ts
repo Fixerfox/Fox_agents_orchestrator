@@ -19,7 +19,7 @@ export interface DiagramTextArgs {
   nodeId: Id;
   /** Diagrama de un subdiagrama, tal como lo usa la ejecución. */
   template(node: DiagramNode): Diagram | undefined;
-  agent(node: DiagramNode): Promise<AgentProfile | undefined>;
+  agent(node: DiagramNode): Promise<Pick<AgentProfile, 'name' | 'purpose'> | undefined>;
   /** Cómo va cada paso, por su ruta. */
   status: ReadonlyMap<string, string>;
 }

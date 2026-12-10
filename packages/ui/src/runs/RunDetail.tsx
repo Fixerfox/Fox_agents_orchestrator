@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { ArrowLeft, Play, Pause, Square } from 'lucide-react';
 import { correctionTargets, type RunEvent } from '@orquestador/core';
-import { type HistoryRow, type RunAction, defaultStep, t, formatDuration, filesByStep, stepFacts, type ToolMediaView } from '@orquestador/editor';
+import { type HistoryRow, type RunAction, observerView, defaultStep, t, formatDuration, filesByStep, stepFacts, type ToolMediaView } from '@orquestador/editor';
 import { CorrectionDialog } from './CorrectionDialog';
 import { PreviewThumb, PreviewDialog } from './Preview';
 import { Gallery } from './Gallery';
@@ -55,6 +55,8 @@ export function RunDetail(
   );
   /** Modal de la ejecución y la pestaña con la que se abre: «Resumen» si ya terminó y «Cronograma» mientras corre [R44.5]. */
   const [modal, setModal] = useState<Btab>();
+  /** Último hallazgo grave del Observador que ya se ha visto [R105.18]. */
+  const [seenGrave, setSeenGrave] = useState<string>();
   /** Paso desde el que se abrió la pestaña «Supervisor» [R60.36][R60.40]. */
   const [alertStep, setAlertStep] = useState<string>();
   const openSupervisor = useCallback((key?: string) => {
@@ -91,6 +93,7 @@ export function RunDetail(
   };
   const answerHere = (questionId: string, text: string) => p.answer({ runId: p.runId, questionId, nodeId: '', nodePath: [], text: '' }, text);
 
+  const observer = observerView(d.events);
   const delegateHere = (questionId: string, cancel: boolean) => p.delegate({ runId: p.runId, questionId }, cancel);
   // Lo último que respondió un agente por la persona, para los lectores de pantalla [R106.17].
   const decided = running ? [...d.events].reverse().find((e): e is Extract<RunEvent, { type: 'agent.answer' }> => e.type === 'agent.answer' && !e.reused) : undefined;
@@ -146,6 +149,22 @@ export function RunDetail(
       {running && live.budgetWarning && !live.budgetReached && (
         <p className="orq-run__note" role="status">
           {t('run.budgetWarning', { pct: Math.round((live.budgetWarning.used / live.budgetWarning.max) * 100) })}
+        </p>
+      )}
+      {observer?.grave && observer.grave.id !== seenGrave && (
+        // Un hallazgo nuevo de gravedad alta avisa; los demás solo suben el número de la pestaña [R105.18].
+        <p className="orq-run__note" role="alert">
+          <strong>{t('obs.grave')}</strong> {observer.grave.title}{' '}
+          <button
+            type="button"
+            className="orq-btn orq-btn--small"
+            onClick={() => {
+              setSeenGrave(observer.grave!.id);
+              setModal('observations');
+            }}
+          >
+            {t('obs.grave.see')}
+          </button>
         </p>
       )}
       {d.accepted && (
@@ -230,7 +249,7 @@ export function RunDetail(
           )}
         </aside>
       </div>
-      {modal && <RunModalView data={d} api={p.api} runId={p.runId} initialTab={modal} focusAlert={alertStep} onClose={() => setModal(undefined)} onPick={(k) => (setModal(undefined), goTo(k))} onExport={p.onExport} />}
+      {modal && <RunModalView onAsk={p.onAskAssistant && ((text, title) => (setModal(undefined), p.onAskAssistant!(text, title)))} data={d} api={p.api} runId={p.runId} initialTab={modal} focusAlert={alertStep} onClose={() => setModal(undefined)} onPick={(k) => (setModal(undefined), goTo(k))} onExport={p.onExport} />}
       {previewing && (
         // Vista previa en grande: archivos del paso, comparar con la anterior, ver cambios y pedir corrección [R54.5].
         <PreviewDialog

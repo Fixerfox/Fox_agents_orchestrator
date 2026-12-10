@@ -272,7 +272,8 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       return undefined;
     case CHANNELS.startRun: {
       if (!isObject(payload)) throw bad('se esperaba un objeto');
-      exact(payload, ['diagramId', 'order', 'maxTokens', 'maxCostUsd', 'deliverable', 'files', 'attachments', 'whenBusy', 'unanswered', 'git']);
+      exact(payload, ['diagramId', 'order', 'maxTokens', 'maxCostUsd', 'deliverable', 'files', 'attachments', 'whenBusy', 'unanswered', 'git', 'observe']);
+      if (payload.observe !== undefined && typeof payload.observe !== 'boolean') throw bad('observe no válido');
       if (payload.git !== undefined && !readGitChoice(payload.git)) throw bad('git no válido');
       if (payload.unanswered !== undefined && !readUnanswered(payload.unanswered)) throw bad('unanswered no válido');
       if (payload.whenBusy !== undefined && payload.whenBusy !== 'parallel' && payload.whenBusy !== 'queue') throw bad('whenBusy no válido');

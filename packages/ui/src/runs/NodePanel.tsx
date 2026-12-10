@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronsRight, Loader2, Maximize2, MessageCircleQuestion, X as XIcon } from 'lucide-react';
-import { MODELS, isApproval, type QuestionKind, type RunEvent } from '@orquestador/core';
-import { pathKey } from '@orquestador/core';
+import { MODELS, isApproval, pathKey, type QuestionKind, type RunEvent } from '@orquestador/core';
 import { tokensText, conversationBlocks, filesSinceReview, galleryItems, questionGroup, stepFiles, stepOverview, t, toolTarget, transcriptItems, type LiveView, type MessageKey, type ToolMediaView, type TranscriptItem } from '@orquestador/editor';
 import { Markdown } from '../common';
 import { DecidedBy, DelegateBar } from './DelegateBar';
+import { AdviceBox } from './AdviceBox';
 import { ConflictCard } from './ConflictCard';
 import { StepFilesBlock } from './RunFiles';
 import { ToolMediaStrip } from './ToolMedia';
@@ -245,6 +245,7 @@ export function Question({ item, onAnswer, onDelegate, closed = false, onOpenFil
           >
             {t('chat.send')}
           </button>
+          {item.advice && <AdviceBox advice={item.advice} />}
           {item.delegate && onDelegate && <DelegateBar view={item.delegate} onDelegate={(cancel) => onDelegate(item.questionId, cancel)} />}
         </div>
       )}

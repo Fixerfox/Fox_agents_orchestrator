@@ -70,13 +70,17 @@ interface EventBase { runId: Id; seq: number; ts: string; type: string; nodePath
 | `agent.answer` | `nodeId, questionId, text, auto?, reused?, by?, reason?, evidence?, accepted?` | El usuario responde desde el chat del nodo; `auto`: nadie respondió y se tomó la respuesta segura (SPEC-070); `reused`: la misma pregunta ya se respondió en la ejecución que se reanuda (SPEC-074); `by: delegate`: lo decidió un agente porque la persona se lo pidió, con su motivo, sus pruebas y, si lo hay, el error que aceptó (SPEC-106) |
 | `delegate.started` | `nodeId, questionId` | Un agente está decidiendo una pregunta del Supervisor (SPEC-106) |
 | `delegate.returned` | `nodeId, questionId, outcome, reason, evidence?` | La pregunta vuelve a la persona: `person` (con su opinión), `failed`, `timeout` o `cancelled` (SPEC-106) |
+| `observer.finding` | `action: added\|updated\|retired, id, title, kind: app\|diagram\|agent\|project, severity: high\|medium\|low, confirmed` | El Observador añade, cambia o retira un hallazgo; el texto entero está en su documento (SPEC-105) |
+| `observer.advice` | `nodeId, questionId, option, reason, evidence[]` | Qué respondería el Observador a una pregunta pendiente y por qué; responde la persona (SPEC-105) |
+| `observer.usage` | `consults, max, inputTokens, outputTokens, cachedTokens?, costUsd?` | Una consulta del Observador y lo que gastó, aparte de la ejecución; con `consults: 0`, la ejecución se observa y aún no ha mirado nada (SPEC-105) |
+| `observer.skipped` | `reason: failed\|timeout\|limit\|near-limit, detail?` | Una consulta que no se hizo o no salió (SPEC-105) |
 | `confirm.decided` | `nodeId, round, verdict: approved\|changes, text?` | Respuesta a «Confirmar antes de terminar» (SPEC-043); con `changes` el agente vuelve a trabajar |
 | `deliverable.done` | `nodeId, ok, fileName, markdown, json?, links?, items[]` | Entregable compuesto por la Salida del nivel principal (SPEC-046), antes de su `node.finished`; `store` lo guarda en `output/<fileName>.md` |
 | `error` | `nodeId?, message, retriable` | Error |
 
 ## Garantías
 - `seq` es estrictamente creciente por `runId`.
-- `run.started` es siempre el primero y `run.finished` el último. La única excepción es `run.accepted`, que se añade al registro de una ejecución ya cerrada (SPEC-065).
+- `run.started` es siempre el primero y `run.finished` el último. Las excepciones son `run.accepted` (SPEC-065) y los `observer.*` de la última revisión (SPEC-105), que se añaden al registro de una ejecución ya cerrada.
 - Todo `node.started` termina con un `node.finished`.
 
 ## Ruta tomada

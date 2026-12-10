@@ -39,9 +39,9 @@ export interface SettingsApi {
 
 /** Ajustes nuevos por forma: objetos, sí/no, números y palabras [R70.21]. */
 const SETTINGS_OBJECTS = ['limits', 'unanswered'];
-const SETTINGS_FLAGS: string[] = ['isolateBranches', 'claudeAutoMemory'];
-const SETTINGS_NUMBERS: string[] = ['memoryTokens', 'projectMemoryTokens', 'maxAgentsTotal', 'burnRateUsdPerMin'];
-const SETTINGS_WORDS: string[] = ['delegateModel', 'supervisorStopAt', 'supervisorVerifyModel', 'supervisorUnverified', 'onBudget'];
+const SETTINGS_FLAGS: string[] = ['isolateBranches', 'claudeAutoMemory', 'developerMode'];
+const SETTINGS_NUMBERS: string[] = ['memoryTokens', 'projectMemoryTokens', 'maxAgentsTotal', 'burnRateUsdPerMin', 'observerMax'];
+const SETTINGS_WORDS: string[] = ['delegateModel', 'observerModel', 'orchestratorCode', 'supervisorStopAt', 'supervisorVerifyModel', 'supervisorUnverified', 'onBudget'];
 
 export function parseSettingsRequest(channel: string, payload: unknown, { bad, exact, str }: RequestCheck): unknown {
   switch (channel) {
@@ -57,7 +57,7 @@ export function parseSettingsRequest(channel: string, payload: unknown, { bad, e
       for (const k of SETTINGS_OBJECTS) if (payload[k] !== undefined && !isObject(payload[k])) throw bad(`${k} no válido`);
       for (const k of SETTINGS_FLAGS) if (payload[k] !== undefined && typeof payload[k] !== 'boolean') throw bad(`${k} no válido`);
       for (const k of SETTINGS_NUMBERS) if (payload[k] !== undefined && typeof payload[k] !== 'number') throw bad(`${k} no válido`);
-      for (const k of SETTINGS_WORDS) if (payload[k] !== undefined) str(payload[k], k, 200);
+      for (const k of SETTINGS_WORDS) if (payload[k] !== undefined) str(payload[k], k, k === 'orchestratorCode' ? 1000 : 200);
       if (typeof payload.schemaVersion !== 'number') throw bad('falta la versión');
       str(payload.authMode, 'authMode', 50);
       str(payload.engine, 'engine', 50);

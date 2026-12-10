@@ -1,6 +1,6 @@
 # SPEC-105 · Modo desarrollador: un Observador que revisa las ejecuciones
 
-**Estado:** Borrador · **Hito:** M21a · **Paquetes:** `core`, `claude`, `store`, `runtime`, `editor`, `ui`, `apps/desktop` · **Rama:** `spec/104-subdiagramas-en-vivo`
+**Estado:** Implementada · **Hito:** M21a · **Paquetes:** `core`, `claude`, `store`, `runtime`, `editor`, `ui`, `apps/desktop` · **Rama:** `feature/104-106-ejecuciones`
 
 ## Propósito
 El 10/12/2026 el usuario dejó a Claude Code vigilando desde fuera una ejecución de unos 80 pasos, para que anotara en un documento los fallos y las mejoras. En 15 minutos encontró nueve cosas que la app no decía: ramas que no se aislaban, pasos con el nombre de otro agente, dos departamentos que se contradecían y avisos falsos del Supervisor.
@@ -60,10 +60,10 @@ No sustituye al Supervisor:
 - **R105.8** [M21a] Devuelve hallazgos con: título, tipo (`app`, `diagram`, `agent`, `project`), gravedad (alta, media, baja), qué pasa, efecto, causa, arreglo propuesto, cómo comprobarlo y pruebas. Una prueba es el `seq` de un evento o un archivo con su línea y una cita. También puede cambiar o retirar un hallazgo suyo.
 - **R105.9** [M21a] Con «Carpeta del código de Orquestador» puesta, también lee esa carpeta para buscar la causa de los fallos de tipo `app`, y la cita con archivo y línea. Sin ella, esos hallazgos describen lo observado y no afirman una causa en el código.
 - **R105.10** [M21a] La app comprueba cada prueba: que el evento existe y pertenece a esa ejecución, o que la cita está en el archivo. Un hallazgo sin ninguna prueba válida se guarda como «Sin confirmar» y su gravedad no pasa de baja.
-- **R105.11** [M21a] Ante una pregunta pendiente puede dar una recomendación: la opción que elegiría y el motivo, con sus pruebas. Sale junto a la pregunta como «Opinión del Observador». Nunca responde ni marca la opción. Si la persona responde antes, se descarta.
+- **R105.11** [M21a] Ante una pregunta pendiente puede dar una recomendación: la opción que elegiría y el motivo, con sus pruebas. Sale junto a la pregunta como «Opinión del Observador». Nunca responde ni marca la opción. Si la persona responde antes, se descarta. Si la persona pide «Que decida un agente» (SPEC-106), el Delegado la recibe como un dato más.
 
 ### D · El documento
-- **R105.12** [M21a] `store` guarda los hallazgos de cada ejecución en `.orquestador/observaciones/<fecha>-<diagrama>-<id corto>.json` (con `schemaVersion`) y escribe al lado un `.md` con el mismo nombre: cabecera de la ejecución, tabla resumen (número, hallazgo, gravedad, tipo y estado) y una sección por tipo, con «Sin confirmar» al final. Se escribe de forma atómica tras cada consulta, así que se puede leer durante la ejecución. Sin hallazgos, el documento lo dice.
+- **R105.12** [M21a] `store` guarda los hallazgos de cada ejecución en `.orquestador/observaciones/<fecha>-<diagrama>-<id corto>.json` (con `schemaVersion`) y escribe al lado un `.md` con el mismo nombre: cabecera de la ejecución, tabla resumen (número, hallazgo, gravedad, tipo y estado) y una sección por tipo, con «Sin confirmar» al final. Se escribe de forma atómica tras cada consulta, así que se puede leer durante la ejecución. Sin hallazgos, el documento lo dice. La carpeta lleva su propio `.gitignore`: un documento que cambia a mitad de la ejecución no debe entrar en el commit de un agente.
 - **R105.13** [M21a] Un hallazgo no se repite: si vuelve a pasar, suma sus pruebas al que ya hay. Si sigue abierto en el documento de otra ejecución del mismo diagrama, dice en cuál se vio y cuántas veces van.
 - **R105.14** [M21a] La persona cambia el estado de un hallazgo (Pendiente, Corregido, Descartado) y le puede añadir una nota. El Observador no toca ni el estado ni la nota. Uno descartado no se vuelve a proponer en el proyecto, salvo con pruebas de otro tipo.
 - **R105.15** [M21a] Los textos pasan por `redactSecrets` antes de guardarse. El documento no se entrega a los agentes de la ejecución, ni cuenta como archivo cambiado por un paso.
@@ -71,12 +71,12 @@ No sustituye al Supervisor:
 ### E · Interfaz
 - **R105.16** [M21a] La ejecución tiene la pestaña «Observaciones», con el número de hallazgos y filtros por tipo y gravedad. Pulsar una prueba lleva al paso o abre el archivo. Se actualiza en vivo y funciona igual en una ejecución terminada.
 - **R105.17** [M21a] Desde la pestaña se puede abrir el documento, «Guardar una copia» y «Copiar» uno o varios hallazgos como texto, listo para pegarlo en Claude Code. Los de tipo `diagram` y `agent` tienen «Proponer cambio al asistente», que abre el asistente con el hallazgo escrito, sin enviarlo.
-- **R105.18** [M21a] Un hallazgo nuevo de gravedad alta da un aviso en la app. Los demás solo suben el número de la pestaña.
+- **R105.18** [M21a] Un hallazgo nuevo de gravedad alta da un aviso en la app, en la propia ejecución y como aviso del sistema, también con la ventana delante. Los demás solo suben el número de la pestaña.
 
 ### F · No estorbar
 - **R105.19** [M21a] El Observador nunca frena, cambia ni hace fallar una ejecución, y no ocupa una plaza de los agentes. Si falla, se anota `observer.skipped` con el motivo y la ejecución sigue. Al terminar, la ejecución queda terminada sin esperarlo, y la última consulta tiene 5 minutos como máximo.
 - **R105.20** [M21a] Su gasto se ve aparte, en tokens, y no dispara el límite de presupuesto. Al llegar al máximo de consultas, deja la última para el final y lo dice en la pestaña. Si Claude avisa de que se acerca el límite de la suscripción, solo hace la del final.
-- **R105.21** [M21a] Emite `observer.finding`, `observer.advice`, `observer.usage` y `observer.skipped`, en el catálogo de `docs/04-eventos.md`. La interfaz solo usa esos eventos. Con el motor simulado hay un Observador simulado que no llama a ningún modelo.
+- **R105.21** [M21a] Emite `observer.finding`, `observer.advice`, `observer.usage` y `observer.skipped`, en el catálogo de `docs/04-eventos.md`. La interfaz sabe por esos eventos si la ejecución se observa, cuántos hallazgos hay, qué gasta y cuándo volver a leer el documento, que es donde están el texto y lo que decide la persona. Con el motor simulado hay un Observador simulado que no llama a ningún modelo.
 
 ## Escenarios
 - **E105.a** *Dado* el modo desarrollador activo, *cuando* una rama en paralelo no se puede aislar en 8 departamentos, *entonces* el documento tiene un solo hallazgo de tipo `app`, con los 8 eventos como prueba.

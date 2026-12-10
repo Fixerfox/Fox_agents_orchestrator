@@ -4,9 +4,10 @@ import type { KnowledgeApi } from './knowledge';
 import type { ProjectSessionApi } from './project';
 import type { RunsApi } from './runs';
 import type { SettingsApi } from './settings';
+import type { ObservationsApi } from './observations';
 
 /** API que el renderer ve como `window.orquestador`. Solo ids, nunca rutas. Un contexto, una interfaz [R56.18]. */
-export type ProjectApi = ProjectSessionApi & DiagramsApi & RunsApi & KnowledgeApi & SettingsApi & AssistantApi;
+export type ProjectApi = ProjectSessionApi & DiagramsApi & RunsApi & ObservationsApi & KnowledgeApi & SettingsApi & AssistantApi;
 
 export type InvokeMethod = Exclude<keyof ProjectApi, 'onRunEvents' | 'onAssistantEvents' | 'onTerminalEvents' | 'onOpenRun'>;
 
@@ -50,6 +51,9 @@ export const CHANNELS = {
   previewMedia: 'run:media',
   answerRun: 'run:answer',
   delegateRun: 'run:delegate',
+  runObservations: 'run:observations',
+  decideObservation: 'run:observations-decide',
+  exportObservations: 'run:observations-export',
   subscribeRun: 'run:subscribe',
   unsubscribeRun: 'run:unsubscribe',
   listRuns: 'run:list',

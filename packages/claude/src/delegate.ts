@@ -1,15 +1,7 @@
-import { AgentError, clipOutline, delegateModel, neutralizeTag, usageFields, type DelegateRequest, type DelegateVerdict, type Payload, type TransformUsage } from '@orquestador/core';
+import { AgentError, clipOutline, delegateModel, neutralizeTag, type DelegateRequest, type DelegateVerdict, type Payload } from '@orquestador/core';
 import type { DeciderDeps } from './decider';
-import { baseOptions } from './connection';
-import { explainThrown } from './errors';
-import { MessageMapper } from './mapper';
-import { extractJson } from './once';
-import { createReadPolicy } from './read-policy';
-import { guardedPolicy } from './workfolder';
+import { jsonWith, readonlyQuery } from './readonly-query';
 
-/** Herramientas del Delegado: leer y buscar, nada más [R106.5]. */
-export const DELEGATE_TOOLS = ['Read', 'Glob', 'Grep'] as const;
-const MAX_TURNS = 40;
 const INPUT_CHARS = 30_000;
 const OUTPUT_CHARS = 100_000;
 
@@ -40,6 +32,7 @@ function promptOf(r: DelegateRequest): string {
     ...(r.task ? [`Tarea del paso: ${r.task.slice(0, 6000)}`] : []),
     `Aviso del Supervisor:\n${r.missing}${r.evidence.length > 0 ? `\nSus pruebas:\n${r.evidence.map((e) => `- ${e}`).join('\n')}` : ''}`,
     `El diagrama:\n${r.diagram}`,
+    ...(r.opinion ? [`Opinión del Observador sobre esta pregunta (compruébala, también se puede equivocar):\n${r.opinion.slice(0, 2000)}`] : []),
     ...(r.memory ? [`Memoria de la ejecución:\n${r.memory}`] : []),
     ...(r.projectMemory ? [`Memoria del proyecto:\n${r.projectMemory}`] : []),
     `Lo que recibió el paso:\n${payload(r.input, INPUT_CHARS)}`,
@@ -50,54 +43,14 @@ function promptOf(r: DelegateRequest): string {
 
 /** «Que decida un agente»: consulta con los archivos del proyecto en solo lectura [R106.4]–[R106.6]. */
 export async function resolveQuestion(d: DeciderDeps, request: DelegateRequest, signal: AbortSignal): Promise<DelegateVerdict> {
-  const settings = d.settings();
-  const apiKey = await d.apiKey();
   const root = request.dir ?? (await d.workFolder?.()) ?? d.projectRoot;
-  const { decideRead } = createReadPolicy({
-    root,
-    // Fuera de la carpeta se deniega: no hay a quién preguntar.
-    level: 'readonly',
-    ask: async () => 'Denegar',
-    backup: async () => undefined,
-    readRoots: [d.projectRoot],
-    ...(d.appDataDir ? { protectedDirs: [d.appDataDir] } : {}),
-  });
-  const guard = guardedPolicy(async (tool, input) =>
-    (DELEGATE_TOOLS as readonly string[]).includes(tool) ? decideRead(input) : { behavior: 'deny', message: 'Solo puedes leer y buscar en los archivos del proyecto.' },
-  );
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  if (signal.aborted) controller.abort();
-  const mapper = new MessageMapper(apiKey);
-  let text: string | undefined;
-  let usage: TransformUsage | undefined;
-  try {
-    const options = {
-      ...baseOptions({ settings, apiKey, cwd: root, model: delegateModel(settings), maxTurns: MAX_TURNS, controller, toolList: DELEGATE_TOOLS, canUseTool: guard.canUseTool }),
-      // Las lecturas también pasan por la política: los secretos no se leen [R106.5].
-      allowedTools: [],
-      hooks: { PreToolUse: [{ hooks: [guard.hook] }] },
-      strictMcpConfig: true,
-      systemPrompt: SYSTEM,
-    };
-    for await (const msg of d.query({ prompt: promptOf(request), options })) {
-      for (const ev of mapper.map(msg)) {
-        if (ev.type === 'result') text = ev.text;
-        if (ev.type === 'usage') usage = usageFields(ev);
-      }
-    }
-  } catch (e) {
-    throw explainThrown(e, apiKey);
-  } finally {
-    signal.removeEventListener('abort', abort);
-  }
-  return { ...readVerdict(text ?? ''), ...(usage ? { usage } : {}) };
+  const { text, usage } = await readonlyQuery(d, { model: delegateModel(d.settings()), system: SYSTEM, prompt: promptOf(request), root, readRoots: [d.projectRoot] }, signal);
+  return { ...readVerdict(text), ...(usage ? { usage } : {}) };
 }
 
 /** La decisión validada: sin una de las tres, o sin motivo, no vale [R106.14]. */
 function readVerdict(text: string): DelegateVerdict {
-  const obj = lastJson(text);
+  const obj = jsonWith(text, 'decision');
   const decision = (['continue', 'retry', 'person'] as const).find((x) => x === obj?.['decision']);
   const str = (k: string, n: number) => (typeof obj?.[k] === 'string' ? (obj[k] as string).trim().slice(0, n) : '');
   const reason = str('reason', 1000);
@@ -106,13 +59,4 @@ function readVerdict(text: string): DelegateVerdict {
   const instructions = str('instructions', 6000);
   const accepted = str('accepted', 600);
   return { decision, reason, evidence, ...(instructions ? { instructions } : {}), ...(accepted ? { accepted } : {}) };
-}
-
-/** El JSON de la decisión, aunque antes haya texto con otras llaves. */
-function lastJson(text: string): Record<string, unknown> | undefined {
-  for (let i = text.indexOf('{'); i >= 0; i = text.indexOf('{', i + 1)) {
-    const obj = extractJson(text.slice(i));
-    if (obj && 'decision' in obj) return obj;
-  }
-  return undefined;
 }

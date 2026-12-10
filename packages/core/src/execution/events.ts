@@ -2,6 +2,7 @@ import type { DeliverableSpec, TransformFormat } from '../diagrams';
 import { type Id, type KnowledgeExtra, type KnowledgeKind, type Payload, type Severity, redactSecrets } from '../shared';
 import type { AgentErrorKind, AgentSnapshot, AnsweredQuestion, ConflictQuestion, VerifyFinding, FileChange, FileVia, KnowledgeVia, PreviousAttempt, QuestionKind, ReviewQuestion } from './adapter';
 import type { DelegateOutcome, DelegateSignature } from './delegation';
+import type { FindingSeverity, FindingType, ObserverAdvice, ObserverSkip } from './observer/types';
 import type { DeliverableItemResult, DeliverableLinks } from './deliverable';
 import type { NodeStatus, RunStatus } from './run-types';
 import type { SplitProblem } from './text/split';
@@ -116,6 +117,14 @@ export type EventBody =
   | { type: 'delegate.started'; nodeId: Id; questionId: string }
   /** La pregunta vuelve a la persona: con la opinión del agente, o porque no pudo [R106.8][R106.14]. */
   | { type: 'delegate.returned'; nodeId: Id; questionId: string; outcome: DelegateOutcome; reason: string; evidence?: string[] }
+  /** El Observador apunta, cambia o retira un hallazgo; entero está en el documento de la ejecución [R105.21]. */
+  | { type: 'observer.finding'; action: 'added' | 'updated' | 'retired'; id: string; title: string; kind: FindingType; severity: FindingSeverity; confirmed: boolean }
+  /** Su opinión sobre una pregunta pendiente; responde siempre la persona [R105.11]. */
+  | ({ type: 'observer.advice'; nodeId: Id; questionId: string } & ObserverAdvice)
+  /** Una consulta del Observador y lo que gastó: no cuenta en el presupuesto [R105.20]. */
+  | { type: 'observer.usage'; consults: number; max: number; inputTokens: number; outputTokens: number; cachedTokens?: number; costUsd?: number }
+  /** Una consulta que no se hizo o no salió, y por qué [R105.19][R105.20]. */
+  | { type: 'observer.skipped'; reason: ObserverSkip; detail?: string }
   /** Recordatorio de una pregunta que sigue sin respuesta [R70.16]. */
   | { type: 'question.reminder'; nodeId: Id; questionId: string; text: string; minutes: number }
   /** Archivos devueltos al punto de partida antes de reintentar [R71.10]. */

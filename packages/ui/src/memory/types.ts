@@ -1,5 +1,5 @@
 import type { AgentDefinition, AppSettings, ContextDefinition, Diagram, GitAction, GitChoice, GitState, ReviewDraft, ImportPlan, LibraryFolders, McpServerDefinition, Orchestrator, RecentView, RunEvent, RunHandle, SkillDefinition, SourceTree } from '@orquestador/core';
-import type { ApiResult, AssistantMessage, ConnectionResult, DraftRequest, DraftResult, FilePreview, GitHistoryView, GitOverviewView, GitReviewsView, McpTestResult, ProjectApi, RunSummary, TerminalProgram } from '@orquestador/editor';
+import type { ApiResult, AssistantMessage, ConnectionResult, DraftRequest, DraftResult, FilePreview, GitHistoryView, GitOverviewView, GitReviewsView, ObservationsView, McpTestResult, ProjectApi, RunSummary, TerminalProgram } from '@orquestador/editor';
 
 export interface MemoryApiOptions {
   /** Simula unos ajustes que estaban dañados [R89.6]. */
@@ -65,6 +65,8 @@ export interface MemoryApiOptions {
   /** Terminal simulada: `external` simula que se abrió la del sistema; `fail` que no hay ninguna [R30.13][R30.14]. */
   terminal?: { external?: boolean; fail?: boolean };
   /** Ejecuciones anteriores ya terminadas (historial) con sus eventos [R35.7]. */
+  /** Documentos del Observador, por ejecución [R105.16]. */
+  observations?: Record<string, ObservationsView>;
   pastRuns?: { summary: RunSummary; events: RunEvent[]; diagram?: Diagram; copies?: Diagram[] }[];
 }
 

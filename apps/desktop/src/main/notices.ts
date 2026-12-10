@@ -6,6 +6,8 @@ export interface Notice {
   body: string;
   runId: string;
   live: boolean;
+  /** También con la app delante: no hay otro sitio donde verlo si se mira otra pantalla [R105.18]. */
+  always?: boolean;
 }
 
 /** Los avisos se ven enteros en unas dos líneas; el resto está en la app [R61.7]. */
@@ -41,6 +43,11 @@ export function noticeFor(event: RunEvent, diagram: Diagram): Notice | undefined
   // Una pregunta que sigue sin respuesta, una vez [R70.16].
   if (event.type === 'question.reminder') {
     return { title: `${whoAsks(event, diagram)} sigue esperando tu respuesta (${event.minutes} min)`, body: cut(event.text) || 'Abre la ejecución para responder', runId: event.runId, live: true };
+  }
+  // Un hallazgo nuevo de gravedad alta del Observador [R105.18].
+  if (event.type === 'observer.finding') {
+    if (event.severity !== 'high' || event.action !== 'added') return undefined;
+    return { title: `El Observador ha visto algo grave en ${cut(diagram.name)}`, body: cut(event.title), runId: event.runId, live: true, always: true };
   }
   // Una vez, al pasar del 80 % [R77.6].
   if (event.type === 'run.budget_warning') {
