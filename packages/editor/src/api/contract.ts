@@ -49,6 +49,7 @@ export const CHANNELS = {
   openPreview: 'run:preview-open',
   previewMedia: 'run:media',
   answerRun: 'run:answer',
+  delegateRun: 'run:delegate',
   subscribeRun: 'run:subscribe',
   unsubscribeRun: 'run:unsubscribe',
   listRuns: 'run:list',

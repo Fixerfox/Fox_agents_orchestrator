@@ -81,6 +81,11 @@ export function createEngineOrchestrator(ctx: EngineContext, engines: readonly A
         if (!chosen.verifyRun) throw new AgentError('El motor activo no sabe comprobar el resultado');
         return chosen.verifyRun(r, s);
       },
+      resolve: (r, s) => {
+        const chosen = current().decider;
+        if (!chosen.resolve) throw new AgentError('el motor activo no sabe decidir por ti.');
+        return chosen.resolve(r, s);
+      },
       // Sin consulta al modelo, la regla fija [R76.9].
       proposeMemory: async (r, s) => {
         const chosen = current().decider;

@@ -1,6 +1,6 @@
 import { branchesOf, type RunBranches } from './branches';
 import type { KnowledgeState } from './knowledge';
-import { pathKey, type Id, type NodeStatus, type Payload, type ReviewQuestion, type RunEvent, type RunStatus } from '@orquestador/core';
+import { delegateViews, pathKey, type DelegateView, type Id, type NodeStatus, type Payload, type ReviewQuestion, type RunEvent, type RunStatus } from '@orquestador/core';
 
 export interface PendingItem {
   questionId: string;
@@ -12,6 +12,8 @@ export interface PendingItem {
   confirm?: { round: number };
   /** Pregunta de una revisión humana [R53.15]. */
   review?: ReviewQuestion;
+  /** Cómo va «Que decida un agente», en las del Supervisor [R106.2]. */
+  delegate?: DelegateView;
 }
 
 export interface LoopInfo {
@@ -293,7 +295,8 @@ export function deriveLive(events: readonly RunEvent[]): LiveView {
         break;
     }
   }
-  v.pending = [...open.values()];
+  const delegates = open.size > 0 ? delegateViews(events) : undefined;
+  v.pending = [...open.values()].map((q) => ({ ...q, ...(delegates?.has(q.questionId) ? { delegate: delegates.get(q.questionId)! } : {}) }));
   // En pausa, los pasos de agente en marcha terminan lo que hacen y quedan retenidos [R77.13].
   if (v.paused && v.status === 'running') {
     for (const k of agentSteps) if (v.nodeStatus[k] === 'running') v.waits[k] = { ...v.waits[k], pause: held.has(k) ? 'paused' : 'pausing' };

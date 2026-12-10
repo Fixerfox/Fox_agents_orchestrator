@@ -27,6 +27,8 @@ export interface AppSettings {
   supervisorReview?: boolean;
   /** Modelo del Supervisor; sin valor, el rápido y barato [R60.14]. */
   supervisorModel?: string;
+  /** Modelo de «Que decida un agente»; sin valor, Sonnet [R106.3]. */
+  delegateModel?: string;
   /** Lo que solo puede comprobar una persona: avisar (por defecto) o hacer fallar la ejecución [R65.2]. */
   supervisorHumanChecks?: HumanChecks;
   /** Desde qué gravedad para y pregunta la revisión; por defecto, «grave» [R75.10]. */
@@ -80,6 +82,10 @@ export const SUPERVISOR_MODEL = 'claude-haiku-5-5';
 /** Modelo fijo del Juez de las revisiones: no se configura [R34.26]. */
 export const JUDGE_MODEL = 'claude-haiku-5-5';
 
+/** Modelo del Delegado [R106.3]. */
+export const DELEGATE_MODEL = 'claude-sonnet-5-5';
+export const delegateModel = (settings: Pick<AppSettings, 'delegateModel'>): string => settings.delegateModel ?? DELEGATE_MODEL;
+
 /** ¿Revisa con IA el Supervisor? Activado salvo que se apague [R60.14]. */
 export const supervisorReviews = (settings: Pick<AppSettings, 'supervisorReview'>): boolean => settings.supervisorReview !== false;
 
@@ -130,6 +136,7 @@ export function validateSettings(s: unknown): FieldProblem[] {
   if (s.projectMemoryTokens !== undefined && !(Number.isInteger(s.projectMemoryTokens) && (s.projectMemoryTokens as number) >= 300 && (s.projectMemoryTokens as number) <= 6000)) out.push({ field: 'projectMemoryTokens', message: 'El tope de la memoria del proyecto va de 300 a 6000 tokens' });
   if (s.isolateBranches !== undefined && typeof s.isolateBranches !== 'boolean') out.push({ field: 'isolateBranches', message: '«Aislar las ramas en paralelo» no es válido' });
   if (s.supervisorReview !== undefined && typeof s.supervisorReview !== 'boolean') out.push({ field: 'supervisorReview', message: 'La revisión del Supervisor tiene que estar activa o no' });
+  if (s.delegateModel !== undefined && !known(s.delegateModel)) out.push({ field: 'delegateModel', message: 'Elige un modelo de la lista' });
   if (s.supervisorModel !== undefined && !known(s.supervisorModel)) out.push({ field: 'supervisorModel', message: 'Elige un modelo de la lista' });
   if (s.supervisorHumanChecks !== undefined && !(HUMAN_CHECKS as readonly unknown[]).includes(s.supervisorHumanChecks)) out.push({ field: 'supervisorHumanChecks', message: 'Elige «Avisar» o «Hacer fallar la ejecución»' });
   if (s.supervisorStopAt !== undefined && !(STOP_AT as readonly unknown[]).includes(s.supervisorStopAt)) out.push({ field: 'supervisorStopAt', message: 'Elige cuándo para la revisión' });
@@ -158,6 +165,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
   if (typeof raw.isolateBranches === 'boolean') out.isolateBranches = raw.isolateBranches;
   if (typeof raw.claudeAutoMemory === 'boolean') out.claudeAutoMemory = raw.claudeAutoMemory;
   if (Number.isInteger(raw.projectMemoryTokens) && (raw.projectMemoryTokens as number) >= 300 && (raw.projectMemoryTokens as number) <= 6000) out.projectMemoryTokens = raw.projectMemoryTokens as number;
+  if (known(raw.delegateModel)) out.delegateModel = raw.delegateModel as string;
   if (known(raw.supervisorModel)) out.supervisorModel = raw.supervisorModel as string;
   if ((HUMAN_CHECKS as readonly unknown[]).includes(raw.supervisorHumanChecks)) out.supervisorHumanChecks = raw.supervisorHumanChecks as HumanChecks;
   if ((STOP_AT as readonly unknown[]).includes(raw.supervisorStopAt)) out.supervisorStopAt = raw.supervisorStopAt as StopAt;

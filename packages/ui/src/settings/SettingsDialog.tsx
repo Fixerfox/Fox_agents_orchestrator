@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Brain, Clock, Eye, Folder, Gauge, KeyRound, Palette, ShieldCheck, Sparkles } from 'lucide-react';
-import { BURN_RATE_USD_PER_MIN, MEMORY_TOKENS, PROJECT_MEMORY_TOKENS, agentsTotal, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, UNANSWERED_ACTIONS, loadsClaudeConfig, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
+import { BURN_RATE_USD_PER_MIN, MEMORY_TOKENS, PROJECT_MEMORY_TOKENS, agentsTotal, delegateModel, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, UNANSWERED_ACTIONS, loadsClaudeConfig, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
 import { PermissionPicker, permissionName } from '../common';
 import { t, type ConnectionResult, type MessageKey, type ProjectApi, type SettingsView, type WorkFolderView } from '@orquestador/editor';
 import { fieldErrors } from '../common';
@@ -80,6 +80,7 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
       ...(draft.claudeConfig !== undefined ? { claudeConfig: draft.claudeConfig } : {}),
       ...(draft.supervisorReview !== undefined ? { supervisorReview: draft.supervisorReview } : {}),
       ...(draft.supervisorModel !== undefined ? { supervisorModel: draft.supervisorModel } : {}),
+      ...(draft.delegateModel !== undefined ? { delegateModel: draft.delegateModel } : {}),
       ...(draft.supervisorHumanChecks !== undefined ? { supervisorHumanChecks: draft.supervisorHumanChecks } : {}),
       ...(draft.supervisorStopAt !== undefined ? { supervisorStopAt: draft.supervisorStopAt } : {}),
       ...(draft.supervisorVerifyModel !== undefined ? { supervisorVerifyModel: draft.supervisorVerifyModel } : {}),
@@ -283,6 +284,16 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
           </Row>
           <Row id="set-sup-model" label={t('settings.sup.model')} error={errors['supervisorModel']}>
             <select id="set-sup-model" value={supervisorModel(draft)} onChange={(e) => set({ supervisorModel: e.target.value })}>
+              {MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </Row>
+          {/* Quién decide cuando se pulsa «Que decida un agente» [R106.3]. */}
+          <Row id="set-sup-delegate" label={t('settings.sup.delegate')} hint={t('settings.sup.delegate.hint')} error={errors['delegateModel']}>
+            <select id="set-sup-delegate" value={delegateModel(draft)} onChange={(e) => set({ delegateModel: e.target.value })}>
               {MODELS.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}

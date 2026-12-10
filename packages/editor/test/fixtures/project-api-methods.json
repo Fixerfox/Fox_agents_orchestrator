@@ -21,6 +21,7 @@
   "createProject",
   "currentProject",
   "decideMemory",
+  "delegateRun",
   "deleteAgent",
   "deleteContext",
   "deleteDiagram",

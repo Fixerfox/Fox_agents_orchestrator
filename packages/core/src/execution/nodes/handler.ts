@@ -8,6 +8,7 @@ import type { BudgetTracker } from '../run/budget-tracker';
 import type { MediaQuota } from '../media';
 import type { ConcurrencyLimiter } from '../run/concurrency-limiter';
 import type { PauseGate } from '../run/pause-gate';
+import type { Delegate } from '../run/delegate';
 import type { QuestionBroker } from '../run/question-broker';
 import type { ResumeCache } from '../run/resume-cache';
 import type { RetryPolicy } from '../run/retry-policy';
@@ -58,6 +59,8 @@ export interface RunServices {
   /** La memoria de la ejecución, con el Supervisor o si se pide [R72.3]. */
   memory?: RunMemoryService;
   questions: QuestionBroker;
+  /** «Que decida un agente» en las preguntas del Supervisor [R106.1]. */
+  delegate?: Delegate;
   retry: RetryPolicy;
   cache: ResumeCache;
   decider: Decider;

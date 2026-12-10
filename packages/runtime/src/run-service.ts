@@ -182,6 +182,9 @@ export class RunService {
   answer(runId: string, questionId: string, text: string): boolean {
     return this.control.answer(runId, questionId, text);
   }
+  delegate(runId: string, questionId: string, cancel = false): boolean {
+    return this.control.delegate(runId, questionId, cancel);
+  }
   pending(runId: string): PendingQuestion[] {
     return this.control.pending(runId);
   }

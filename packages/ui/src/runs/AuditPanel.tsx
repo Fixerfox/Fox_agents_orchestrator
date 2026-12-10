@@ -57,10 +57,13 @@ export function AuditPanel({ runId, events, labelOf, info, onDownload = download
               {shown.map((e) => (
                 <tr key={e.seq}>
                   <td className="orq-mono">{clock(e.ts)}</td>
-                  <td className="orq-audit__who">{e.effect === 'budget' ? '—' : t('audit.you')}</td>
+                  <td className="orq-audit__who">{e.effect === 'budget' ? '—' : t(e.delegate ? 'audit.agent' : 'audit.you')}</td>
                   <td>{e.nodeId ? labelOf(e.nodeId, e.nodePath) : '—'}</td>
                   <td className="orq-audit__what">{e.asked}</td>
-                  <td>{e.answer || '—'}</td>
+                  <td>
+                    {e.answer || '—'}
+                    {e.delegate && <p className="orq-hint">{[e.delegate.reason, ...e.delegate.evidence].join(' · ')}</p>}
+                  </td>
                   <td>
                     <span className={`orq-effect is-${TONE[e.effect] ?? 'plain'}`}>{AUDIT_EFFECT_LABEL[e.effect]}</span>
                   </td>

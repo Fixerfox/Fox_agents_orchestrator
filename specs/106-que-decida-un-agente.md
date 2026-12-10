@@ -1,6 +1,6 @@
 # SPEC-106 · «Que decida un agente» en las preguntas del Supervisor
 
-**Estado:** Borrador · **Hito:** M21b · **Paquetes:** `core`, `claude`, `runtime`, `editor`, `ui`, `apps/desktop` · **Rama:** `spec/104-subdiagramas-en-vivo`
+**Estado:** Implementada · **Hito:** M21b · **Paquetes:** `core`, `claude`, `runtime`, `editor`, `ui`, `apps/desktop` · **Rama:** `feature/104-106-ejecuciones`
 
 ## Propósito
 Cuando el Supervisor cree que un paso no terminó lo pedido, la ejecución pregunta a la persona (R62.4). Para responder bien hay que saber qué pide el diagrama, qué decidieron los pasos anteriores y qué entregó de verdad ese paso. En la ejecución del 10/12/2026 hubo siete preguntas de estas en media hora. En cinco, la respuesta correcta era «Seguir igualmente», y saberlo exigía abrir documentos.
@@ -35,7 +35,7 @@ El usuario pidió un botón para que **otro agente Sonnet lea la memoria, lo que
   - el diagrama, con sus subdiagramas: qué pasos hay antes, después y en paralelo, y qué hace cada agente;
   - la tarea y el propósito del paso, lo que recibió y lo que entregó, entero o con la ruta donde leerlo;
   - la memoria de la ejecución (SPEC-072), la del proyecto (SPEC-076), y las preguntas ya respondidas, diciendo quién respondió.
-- **R106.5** [M21b] Tiene `Read`, `Grep` y `Glob` sobre el proyecto, sin escritura, terminal, MCP ni red. Las rutas sensibles siguen prohibidas (SPEC-031). Si el aviso dice que falta algo, tiene que comprobarlo en la entrega o en los archivos antes de decidir.
+- **R106.5** [M21b] Tiene `Read`, `Grep` y `Glob` sobre el proyecto, sin escritura, terminal, MCP ni red. Las rutas sensibles siguen prohibidas (SPEC-031). Si el aviso dice que falta algo, tiene que comprobarlo en la entrega o en los archivos antes de decidir. No da por hecho que lo arregle un paso que ya terminó, ni cuenta como prueba lo que la persona respondió en otras preguntas.
 
 ### C · Lo que responde
 - **R106.6** [M21b] Devuelve la decisión (`continue`, `retry`, `person`), el motivo en una o dos frases, las pruebas (archivo y línea, o paso) y, con `retry`, las instrucciones para el paso: qué corregir, en qué archivo, según qué documento y qué no tocar.

@@ -398,6 +398,10 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
       const r = run(runId);
       return r ? ok(r.handle.answer(questionId, text)) : missing();
     },
+    async delegateRun({ runId, questionId, cancel }) {
+      const r = run(runId);
+      return r ? ok(cancel ? r.handle.cancelDelegate(questionId) : r.handle.delegate(questionId)) : missing();
+    },
     async subscribeRun({ runId, fromSeq }) {
       const r = run(runId);
       const past = options.pastRuns?.find((p) => p.summary.runId === runId);

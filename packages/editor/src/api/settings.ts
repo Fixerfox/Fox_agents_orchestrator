@@ -41,7 +41,7 @@ export interface SettingsApi {
 const SETTINGS_OBJECTS = ['limits', 'unanswered'];
 const SETTINGS_FLAGS: string[] = ['isolateBranches', 'claudeAutoMemory'];
 const SETTINGS_NUMBERS: string[] = ['memoryTokens', 'projectMemoryTokens', 'maxAgentsTotal', 'burnRateUsdPerMin'];
-const SETTINGS_WORDS: string[] = ['supervisorStopAt', 'supervisorVerifyModel', 'supervisorUnverified', 'onBudget'];
+const SETTINGS_WORDS: string[] = ['delegateModel', 'supervisorStopAt', 'supervisorVerifyModel', 'supervisorUnverified', 'onBudget'];
 
 export function parseSettingsRequest(channel: string, payload: unknown, { bad, exact, str }: RequestCheck): unknown {
   switch (channel) {

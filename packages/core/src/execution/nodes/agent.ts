@@ -93,6 +93,7 @@ export const agentHandler: NodeHandler = {
         if (step.signal.aborted) return { status: 'cancelled' };
         if (missing !== undefined) {
           let answer: string;
+          step.delegate?.prepare(node.id, path, { missing, input, output: out.output, ...(node.task ? { task: node.task } : {}), ...(profile?.purpose ? { purpose: profile.purpose } : {}), ...(turn.projectMemory ? { projectMemory: turn.projectMemory.text } : {}), ...(step.space ? { dir: step.space.dir } : {}) });
           try {
             answer = await step.limiter.released(turn.slot, () => step.questions.askReplaying(node.id, path, { text: unfinishedQuestion(missing), options: UNFINISHED_OPTIONS, kind: 'unfinished', fallback: UNFINISHED_STOP }, turn.replay ?? []));
           } catch (err) {

@@ -23,6 +23,12 @@ export class RunControl {
     return this.live.get(runId).handle.answer(questionId, text);
   }
 
+  /** «Que decida un agente», o dejarlo [R106.2]. */
+  delegate(runId: string, questionId: string, cancel = false): boolean {
+    const { handle } = this.live.get(runId);
+    return cancel ? handle.cancelDelegate(questionId) : handle.delegate(questionId);
+  }
+
   /** R20.5 */
   pending(runId: string): PendingQuestion[] {
     return this.live.get(runId).handle.pendingQuestions();

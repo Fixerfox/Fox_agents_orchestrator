@@ -671,6 +671,16 @@ button:disabled { opacity: 0.4; cursor: default; }
 .orq-inbox__item.is-confirm .orq-inbox__text { max-height: none; overflow: visible; }
 .orq-inbox__opts { display: flex; gap: 6px; flex-wrap: wrap; }
 .orq-inbox__reply { display: flex; gap: 6px; }
+/* «Que decida un agente» [R106.1] */
+.orq-delegate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; }
+.orq-delegate__state { flex-basis: 100%; overflow-wrap: anywhere; }
+.orq-delegate__state p, .orq-delegate__by p { margin: 0; }
+.orq-delegate__state ul, .orq-delegate__by ul { margin: 2px 0 0; padding-left: 18px; font-size: 12px; color: var(--text2); }
+.orq-delegate__state svg, .orq-delegate__by svg { vertical-align: -2px; }
+.orq-delegate .orq-btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+.orq-delegate__by { display: grid; gap: 4px; margin-top: 6px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--bg-deep); border-radius: 0 8px 8px 0; overflow-wrap: anywhere; }
+.orq-spin { animation: orq-spin 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .orq-spin { animation: none; } }
 .orq-inbox__reply input { flex: 1; min-width: 0; height: 32px; border: 1px solid var(--ctrl-border); border-radius: 8px; background: var(--bg-deep); padding: 0 10px; }
 .orq-timeline__new { color: var(--accent-text); font-family: var(--font); font-size: 10px; margin-left: 4px; }
 .orq-dot-status { width: 8px; height: 8px; border-radius: 4px; background: var(--muted); margin-top: 6px; flex: none; }

@@ -30,6 +30,7 @@ export function RunDetail(
     now: () => number;
     control: (runId: string, a: RunAction) => void;
     answer: (i: InboxItem, text: string) => void;
+    delegate: (i: Pick<InboxItem, 'runId' | 'questionId'>, cancel: boolean) => void;
   },
 ) {
   /** Sube tras «Dar por bueno» para volver a leer la ejecución [R65.8]. */
@@ -90,8 +91,15 @@ export function RunDetail(
   };
   const answerHere = (questionId: string, text: string) => p.answer({ runId: p.runId, questionId, nodeId: '', nodePath: [], text: '' }, text);
 
+  const delegateHere = (questionId: string, cancel: boolean) => p.delegate({ runId: p.runId, questionId }, cancel);
+  // Lo último que respondió un agente por la persona, para los lectores de pantalla [R106.17].
+  const decided = running ? [...d.events].reverse().find((e): e is Extract<RunEvent, { type: 'agent.answer' }> => e.type === 'agent.answer' && !e.reused) : undefined;
+
   return (
     <div className="orq-run">
+      <p className="orq-sr" role="status">
+        {decided?.by === 'delegate' && t('delegate.announce', { step: label(decided.nodeId, decided.nodePath ?? []), text: decided.text, reason: decided.reason ?? '' })}
+      </p>
       <header className="orq-run__head">
         <button type="button" className="orq-btn orq-btn--small" onClick={() => p.onNav({ section: backId })}>
           <ArrowLeft size={14} aria-hidden="true" />
@@ -124,7 +132,7 @@ export function RunDetail(
         <div className="orq-run__asks">
           {live.pending.map((q) => (
             <div key={q.questionId} className="orq-run__banner">
-              <QuestionCard item={q} from={label(q.nodeId, q.nodePath)} agent={agentOf(q.nodeId, q.nodePath)} facts={stepFacts(d.events, q.nodeId, q.nodePath)} onOpenFile={setViewing} autoOpen onAnswer={(text) => answerHere(q.questionId, text)} />
+              <QuestionCard item={q} from={label(q.nodeId, q.nodePath)} agent={agentOf(q.nodeId, q.nodePath)} facts={stepFacts(d.events, q.nodeId, q.nodePath)} onOpenFile={setViewing} autoOpen onAnswer={(text) => answerHere(q.questionId, text)} onDelegate={(cancel) => delegateHere(q.questionId, cancel)} />
             </div>
           ))}
         </div>
@@ -216,7 +224,7 @@ export function RunDetail(
           {step && folded ? (
             <FoldedStep events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} onUnfold={() => setFolded(false)} />
           ) : step ? (
-            <NodePanel key={[...step.nodePath, step.nodeId].join('/')} events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} labelOf={(id) => label(id, step.nodePath)} onAnswer={answerHere} closed={!running} onOpenFile={setViewing} onPreview={openPreview} renderThumb={previewCard} renderMedia={mediaCard} renderGallery={galleryOf} onFold={() => setFolded(true)} onMemory={() => setModal('memory')} memoryTitles={memoryTitles} onMemoryEntry={setMemoryEntry} />
+            <NodePanel key={[...step.nodePath, step.nodeId].join('/')} events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} labelOf={(id) => label(id, step.nodePath)} onAnswer={answerHere} onDelegate={delegateHere} closed={!running} onOpenFile={setViewing} onPreview={openPreview} renderThumb={previewCard} renderMedia={mediaCard} renderGallery={galleryOf} onFold={() => setFolded(true)} onMemory={() => setModal('memory')} memoryTitles={memoryTitles} onMemoryEntry={setMemoryEntry} />
           ) : (
             <p className="orq-hint">{t('runs.step.none')}</p>
           )}

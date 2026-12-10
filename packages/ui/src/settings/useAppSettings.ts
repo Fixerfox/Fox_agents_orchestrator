@@ -2,18 +2,8 @@ import { useEffect, useState } from 'react';
 import type { AppSettings, ProjectPermission } from '@orquestador/core';
 import { t, type ProjectApi, type SettingsView } from '@orquestador/editor';
 
-/** Solo los campos de ajustes: `apiKeyStored` es del estado de la vista y el contrato lo rechaza. */
-const toSettings = (v: SettingsView): AppSettings => ({
-  schemaVersion: v.schemaVersion,
-  authMode: v.authMode,
-  engine: v.engine,
-  defaultModel: v.defaultModel,
-  maxParallel: v.maxParallel,
-  ...(v.defaultMaxTokens !== undefined ? { defaultMaxTokens: v.defaultMaxTokens } : {}),
-  ...(v.permissions ? { permissions: v.permissions } : {}),
-  ...(v.supervisorReview !== undefined ? { supervisorReview: v.supervisorReview } : {}),
-  ...(v.supervisorModel !== undefined ? { supervisorModel: v.supervisorModel } : {}),
-});
+/** Todos los ajustes, sin lo que es solo del estado de la vista: lo que se deje fuera aquí se perdería al guardar. */
+const toSettings = ({ apiKeyStored: _stored, recovered: _recovered, app: _app, ...settings }: SettingsView): AppSettings => settings;
 
 /** Ajustes de la aplicación y carpeta de trabajo del proyecto; `section` hace que la carpeta se relea al navegar. */
 export function useAppSettings(api: ProjectApi, project: string | undefined, section: string, fail: (message: string) => void) {

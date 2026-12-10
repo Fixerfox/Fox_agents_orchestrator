@@ -3,6 +3,7 @@ import { CheckCircle2, XCircle, Loader2, CircleDashed, RotateCcw, Square, Copy, 
 import { canResume } from '@orquestador/core';
 import { cachedHint, type LiveView, type ProjectApi, t, formatDuration, type RunSummaryView, type MessageKey, type HistoryRow } from '@orquestador/editor';
 import { SupervisorBalance, SupervisorFinal, SupervisorMemoryList, ruleTitle } from './SupervisorTab';
+import { DecidedBy } from './DelegateBar';
 import { ResultsPanel } from './ResultsPanel';
 import { Markdown, PrLink } from '../common';
 import { money } from './runFormat';
@@ -192,6 +193,7 @@ export function SummaryBody({ summary: s, onPick, wide = false, onOpenDeliverabl
             {s.questions.map((q, i) => (
               <li key={i}>
                 <strong>{q.label}:</strong> {q.text} → <em>{q.answer ?? t('rsum.noAnswer')}</em>
+                {q.delegate && <DecidedBy reason={q.delegate.reason} evidence={q.delegate.evidence} />}
               </li>
             ))}
           </ul>

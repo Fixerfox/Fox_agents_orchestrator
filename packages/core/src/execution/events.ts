@@ -1,6 +1,7 @@
 import type { DeliverableSpec, TransformFormat } from '../diagrams';
 import { type Id, type KnowledgeExtra, type KnowledgeKind, type Payload, type Severity, redactSecrets } from '../shared';
 import type { AgentErrorKind, AgentSnapshot, AnsweredQuestion, ConflictQuestion, VerifyFinding, FileChange, FileVia, KnowledgeVia, PreviousAttempt, QuestionKind, ReviewQuestion } from './adapter';
+import type { DelegateOutcome, DelegateSignature } from './delegation';
 import type { DeliverableItemResult, DeliverableLinks } from './deliverable';
 import type { NodeStatus, RunStatus } from './run-types';
 import type { SplitProblem } from './text/split';
@@ -110,7 +111,11 @@ export type EventBody =
   | { type: 'agent.question'; nodeId: Id; questionId: string; text: string; options?: string[]; /** Confirmación del paso [R43.5]. */ confirm?: { round: number }; /** [R45.3] */ kind?: QuestionKind; /** Revisión humana [R53.3] */ review?: ReviewQuestion; /** Conflicto al juntar ramas [R73.14] */ conflict?: ConflictQuestion }
   /** Respuesta a una confirmación: aprobada o con cambios pedidos [R43.6][R43.7]. */
   | { type: 'confirm.decided'; nodeId: Id; round: number; verdict: 'approved' | 'changes'; text?: string }
-  | { type: 'agent.answer'; nodeId: Id; questionId: string; text: string; /** Nadie respondió y se tomó la respuesta segura [R70.15]. */ auto?: true; /** Respondida con lo que dijo la persona en la ejecución que se reanuda [R74.6]. */ reused?: true }
+  | ({ type: 'agent.answer'; nodeId: Id; questionId: string; text: string; /** Nadie respondió y se tomó la respuesta segura [R70.15]. */ auto?: true; /** Respondida con lo que dijo la persona en la ejecución que se reanuda [R74.6]. */ reused?: true } & Partial<DelegateSignature>)
+  /** Un agente está decidiendo la pregunta porque la persona lo pidió [R106.2]. */
+  | { type: 'delegate.started'; nodeId: Id; questionId: string }
+  /** La pregunta vuelve a la persona: con la opinión del agente, o porque no pudo [R106.8][R106.14]. */
+  | { type: 'delegate.returned'; nodeId: Id; questionId: string; outcome: DelegateOutcome; reason: string; evidence?: string[] }
   /** Recordatorio de una pregunta que sigue sin respuesta [R70.16]. */
   | { type: 'question.reminder'; nodeId: Id; questionId: string; text: string; minutes: number }
   /** Archivos devueltos al punto de partida antes de reintentar [R71.10]. */

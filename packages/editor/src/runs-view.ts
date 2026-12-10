@@ -172,6 +172,8 @@ export interface TimelineDecision {
   pct: number;
   question: string;
   answer: string;
+  /** La tomó un agente: por qué [R106.11]. */
+  delegate?: { reason: string };
 }
 
 export interface TimelineStep {
@@ -276,7 +278,7 @@ export function runTimeline(events: readonly RunEvent[], now: number, opts: { se
           q.wait.endS = rel(e.ts);
           asking.delete(e.questionId);
         }
-        st.decisions.push({ atS: rel(e.ts), question: q?.text ?? '', answer: e.text });
+        st.decisions.push({ atS: rel(e.ts), question: q?.text ?? '', answer: e.text, ...(e.by === 'delegate' ? { delegate: { reason: e.reason ?? '' } } : {}) });
         break;
       }
       case 'file.produced':

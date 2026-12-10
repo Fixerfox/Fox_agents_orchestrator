@@ -40,7 +40,7 @@ const answered = (events: readonly RunEvent[]) => {
   const out: { q: Extract<RunEvent, { type: 'agent.question' }>; answer: Extract<RunEvent, { type: 'agent.answer' }> }[] = [];
   for (const e of events) {
     if (e.type === 'agent.question') q.set(e.questionId, e);
-    if (e.type === 'agent.answer' && q.has(e.questionId) && !e.auto && !e.reused) out.push({ q: q.get(e.questionId)!, answer: e });
+    if (e.type === 'agent.answer' && q.has(e.questionId) && !e.auto && !e.reused && e.by !== 'delegate') out.push({ q: q.get(e.questionId)!, answer: e });
   }
   return out;
 };

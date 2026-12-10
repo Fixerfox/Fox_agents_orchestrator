@@ -18,6 +18,8 @@ export interface MemoryDecision extends Provenance {
   answer: string;
   kind: 'question' | 'unfinished' | 'gate' | 'confirm' | 'review' | 'correction' | 'conflict';
   auto?: boolean;
+  /** La tomó un agente porque la persona se lo pidió: por qué, y el error que aceptó [R106.9][R106.11]. */
+  delegate?: { reason: string; accepted?: string };
   /** Viene de la ejecución que esta reanuda o corrige [R72.21]. */
   previousRun?: boolean;
 }
@@ -142,7 +144,7 @@ export function memoryFromEvents(events: readonly RunEvent[]): RunMemory {
         // Los permisos son ruido para los siguientes [R72.4].
         if (!q || (q.kind !== undefined && !QUESTION_KINDS.has(q.kind) && !q.review && !q.confirm)) break;
         if (q.confirm && /^\s*(aprobar|aprobado|ok)\s*$/i.test(e.text)) break;
-        m.decisions.push({ ...prov(e, e.nodeId), question: clipMiddle(q.text, 600), answer: clipMiddle(e.text, 600), kind: q.kind ?? 'question', ...(e.auto ? { auto: true } : {}), ...(reused.has(pathKey(path, e.nodeId)) ? { previousRun: true } : {}) });
+        m.decisions.push({ ...prov(e, e.nodeId), question: clipMiddle(q.text, 600), answer: clipMiddle(e.text, 600), kind: q.kind ?? 'question', ...(e.auto ? { auto: true } : {}), ...(e.by === 'delegate' ? { delegate: { reason: clipMiddle(e.reason ?? '', 400), ...(e.accepted ? { accepted: clipMiddle(e.accepted, 400) } : {}) } } : {}), ...(reused.has(pathKey(path, e.nodeId)) ? { previousRun: true } : {}) });
         break;
       }
       case 'correction.applied':

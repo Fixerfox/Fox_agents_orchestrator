@@ -160,6 +160,8 @@ export interface AuditEntry {
   /** Lo que respondió el usuario (vacío en pausas, cancelaciones y sin respuesta). */
   answer: string;
   effect: AuditEffect;
+  /** La respondió un agente porque la persona se lo pidió [R106.11]. */
+  delegate?: { reason: string; evidence: string[] };
 }
 
 type QuestionEvent = Extract<RunEvent, { type: 'agent.question' }>;
@@ -209,7 +211,7 @@ export function auditEntries(events: readonly RunEvent[]): AuditEntry[] {
         open.delete(e.questionId);
         const q = o?.q;
         const kind = q ? questionGroup(q) : 'answer';
-        out.push({ seq: e.seq, ts: e.ts, ...node(e), group: kind === 'gate' ? 'confirm' : kind, asked: q ? askedOf(q) : '', answer: e.text, effect: effectOf(kind, e.text) });
+        out.push({ seq: e.seq, ts: e.ts, ...node(e), group: kind === 'gate' ? 'confirm' : kind, asked: q ? askedOf(q) : '', answer: e.text, effect: effectOf(kind, e.text), ...(e.by === 'delegate' ? { delegate: { reason: e.reason ?? '', evidence: [...(e.evidence ?? [])] } } : {}) });
         break;
       }
       case 'run.paused':
@@ -353,6 +355,10 @@ export function runStory(events: readonly RunEvent[], labelOf: Labeler = plainLa
       }
       case 'agent.answer': {
         const q = questions.get(e.questionId);
+        if (e.by === 'delegate') {
+          step(`Lo decidió un agente: «${cut(e.text)}»${e.reason ? ` — ${cut(e.reason)}` : ''}`, 'decision', 'DECISIÓN');
+          break;
+        }
         const eff = effectOf(q ? questionGroup(q) : 'answer', e.text);
         user(eff === 'answered' ? `Respondiste «${cut(e.text)}»` : `${AUDIT_EFFECT_LABEL[eff]}${e.text && eff === 'changes' ? `: «${cut(e.text)}»` : ` («${cut(e.text, 60)}»)`}`, 'DECISIÓN');
         break;

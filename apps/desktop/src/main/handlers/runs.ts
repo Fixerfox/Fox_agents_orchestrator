@@ -141,6 +141,10 @@ export async function handleRuns(h: HandlerState, channel: string, arg: unknown)
       const { runId, questionId, text } = arg as { runId: string; questionId: string; text: string };
       return requireRuns(h).answer(runId, questionId, text);
     }
+    case CHANNELS.delegateRun: {
+      const { runId, questionId, cancel } = arg as { runId: string; questionId: string; cancel?: boolean };
+      return requireRuns(h).delegate(runId, questionId, cancel);
+    }
     case CHANNELS.subscribeRun: {
       const { runId, fromSeq } = arg as { runId: string; fromSeq: number };
       return subscribe(h, runId, fromSeq);

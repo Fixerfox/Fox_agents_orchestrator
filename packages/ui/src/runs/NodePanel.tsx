@@ -4,6 +4,7 @@ import { MODELS, isApproval, type QuestionKind, type RunEvent } from '@orquestad
 import { pathKey } from '@orquestador/core';
 import { tokensText, conversationBlocks, filesSinceReview, galleryItems, questionGroup, stepFiles, stepOverview, t, toolTarget, transcriptItems, type LiveView, type MessageKey, type ToolMediaView, type TranscriptItem } from '@orquestador/editor';
 import { Markdown } from '../common';
+import { DecidedBy, DelegateBar } from './DelegateBar';
 import { ConflictCard } from './ConflictCard';
 import { StepFilesBlock } from './RunFiles';
 import { ToolMediaStrip } from './ToolMedia';
@@ -15,6 +16,8 @@ interface Props {
   nodePath: string[];
   label: string;
   onAnswer: (questionId: string, text: string) => void;
+  /** «Que decida un agente» esa pregunta del Supervisor [R106.1]. */
+  onDelegate?: ((questionId: string, cancel: boolean) => void) | undefined;
   /** Abre la ventana grande del nodo [R15.12]. */
   onExpand?: () => void;
   /** La ejecución ya no está en marcha: las preguntas sin responder no se pueden contestar [R35.14]. */
@@ -199,7 +202,7 @@ export function permissionTarget(item: { text: string; ask?: QuestionKind | unde
   return /^¿Puedo modificar (.+)\?$/.exec(item.text.trim())?.[1];
 }
 
-export function Question({ item, onAnswer, closed = false, onOpenFile, reviewFiles, onPreview, renderThumb }: { item: Extract<TranscriptItem, { kind: 'question' }>; onAnswer: Props['onAnswer']; closed?: boolean; onOpenFile?: ((path: string) => void) | undefined; reviewFiles?: readonly { key: string; path: string }[]; onPreview?: Props['onPreview']; renderThumb?: Props['renderThumb'] }) {
+export function Question({ item, onAnswer, onDelegate, closed = false, onOpenFile, reviewFiles, onPreview, renderThumb }: { item: Extract<TranscriptItem, { kind: 'question' }>; onAnswer: Props['onAnswer']; onDelegate?: Props['onDelegate']; closed?: boolean; onOpenFile?: ((path: string) => void) | undefined; reviewFiles?: readonly { key: string; path: string }[]; onPreview?: Props['onPreview']; renderThumb?: Props['renderThumb'] }) {
   const [text, setText] = useState('');
   if (item.review) return <ReviewGateCard item={item} onAnswer={onAnswer} closed={closed} {...(reviewFiles ? { files: reviewFiles } : {})} {...(onPreview ? { onPreview } : {})} {...(renderThumb ? { renderThumb } : {})} />;
   if (item.confirm) return <ConfirmCard item={item} onAnswer={onAnswer} closed={closed} />;
@@ -215,7 +218,10 @@ export function Question({ item, onAnswer, closed = false, onOpenFile, reviewFil
         </button>
       )}
       {item.answer !== undefined ? (
-        <p className="orq-chat__answer">{t('chat.answered', { text: item.answer })}</p>
+        <>
+          <p className="orq-chat__answer">{t('chat.answered', { text: item.answer })}</p>
+          {item.decidedBy && <DecidedBy {...item.decidedBy} />}
+        </>
       ) : closed ? (
         <p className="orq-hint">{t('chat.closed')}</p>
       ) : (
@@ -239,6 +245,7 @@ export function Question({ item, onAnswer, closed = false, onOpenFile, reviewFil
           >
             {t('chat.send')}
           </button>
+          {item.delegate && onDelegate && <DelegateBar view={item.delegate} onDelegate={(cancel) => onDelegate(item.questionId, cancel)} />}
         </div>
       )}
     </li>
@@ -253,7 +260,7 @@ export function filesState(status: string | undefined, closed: boolean): 'done' 
   return 'unfinished';
 }
 
-export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onExpand, closed = false, labelOf, onOpenFile, onPreview, renderThumb, onFold, onMemory, onMemoryEntry, memoryTitles, renderMedia, renderGallery }: Props) {
+export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onDelegate, onExpand, closed = false, labelOf, onOpenFile, onPreview, renderThumb, onFold, onMemory, onMemoryEntry, memoryTitles, renderMedia, renderGallery }: Props) {
   const items = transcriptItems(events, nodeId, nodePath);
   const key = [...nodePath, nodeId].join('/');
   const status = live.nodeStatus[key];
@@ -421,7 +428,7 @@ export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onE
               case 'tools':
                 return <ToolGroup key={i} tools={it.tools} renderMedia={renderMedia} />;
               case 'question':
-                return <Question key={it.questionId} item={it} onAnswer={onAnswer} closed={closed} onOpenFile={onOpenFile} {...(it.review?.phase === 'feedback' ? { reviewFiles: filesSinceReview(events, nodeId, nodePath, it.questionId) } : {})} {...(onPreview ? { onPreview } : {})} {...(renderThumb ? { renderThumb } : {})} />;
+                return <Question key={it.questionId} item={it} onAnswer={onAnswer} onDelegate={onDelegate} closed={closed} onOpenFile={onOpenFile} {...(it.review?.phase === 'feedback' ? { reviewFiles: filesSinceReview(events, nodeId, nodePath, it.questionId) } : {})} {...(onPreview ? { onPreview } : {})} {...(renderThumb ? { renderThumb } : {})} />;
               case 'checks': {
                 // «3 de 4 comprobaciones bien», con la salida de cada una al desplegar [R75.25].
                 const good = it.results.filter((r) => r.ok).length;

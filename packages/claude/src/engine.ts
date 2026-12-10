@@ -9,7 +9,7 @@ export function createClaudeEngine(env: ClaudeEnvironment, query: QueryFn): Agen
   return {
     id: 'claude',
     adapter: new ClaudeAdapter(env, query),
-    decider: new ClaudeDecider({ query, projectRoot: env.projectRoot, settings: env.settings, apiKey: env.apiKey }),
+    decider: new ClaudeDecider({ query, projectRoot: env.projectRoot, settings: env.settings, apiKey: env.apiKey, ...(env.workFolder ? { workFolder: () => env.workFolder!() } : {}), ...(env.appDataDir ? { appDataDir: env.appDataDir } : {}) }),
   };
 }
 

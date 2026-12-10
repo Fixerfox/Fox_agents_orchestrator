@@ -1,6 +1,7 @@
 export * from './run-types';
 export * from './adapter';
 export * from './events';
+export * from './delegation';
 export * from './review';
 export * from './transform';
 export * from './deliverable';

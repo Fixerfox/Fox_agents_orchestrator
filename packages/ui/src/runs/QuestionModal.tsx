@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Clock, FileDiff, FilePlus2, MessageSquareText, Terminal, X } from 'lucide-react';
-import { type ReviewQuestion } from '@orquestador/core';
+import { type DelegateView, type ReviewQuestion } from '@orquestador/core';
 import { formatDuration, t, tokensText, type StepFacts } from '@orquestador/editor';
 import { Markdown } from '../common';
+import { DelegateBar } from './DelegateBar';
 import { money } from './runFormat';
 
-export type QuestionItem = { text: string; options?: string[]; confirm?: { round: number }; review?: ReviewQuestion };
+export type QuestionItem = { text: string; options?: string[]; confirm?: { round: number }; review?: ReviewQuestion; delegate?: DelegateView };
 
 /** «Confirmar lo que ha hecho <paso>», «… tu revisión» o «Pregunta de <paso>» [R43.8][R53.15]. */
 export const questionTitle = (item: QuestionItem, from: string) =>
@@ -65,7 +66,7 @@ function Facts({ facts, onOpenFile }: { facts: StepFacts; onOpenFile?: ((path: s
  * Revisar y responder una pregunta larga [R78.3]: quién pregunta y qué se revisa arriba, el texto entero en el centro,
  * lo que hizo el paso al lado [R78.7] y, abajo, «Aprobar» destacado y «Pedir cambios» [R78.8].
  */
-export function QuestionModal({ item, from, agent, context, facts, onOpenFile, onAnswer, onClose }: { item: QuestionItem; from: string; agent?: string | undefined; context?: string | undefined; facts?: StepFacts | undefined; onOpenFile?: ((path: string) => void) | undefined; onAnswer: (text: string) => void; onClose: () => void }) {
+export function QuestionModal({ item, from, agent, context, facts, onOpenFile, onAnswer, onDelegate, onClose }: { item: QuestionItem; from: string; agent?: string | undefined; context?: string | undefined; facts?: StepFacts | undefined; onOpenFile?: ((path: string) => void) | undefined; onAnswer: (text: string) => void; onDelegate?: ((cancel: boolean) => void) | undefined; onClose: () => void }) {
   const title = questionTitle(item, from);
   const decision = item.confirm !== undefined || item.review !== undefined;
   const [changing, setChanging] = useState(!decision);
@@ -120,6 +121,7 @@ export function QuestionModal({ item, from, agent, context, facts, onOpenFile, o
           {facts && <Facts facts={facts} onOpenFile={onOpenFile} />}
         </div>
         <footer className="orq-qmodal__foot">
+          {item.delegate && onDelegate && <DelegateBar view={item.delegate} onDelegate={onDelegate} />}
           {changing && (
             <form
               className="orq-qmodal__reply"

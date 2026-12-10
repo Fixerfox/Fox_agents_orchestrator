@@ -220,6 +220,8 @@ export interface RunsApi {
   /** Corrige una ejecución en otra nueva desde el paso elegido [R53.12]. */
   correctRun(req: { runId: string; text: string; nodeId: string; files?: string[]; attachments?: string[] }): Promise<ApiResult<{ runId: string }>>;
   answerRun(req: { runId: string; questionId: string; text: string }): Promise<ApiResult<boolean>>;
+  /** «Que decida un agente» esa pregunta del Supervisor, o dejarlo con `cancel` [R106.2]. */
+  delegateRun(req: { runId: string; questionId: string; cancel?: boolean }): Promise<ApiResult<boolean>>;
   /** Devuelve el historial desde `fromSeq` y empieza a enviar los eventos en vivo a `onRunEvents`. */
   subscribeRun(req: { runId: string; fromSeq: number }): Promise<ApiResult<RunEvent[]>>;
   unsubscribeRun(runId: string): Promise<ApiResult<null>>;
@@ -442,6 +444,14 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       if (!safeId(payload.runId)) throw bad('runId no válido');
       str(payload.questionId, 'questionId', 200, 1);
       str(payload.text, 'text', 20000);
+      return payload;
+    }
+    case CHANNELS.delegateRun: {
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['runId', 'questionId', 'cancel']);
+      if (!safeId(payload.runId)) throw bad('runId no válido');
+      str(payload.questionId, 'questionId', 200, 1);
+      if (payload.cancel !== undefined && typeof payload.cancel !== 'boolean') throw bad('cancel no válido');
       return payload;
     }
     case CHANNELS.subscribeRun: {

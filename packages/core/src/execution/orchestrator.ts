@@ -4,6 +4,7 @@ import type { FileChange, MemoryProposalRequest, TransformUsage } from './adapte
 import { MAX_PROPOSALS, ruleProposals, type MemoryProposal } from './memory-proposals';
 import { proposeCorrectionWith } from './corrections';
 import { EventBus, type RunEvent } from './events';
+import { delegateViews } from './delegation';
 import { pathKey } from './replay';
 import { trailBody } from './resume';
 import { errorMessage, type DiagramOutcome, type Outcome, type ReviewLevel, type RunServices, type StepContext } from './nodes/handler';
@@ -13,6 +14,7 @@ import { composeCorrectionInput } from './resume';
 import { BudgetTracker } from './run/budget-tracker';
 import { ConcurrencyLimiter } from './run/concurrency-limiter';
 import { PauseGate } from './run/pause-gate';
+import { Delegate } from './run/delegate';
 import { QuestionBroker, unansweredPolicy, type PendingQuestion } from './run/question-broker';
 import { realTimers } from './run/timers';
 import { ResumeCache } from './run/resume-cache';
@@ -73,6 +75,9 @@ export class Orchestrator {
       ? new Supervisor({ ...supervisorExtras(watch, this.deps.checks, diagram, { emitter, questions, signal: stop.signal, final: () => finalOutput }), ...(this.deps.falseAlarms ? { falseAlarms: (agentId?: Id) => this.deps.falseAlarms!(runId, { diagramId: diagram.id, ...(agentId ? { agentId } : {}) }).catch(() => []) } : {}), order: typeof order === 'string' ? { text: order, files: [] } : order, ...(options.correction ? { correction: { text: options.correction.text, ...(options.correction.before ? { before: options.correction.before } : {}) } } : {}), ...(deliverable ? { deliverable: JSON.stringify(deliverable) } : {}), ...(watch.checkMs !== undefined ? { checkMs: watch.checkMs } : {}), emitter, decider: engine.decider, budget, limits: options.budget, signal: stop.signal, review: () => watch.review() && (engine.review?.() ?? true), ...(watch.model ? { model: () => watch.model!() } : {}), ...(watch.humanChecks ? { humanChecks: () => watch.humanChecks!() } : {}), ...(watch.burnRate ? { burnRate: () => watch.burnRate!() } : {}), labelOf, ...(outputId !== undefined ? { outputId } : {}), ...(watch.settleMs !== undefined ? { settleMs: watch.settleMs } : {}) })
       : undefined;
     if (supervisor) bus.subscribe((e) => supervisor.observe(e));
+    const templates = new Map<string, Diagram>();
+    const delegate = new Delegate({ emitter, questions, decider: engine.decider, budget, signal: stop.signal, timers, root: diagram, order: typeof order === 'string' ? order : order.text, ...(options.correction ? { correction: options.correction.text } : {}), templates, labelOf, ...(this.deps.agentProfile ? { agentProfile: (n: DiagramNode) => this.deps.agentProfile!(n.agentId!, n.extra, runId) } : {}) });
+    bus.subscribe((e) => delegate.observe(e));
     // La memoria va con el Supervisor (como antes) o sola si se pide [R72.3].
     const memory = watch || this.deps.memory ? new RunMemoryService(emitter, labels, new Map(), () => this.deps.memory?.tokens?.()) : undefined;
     const spaces = this.deps.spaces?.(runId);
@@ -99,6 +104,7 @@ export class Orchestrator {
         stop.abort('cancelled', reason);
       },
       questions,
+      delegate,
       retry: new RetryPolicy(options.retry, this.deps.sleep, this.deps.random),
       cache: new ResumeCache(options),
       decider: engine.decider,
@@ -126,7 +132,7 @@ export class Orchestrator {
         passes.set(k, n);
         return n;
       },
-      templates: new Map(),
+      templates,
       execute: (d, input, path, depth, stack, space) => executeDiagram(services, this.nodes, d, input, path, depth, stack, space),
     };
     const input: Payload = typeof order === 'string' ? { text: order, files: [] } : order;
@@ -196,13 +202,18 @@ export class Orchestrator {
       },
       cancel: (reason) => stop.abort('cancelled', reason),
       answer: (questionId, text) => questions.answer(questionId, text),
+      delegate: (questionId) => delegate.start(questionId),
+      cancelDelegate: (questionId) => delegate.cancel(questionId),
       feedback: (alertSeq, verdict, note) => {
         const alert = bus.history().find((e) => e.type === 'supervisor.alert' && e.seq === alertSeq);
         if (!alert || alert.type !== 'supervisor.alert') return false;
         emitter.emit({ type: 'supervisor.feedback', alertSeq, verdict, ...(note?.trim() ? { note: note.trim().slice(0, 1000) } : {}), ...(alert.nodeId !== undefined ? { nodeId: alert.nodeId } : {}) }, alert.nodePath ?? []);
         return true;
       },
-      pendingQuestions: () => questions.list(),
+      pendingQuestions: () => {
+        const views = delegateViews(bus.history());
+        return questions.list().map((q) => ({ ...q, ...(views.has(q.questionId) ? { delegate: views.get(q.questionId)! } : {}) }));
+      },
     };
   }
 

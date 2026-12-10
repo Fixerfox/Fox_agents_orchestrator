@@ -21,6 +21,7 @@
   "createProject": "project:create",
   "currentProject": "project:current",
   "decideMemory": "memory:decide",
+  "delegateRun": "run:delegate",
   "deleteAgent": "agent:delete",
   "deleteContext": "context:delete",
   "deleteDiagram": "diagram:delete",

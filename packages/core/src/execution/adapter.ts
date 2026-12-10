@@ -1,6 +1,7 @@
 import type { TransformFormat } from '../diagrams';
 import type { Id, KnowledgeExtra, KnowledgeKind, Payload, Severity } from '../shared';
 import type { MemoryKind } from '../knowledge';
+import type { DelegateRequest, DelegateVerdict } from './delegation';
 import type { MemoryProposal, MemorySignal } from './memory-proposals';
 
 export type FileChange = 'created' | 'modified';
@@ -125,6 +126,8 @@ export interface RunVerification {
   before?: { step: string; text: string; files: string[] }[];
   /** Lo que decidió la persona durante la ejecución [R62.17]. */
   decisions?: string[];
+  /** Lo que decidió un agente porque la persona se lo pidió: no lo dijo la persona [R106.12]. */
+  delegated?: string[];
   /** Archivos que cambió la ejecución, con sus líneas, y las comprobaciones de la ejecución [R75.18]. */
   files?: { path: string; added: number; removed: number }[];
   checks?: { label: string; ok: boolean; detail: string }[];
@@ -346,6 +349,8 @@ export interface Decider {
   supervise?(request: SupervisorReview, signal: AbortSignal): Promise<SupervisorVerdict>;
   /** ¿El resultado cumple lo que pidió la persona? [R62.9] */
   verifyRun?(request: RunVerification, signal: AbortSignal): Promise<RunVerdict>;
+  /** Decide una pregunta del Supervisor porque la persona lo pide, con los archivos en solo lectura. Opcional [R106.4]. */
+  resolve?(request: DelegateRequest, signal: AbortSignal): Promise<DelegateVerdict>;
   /** Propuestas para la memoria del proyecto a partir de lo que dijo la persona. Opcional [R76.6]. */
   proposeMemory?(request: MemoryProposalRequest, signal: AbortSignal): Promise<{ proposals: Omit<MemoryProposal, 'id'>[]; usage?: TransformUsage }>;
   /** Nodo «Transformar» con Claude: devuelve el texto convertido. Opcional: sin él, el nodo falla [R37.6]. */

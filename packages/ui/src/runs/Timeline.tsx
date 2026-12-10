@@ -163,7 +163,7 @@ export function Gantt({ timeline, selected, label, onPick, progress = {} }: { /*
                           <span key={`f${i}`} className={`orq-gantt__file is-${f.change ?? 'unknown'}`} style={{ left: `${f.pct}%` }} title={t('gantt.file', { change: f.change === 'created' ? t('files.new') : f.change === 'modified' ? t('files.mod') : t('files.unknown'), path: f.path })} />
                         ))}
                       {showDecisions &&
-                        s.decisions.map((d, i) => <span key={`d${i}`} className="orq-gantt__dec" style={{ left: `${d.pct}%` }} title={t('gantt.decision', { answer: d.answer, question: d.question.split('\n')[0]! })} />)}
+                        s.decisions.map((d, i) => <span key={`d${i}`} className="orq-gantt__dec" style={{ left: `${d.pct}%` }} title={d.delegate ? t('delegate.gantt', { answer: d.answer, reason: d.delegate.reason }) : t('gantt.decision', { answer: d.answer, question: d.question.split('\n')[0]! })} />)}
                     </span>
                   </button>
                 </li>

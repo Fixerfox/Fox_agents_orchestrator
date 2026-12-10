@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { newAgent, newSkill, reduceRunState, type Diagram, type RunEvent } from '@orquestador/core';
+import { newAgent, newSkill, reduceRunState, type Diagram, type PendingQuestion, type RunEvent } from '@orquestador/core';
 import { CHANNELS, parseRequest } from '@orquestador/editor';
 import { createDemoOrchestrator } from '@orquestador/runtime';
 import { DesktopHandlers } from '../src/main/handlers';
@@ -150,6 +150,22 @@ describe('ejecución por IPC [R19.7]', () => {
     expect(JSON.stringify(res)).not.toContain(dir);
   });
 
+  it('[R106.2][R106.16] «Que decida un agente» por IPC, con el Delegado simulado', async () => {
+    await openWithFlow();
+    // La comprobación falla siempre: el paso pregunta qué hacer.
+    const flow = { id: 'deleg', name: 'D', schemaVersion: 1, nodes: [{ id: 'entry', kind: 'entry' }, { id: 'g', kind: 'agent', agentId: 'gameplay', label: 'Juego', checks: [{ id: 'c', kind: 'output', label: 'Cita la música', contains: 'música' }] }, { id: 'output', kind: 'output' }], edges: [{ id: 'e1', from: 'entry', to: 'g' }, { id: 'e2', from: 'g', to: 'output' }] };
+    val(await h.invoke(CHANNELS.saveDiagram, flow));
+    const { runId } = val<{ runId: string }>(await h.invoke(CHANNELS.startRun, { diagramId: 'deleg', order: 'x' }));
+    const pending = async () => val<PendingQuestion[]>(await h.invoke(CHANNELS.pendingQuestions, runId));
+    await vi.waitFor(async () => expect(await pending()).toHaveLength(1));
+    const [q] = await pending();
+    expect(q).toMatchObject({ kind: 'unfinished', delegate: { state: 'idle', spent: false } });
+    expect(val(await h.invoke(CHANNELS.delegateRun, { runId, questionId: 'otra' }))).toBe(false);
+    expect(val(await h.invoke(CHANNELS.delegateRun, { runId, questionId: q!.questionId }))).toBe(true);
+    await vi.waitFor(async () => expect(await pending()).toHaveLength(0));
+    expect(await h.invoke(CHANNELS.delegateRun, { runId: 'nope', questionId: 'q' })).toMatchObject({ ok: false, error: { code: 'not-found' } });
+  });
+
   it('[R19.7] una ejecución desconocida devuelve not-found', async () => {
     await openWithFlow();
     expect(await h.invoke(CHANNELS.controlRun, { runId: 'nope', action: 'pause' })).toMatchObject({ ok: false, error: { code: 'not-found' } });
@@ -164,6 +180,7 @@ describe('ejecución por IPC [R19.7]', () => {
       [CHANNELS.startRun, { diagramId: 'x', order: 'a', cwd: '/tmp' }],
       [CHANNELS.controlRun, { runId: 'r', action: 'borrar' }],
       [CHANNELS.answerRun, { runId: 'r', questionId: '', text: 'a' }],
+      [CHANNELS.delegateRun, { runId: 'r', questionId: '' }],
       [CHANNELS.subscribeRun, { runId: 'r', fromSeq: 0 }],
       [CHANNELS.subscribeRun, { runId: 'r', fromSeq: 1.5 }],
       [CHANNELS.readOutput, { runId: 'r', path: '' }],

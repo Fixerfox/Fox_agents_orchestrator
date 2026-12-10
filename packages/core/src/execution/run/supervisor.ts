@@ -124,6 +124,8 @@ export class Supervisor {
   /** Preguntas sin responder y lo que decidió la persona [R62.17]. */
   private readonly asked = new Map<string, string>();
   private readonly decisions: string[] = [];
+  /** Lo que decidió el Delegado, aparte [R106.12]. */
+  private readonly delegated: string[] = [];
   /** Lo que entregó cada paso que acabó bien [R62.9]. */
   private readonly results: { step: string; text: string; files: string[] }[] = [];
   private closed = false;
@@ -145,7 +147,7 @@ export class Supervisor {
     try {
       if (e.type === 'run.started') this.started();
       if (e.type === 'agent.question') this.asked.set(e.questionId, e.text);
-      if (e.type === 'agent.answer') this.decisions.push(`${(this.asked.get(e.questionId) ?? '').slice(0, 300)} → ${e.text.slice(0, 300)}`);
+      if (e.type === 'agent.answer') (e.by === 'delegate' ? this.delegated : this.decisions).push(`${(this.asked.get(e.questionId) ?? '').slice(0, 300)} → ${e.text.slice(0, 300)}${e.reason ? ` (${e.reason.slice(0, 300)})` : ''}`);
       for (const a of applyRules(this.rules, e, this.d.limits, { burnRate: this.d.burnRate?.() ?? BURN_RATE_USD_PER_MIN })) this.alert(a.nodeId, a.path, a.rule, a.detail);
       this.follow(e);
     } catch {
@@ -191,7 +193,7 @@ export class Supervisor {
     if (!trail) return;
     if (e.type === 'agent.question' || e.type === 'agent.answer') {
       // Sin esto la revisión cree que nadie respondió [R62.2].
-      pushAction(trail, `${e.type === 'agent.question' ? 'Preguntó a la persona' : 'La persona respondió'}: ${e.text.slice(0, ACTION_CHARS * 2)}`);
+      pushAction(trail, `${e.type === 'agent.question' ? 'Preguntó a la persona' : e.by === 'delegate' ? 'Un agente respondió en su lugar' : 'La persona respondió'}: ${e.text.slice(0, ACTION_CHARS * 2)}`);
     } else if (e.type === 'tool.called') {
       pushAction(trail, `${e.tool}: ${JSON.stringify(e.input ?? {}).slice(0, ACTION_CHARS)}`);
     } else if (e.type === 'tool.result') {
@@ -352,7 +354,7 @@ export class Supervisor {
     try {
       const files = await this.fileLines(signal);
       const falseAlarms = (await this.d.falseAlarms?.().catch(() => [])) ?? [];
-      const v = await this.limited((s) => decider.verifyRun!({ order, ...(deliverable ? { deliverable } : {}), ...(correction ? { correction: correction.text, before: correction.before ?? [] } : {}), ...(this.decisions.length > 0 ? { decisions: this.decisions } : {}), steps: this.results, ...(files.length > 0 ? { files } : {}), ...(checks.length > 0 ? { checks: checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })) } : {}), ...(this.deliverableItems ? { deliverableItems: this.deliverableItems } : {}), ...(this.reviews.length > 0 ? { reviews: this.reviews } : {}), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s));
+      const v = await this.limited((s) => decider.verifyRun!({ order, ...(deliverable ? { deliverable } : {}), ...(correction ? { correction: correction.text, before: correction.before ?? [] } : {}), ...(this.decisions.length > 0 ? { decisions: this.decisions } : {}), ...(this.delegated.length > 0 ? { delegated: this.delegated } : {}), steps: this.results, ...(files.length > 0 ? { files } : {}), ...(checks.length > 0 ? { checks: checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })) } : {}), ...(this.deliverableItems ? { deliverableItems: this.deliverableItems } : {}), ...(this.reviews.length > 0 ? { reviews: this.reviews } : {}), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s));
       if (v.usage) {
         this.d.budget.track(v.usage.inputTokens, v.usage.outputTokens, v.usage.costUsd);
         // Sale en los eventos como el resto del Supervisor, para que el total cuadre [R63.5].
