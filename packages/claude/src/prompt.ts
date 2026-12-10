@@ -1,5 +1,6 @@
 import { NOTE_RULE, describePreviousAttempt, neutralizeTag, type AgentDefinition, type AnsweredQuestion, type ContextDefinition, type Payload, type PermissionLevel, type PreviousAttempt, type SkillDefinition } from '@orquestador/core';
 import path from 'node:path';
+import { commandLimitRule } from './command-limit';
 import type { KnowledgeItem, KnowledgePlan } from './knowledge';
 
 /** Herramientas permitidas hasta que existan los permisos del motor [R27.9]. */
@@ -97,6 +98,8 @@ export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefin
   if (folder) {
     parts.push(`Trabajas sobre la carpeta de trabajo del usuario (tu directorio actual). Esto es lo que contiene:\n${folder.text}`);
     parts.push(`${folderRule(opts.level ?? 'ask')} Si te falta un dato, pregúntalo con la herramienta de preguntas en vez de suponerlo. Responde con el resultado final.`);
+    const limit = commandLimitRule();
+    if (limit) parts.push(limit);
     if (opts.projectRoot) parts.push(NO_DISK_SEARCH(opts.projectRoot));
     parts.push(QUESTION_RULE);
     if (agent.askFirst) parts.push(ASK_FIRST_RULE);

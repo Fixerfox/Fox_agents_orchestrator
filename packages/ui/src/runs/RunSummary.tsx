@@ -2,7 +2,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { CheckCircle2, XCircle, Loader2, CircleDashed, RotateCcw, Square, Copy, GitBranch, ShieldAlert } from 'lucide-react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { type Diagram, type RunEvent, pathKey, canResume } from '@orquestador/core';
-import { type LiveView, EditorSession, filesByStep, type ProjectApi, t, formatDuration, type RunSummaryView, type MessageKey, type HistoryRow, supervisorView } from '@orquestador/editor';
+import { cachedHint, type LiveView, EditorSession, filesByStep, type ProjectApi, t, formatDuration, type RunSummaryView, type MessageKey, type HistoryRow, supervisorView } from '@orquestador/editor';
 import { Canvas } from '../diagrams';
 import { SupervisorOverlay } from './SupervisorOverlay';
 import { SupervisorBalance, SupervisorFinal, SupervisorMemoryList, ruleTitle } from './SupervisorTab';
@@ -40,7 +40,7 @@ export function RunCanvas({ diagram, live, events, agentNames, onSelect, onOpenF
   );
 }
 
-export function Result({ api, runId, live, running, label, duration, usage, openPath }: { api: ProjectApi; runId: string; live: LiveView; running: boolean; label: (id: string) => string; duration: number; usage: { tokens: number; costUsd: number } | undefined; openPath?: string | undefined }) {
+export function Result({ api, runId, live, running, label, duration, usage, openPath }: { api: ProjectApi; runId: string; live: LiveView; running: boolean; label: (id: string) => string; duration: number; usage: { tokens: number; cachedTokens?: number; costUsd: number } | undefined; openPath?: string | undefined }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="orq-run__result">
@@ -70,6 +70,7 @@ export function Result({ api, runId, live, running, label, duration, usage, open
         <div className="orq-panel">
           <span className="orq-hint">{t('runs.stat.tokens')}</span>
           <strong>{usage ? usage.tokens.toLocaleString('es-ES') : t('runs.noUsage')}</strong>
+          {usage?.cachedTokens ? <span className="orq-hint">{cachedHint(usage.cachedTokens)}</span> : null}
         </div>
         <div className="orq-panel">
           <span className="orq-hint">{t('runs.stat.cost')}</span>

@@ -377,10 +377,10 @@ describe('SPEC-077 · registro y métricas', () => {
     expect(m.total).toMatchObject({ steps: 2, attempts: 3, retries: 1, tokens: 152 });
     expect(m.byAgent.map((x) => x.agentId)).toEqual(['dev', 'rev']);
     expect(m.byModel).toEqual([
-      { model: 'claude-opus-5-5', tokens: 150, costUsd: 0.3 },
-      { model: 'predeterminado', tokens: 2, costUsd: 0.1 },
+      { model: 'claude-opus-5-5', tokens: 150, cachedTokens: 0, costUsd: 0.3 },
+      { model: 'predeterminado', tokens: 2, cachedTokens: 0, costUsd: 0.1 },
     ]);
-    expect(m.supervisor).toEqual({ tokens: 15, costUsd: 0.01 });
+    expect(m.supervisor).toEqual({ tokens: 15, cachedTokens: 0, costUsd: 0.01 });
   });
 });
 

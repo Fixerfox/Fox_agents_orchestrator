@@ -1,6 +1,6 @@
 import { COORDINATOR_ID } from '@orquestador/core';
 import { canResume, deliverableProblems, validateDiagram, newAgent, newContext, newMcpServer, newSkill, slugify, type AgentDefinition, type DeliverableItem, type DeliverableSpec, type Diagram, type GitAction, type McpServerDefinition, type MemoryKind } from '@orquestador/core';
-import { ASSISTANT_TOOLS, deliverableLabel, summarizeRun, t, type EditorSession, type McpView, type ProjectApi, type TerminalProgram } from '@orquestador/editor';
+import { newTokens, ASSISTANT_TOOLS, deliverableLabel, summarizeRun, t, type EditorSession, type McpView, type ProjectApi, type TerminalProgram } from '@orquestador/editor';
 import { nodeLabel } from '../runs';
 
 /** Lo que la interfaz pone a disposición del asistente [R29.2]. */
@@ -168,7 +168,7 @@ export async function runAssistantTool(host: AssistantHost, name: string, args: 
         return {
           ok: true,
           summary: t('as.tool.read', { what: t('as.what.runs') }),
-          result: runs.map((r) => ({ runId: r.runId, canResume: canResume(r.status, r.resumedBy), ...(r.resumedFrom ? { resumedFrom: r.resumedFrom } : {}), ...(r.resumedBy ? { resumedBy: r.resumedBy } : {}), diagram: r.diagramName ?? r.diagramId, status: r.status, ...(r.accepted ? { accepted: r.accepted } : {}), startedAt: r.startedAt, finishedAt: r.finishedAt, order: r.order ? r.order.slice(0, 300) : undefined, reason: r.reason, tokens: r.usage.inputTokens + r.usage.outputTokens, costUsd: r.usage.costUsd })),
+          result: runs.map((r) => ({ runId: r.runId, canResume: canResume(r.status, r.resumedBy), ...(r.resumedFrom ? { resumedFrom: r.resumedFrom } : {}), ...(r.resumedBy ? { resumedBy: r.resumedBy } : {}), diagram: r.diagramName ?? r.diagramId, status: r.status, ...(r.accepted ? { accepted: r.accepted } : {}), startedAt: r.startedAt, finishedAt: r.finishedAt, order: r.order ? r.order.slice(0, 300) : undefined, reason: r.reason, tokens: newTokens(r.usage), ...(r.usage.cachedTokens ? { cachedTokens: r.usage.cachedTokens } : {}), costUsd: r.usage.costUsd })),
         };
       }
       case 'get_run': {

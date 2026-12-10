@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronsRight, Loader2, Maximize2, MessageCircleQuestion, X as XIcon } from 'lucide-react';
 import { MODELS, isApproval, type QuestionKind, type RunEvent } from '@orquestador/core';
 import { pathKey } from '@orquestador/core';
-import { conversationBlocks, filesSinceReview, galleryItems, questionGroup, stepFiles, stepOverview, t, toolTarget, transcriptItems, type LiveView, type MessageKey, type ToolMediaView, type TranscriptItem } from '@orquestador/editor';
+import { tokensText, conversationBlocks, filesSinceReview, galleryItems, questionGroup, stepFiles, stepOverview, t, toolTarget, transcriptItems, type LiveView, type MessageKey, type ToolMediaView, type TranscriptItem } from '@orquestador/editor';
 import { Markdown } from '../common';
 import { ConflictCard } from './ConflictCard';
 import { StepFilesBlock } from './RunFiles';
@@ -475,7 +475,7 @@ export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onE
               case 'usage':
                 return (
                   <li key={i} className="orq-t orq-t--usage">
-                    {t('transcript.usage', { input: it.inputTokens, output: it.outputTokens, cost: it.costUsd.toFixed(3).replace('.', ',') })}
+                    {t(it.cachedTokens ? 'transcript.usage.cached' : 'transcript.usage', { input: it.inputTokens - (it.cachedTokens ?? 0), output: it.outputTokens, cached: it.cachedTokens ?? 0, cost: it.costUsd.toFixed(3).replace('.', ',') })}
                   </li>
                 );
               case 'output':
@@ -525,7 +525,7 @@ function stepMetrics(v: ReturnType<typeof stepOverview>): string[] {
     out.push(total < 60 ? t('step.duration.s', { s: total }) : t('step.duration.m', { m: Math.floor(total / 60), s: total % 60 }));
   }
   if (v.hasUsage) {
-    out.push(t('step.tokens', { n: v.tokens.toLocaleString('es-ES') }));
+    out.push(v.cachedTokens > 0 ? tokensText(v.tokens, v.cachedTokens) : t('step.tokens', { n: v.tokens.toLocaleString('es-ES') }));
     out.push(t('step.cost', { cost: v.costUsd.toFixed(3).replace('.', ',') }));
   }
   return out;

@@ -1,4 +1,12 @@
 import { t } from './i18n';
+
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** De la entrada, lo releído de la caché; falta en las ejecuciones de antes [R107.17]. */
+  cachedTokens?: number;
+}
+
 /** Tokens de forma compacta: hasta 9.999 tal cual; después «433 k» o «1,2 M» [R83.6]. */
 export function formatTokens(n: number): string {
   if (n < 10_000) return Math.round(n).toLocaleString('es-ES');
@@ -6,8 +14,20 @@ export function formatTokens(n: number): string {
   return `${(n / 1_000_000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} M`;
 }
 
-/** «433 k tokens · 396 k de caché»: lo leído de la caché aparte, porque cuesta mucho menos [R83.6]. */
-export function usageText(usage: { inputTokens: number; outputTokens: number; cachedTokens?: number }): string {
-  const total = t('usage.tokens', { n: formatTokens(usage.inputTokens + usage.outputTokens) });
-  return usage.cachedTokens ? `${total} · ${t('usage.cached', { n: formatTokens(usage.cachedTokens) })}` : total;
+/**
+ * Lo que de verdad se ha trabajado: entrada nueva y salida. En cada herramienta, el agente relee su conversación
+ * entera de la caché, y sumar esas relecturas multiplica el total por diez [R107.15].
+ */
+export const newTokens = (u: TokenUsage): number => Math.max(0, u.inputTokens - (u.cachedTokens ?? 0)) + u.outputTokens;
+
+/** «7,1 M tokens · 53,7 M releídos de caché» a partir de las dos cifras [R107.15]. */
+export function tokensText(fresh: number, cached = 0): string {
+  const main = t('usage.tokens', { n: formatTokens(fresh) });
+  return cached > 0 ? `${main} · ${t('usage.cached', { n: formatTokens(cached) })}` : main;
 }
+
+/** Lo nuevo primero y lo releído de la caché aparte, porque cuesta mucho menos [R83.6][R107.15]. */
+export const usageText = (u: TokenUsage): string => tokensText(newTokens(u), u.cachedTokens);
+
+/** Pista para una cifra suelta en una tabla, o nada si no hubo caché [R107.16]. */
+export const cachedHint = (cached: number | undefined): string | undefined => (cached ? t('usage.cached.more', { n: formatTokens(cached) }) : undefined);

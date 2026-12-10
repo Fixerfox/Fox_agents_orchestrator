@@ -48,14 +48,43 @@ describe('SPEC-075 · comprobaciones en la app', () => {
     await fs.writeFile(join(store.paths.backupsDir('r1'), 'src', 'a.ts'), 'uno\ntres\n');
     await fs.writeFile(join(dir, 'src', 'b.ts'), 'nuevo\n');
     const ev = evidenceFor(store);
-    const out = await ev.diff({ runId: 'r1', files: [{ path: 'src/a.ts', change: 'modified' }, { path: 'src/b.ts', change: 'created' }, { path: 'dist/x.js', change: 'created', via: 'command' }], priority: [], maxChars: 12_000 });
+    const out = await ev.diff({ runId: 'r1', files: [{ path: 'src/a.ts', change: 'modified' }, { path: 'src/b.ts', change: 'created' }, { path: 'dist/x.js', change: 'modified', via: 'command' }], priority: [], maxChars: 12_000 });
     expect(out.diff).toContain('+dos');
     expect(out.diff).toContain('--- /dev/null\n+++ b/src/b.ts');
     expect(out.diff).toContain('dist/x.js (cambiado por un comando)');
     expect(out.lines).toEqual([{ path: 'src/a.ts', added: 1, removed: 0 }, { path: 'src/b.ts', added: 1, removed: 0 }]);
     const tight = await ev.diff({ runId: 'r1', files: [{ path: 'src/a.ts', change: 'modified' }, { path: 'src/b.ts', change: 'created' }], priority: ['src/a.ts'], maxChars: 70 });
     expect(tight.diff).toContain('src/a.ts');
-    expect(tight.diff).toContain('No caben aquí: src/b.ts (+1 −0)');
+    expect(tight.diff).toContain('No caben aquí, pero existen: src/b.ts (+1 −0)');
+  });
+
+  it('[R107.10] de un archivo largo van el principio, el final y sus títulos; lo creado por un comando también se ve', async () => {
+    const long = Array.from({ length: 40 }, (_, i) => `## Ficha ${i}\n${'texto '.repeat(110)}`).join('\n');
+    await fs.writeFile(join(dir, 'src', 'largo.md'), long);
+    await fs.writeFile(join(dir, 'src', 'gen.cs'), 'class Generado {}\n');
+    const out = await evidenceFor(store).diff({ runId: 'r1', files: [{ path: 'src/largo.md', change: 'created' }, { path: 'src/gen.cs', change: 'created', via: 'command' }], priority: [], maxChars: 24_000 });
+    expect(long.length).toBeGreaterThan(26_000);
+    expect(out.diff.length).toBeLessThanOrEqual(24_100);
+    expect(out.diff).toContain('+class Generado {}');
+    for (const n of [0, 12, 20, 39]) expect(out.diff).toContain(`## Ficha ${n}`);
+    expect(out.diff).toContain('caracteres omitidos');
+    expect(out.diff).not.toContain('No caben aquí');
+  });
+
+  it('[R107.10] con cientos de archivos, los que no caben quedan en su nombre y la lista tiene tope', async () => {
+    const files = Array.from({ length: 200 }, (_, i) => `src/f${i}.ts`);
+    for (const f of files) await fs.writeFile(join(dir, ...f.split('/')), `${'x'.repeat(300)}\n`);
+    const out = await evidenceFor(store).diff({ runId: 'r1', files: files.map((path) => ({ path, change: 'created' as const })), priority: [], maxChars: 6000 });
+    expect(out.diff).toContain('No caben aquí, pero existen:');
+    expect(out.diff).toMatch(/ y \d+ más\)/);
+  });
+
+  it('[R107.19] lee lo de una rama aislada en su espacio, no en la carpeta de trabajo', async () => {
+    const space = join(dir, 'espacio');
+    await fs.mkdir(space);
+    await fs.writeFile(join(space, 'rama.md'), 'solo en la rama\n');
+    const out = await evidenceFor(store).diff({ runId: 'r1', dir: space, files: [{ path: 'rama.md', change: 'created' }], priority: [], maxChars: 6000 });
+    expect(out.diff).toContain('+solo en la rama');
   });
 
   it('[R75.24] «Ejecutar ahora» desde el lateral: ejecuta, deja el comando aprobado y dice cómo fue', async () => {

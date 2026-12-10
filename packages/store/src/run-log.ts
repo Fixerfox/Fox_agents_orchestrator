@@ -113,6 +113,7 @@ export class RunLogWriter {
     if (e.type === 'agent.usage') {
       this.meta.usage.inputTokens += e.inputTokens;
       this.meta.usage.outputTokens += e.outputTokens;
+      if (e.cachedTokens) this.meta.usage.cachedTokens = (this.meta.usage.cachedTokens ?? 0) + e.cachedTokens;
       this.meta.usage.costUsd += e.costUsd ?? 0;
       // Se guarda al momento: si la aplicación se cierra a medias, el uso de lo hecho no se pierde (R35.15).
       this.writeMeta();
@@ -314,10 +315,10 @@ export async function acceptRun(runDir: string, acceptance: RunAcceptance, now: 
 export async function appendRunEvent(runDir: string, body: Record<string, unknown>, now: Date = new Date()): Promise<void> {
   const meta = await readRunMeta(runDir);
   await appendEvent(runDir, meta.runId, body, now.toISOString());
-  const usage = body['usage'] as { inputTokens?: number; outputTokens?: number; costUsd?: number } | undefined;
+  const usage = body['usage'] as { inputTokens?: number; outputTokens?: number; cachedTokens?: number; costUsd?: number } | undefined;
   const sha = body['type'] === 'run.git.ended' && typeof body['sha'] === 'string' ? (body['sha'] as string) : undefined;
   if (sha) meta.git = { ...meta.git, toSha: sha };
-  const next = { ...meta, eventCount: meta.eventCount + 1, ...(usage ? { usage: { inputTokens: meta.usage.inputTokens + (usage.inputTokens ?? 0), outputTokens: meta.usage.outputTokens + (usage.outputTokens ?? 0), costUsd: meta.usage.costUsd + (usage.costUsd ?? 0) } } : {}) };
+  const next = { ...meta, eventCount: meta.eventCount + 1, ...(usage ? { usage: { inputTokens: meta.usage.inputTokens + (usage.inputTokens ?? 0), outputTokens: meta.usage.outputTokens + (usage.outputTokens ?? 0), costUsd: meta.usage.costUsd + (usage.costUsd ?? 0), ...(meta.usage.cachedTokens || usage.cachedTokens ? { cachedTokens: (meta.usage.cachedTokens ?? 0) + (usage.cachedTokens ?? 0) } : {}) } } : {}) };
   atomicWriteSync(path.join(runDir, 'meta.json'), `${JSON.stringify(next, null, 2)}\n`);
 }
 

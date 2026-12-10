@@ -133,7 +133,7 @@ export type EventBody =
       source?: 'supervisor' | 'judge' | 'decision';
     }
   /** Archivo escrito por el paso; `change` dice si es nuevo o modificado (los adaptadores que no lo saben lo omiten) [R45.2]. */
-  | { type: 'file.produced'; nodeId: Id; path: string; change?: FileChange; /** [R55.3] */ via?: FileVia; /** Viene de un paso reutilizado [R41.9]. */ reused?: boolean }
+  | { type: 'file.produced'; nodeId: Id; path: string; change?: FileChange; /** [R55.3] */ via?: FileVia; /** No se sabe si es de este paso o de otro que trabajaba a la vez [R107.6]. */ uncertain?: boolean; /** Viene de un paso reutilizado [R41.9]. */ reused?: boolean }
   /** El paso creó una rama de git o actuó en ella [R58.1]. */
   | { type: 'git.branch'; nodeId: Id; branch: string; via: 'head' | 'command' | 'mcp' | 'ran'; created?: boolean }
   /** El paso hizo esto en una rama [R58.11]. */
@@ -147,7 +147,7 @@ export type EventBody =
   /** Nota que un paso deja a los siguientes, sacada de su salida [R72.11]. */
   | { type: 'memory.note'; nodeId: Id; text: string }
   /** Propuestas para la memoria del proyecto, al terminar la ejecución; ninguna se guarda sola [R76.8]. */
-  | { type: 'memory.proposed'; proposals: MemoryProposal[]; usage?: { inputTokens: number; outputTokens: number; costUsd?: number } }
+  | { type: 'memory.proposed'; proposals: MemoryProposal[]; usage?: { inputTokens: number; outputTokens: number; cachedTokens?: number; costUsd?: number } }
   /** Lo que la persona hizo con una propuesta [R76.11]. */
   | { type: 'memory.decided'; proposalId: string; decision: 'save' | 'discard'; entryId?: Id; edited?: boolean; by?: 'user' | 'assistant' }
   /** Resultado de una comprobación determinista del paso [R75.3]. */

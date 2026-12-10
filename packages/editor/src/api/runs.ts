@@ -67,7 +67,7 @@ export interface RunSummary {
   finishedAt?: string;
   status: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
   reason?: string;
-  usage: { inputTokens: number; outputTokens: number; costUsd: number };
+  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** [R107.17] */ cachedTokens?: number };
   eventCount: number;
   order?: string;
   /** Nombre del diagrama al ejecutarse (R35.16). */

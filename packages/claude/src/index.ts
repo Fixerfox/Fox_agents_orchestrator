@@ -8,6 +8,8 @@ export * from './protected';
 export * from './trust';
 export * from './executable';
 export * from './changes';
+export * from './folder-journal';
+export * from './command-limit';
 export * from './commands';
 export * from './connection';
 export * from './once';

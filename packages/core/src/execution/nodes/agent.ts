@@ -71,6 +71,8 @@ export const agentHandler: NodeHandler = {
       if (known) turn.projectMemory = known;
       let current = input;
       for (let round = 1; ; round++) {
+        // Si soltó su hueco mientras se revisaba, lo recupera solo ahora que va a trabajar otra vez [R107.7].
+        if (!turn.slot.held) await step.limiter.ensure(turn.slot, step.signal);
         const out = await attemptsOf(step, node, current, path, turn);
         if (out.status !== 'succeeded' || !out.output) return out;
         // Un paso que no terminó lo pedido no pasa de largo: decide la persona [R62.4].
@@ -86,13 +88,13 @@ export const agentHandler: NodeHandler = {
         }
         // Mientras espera a su revisión no ocupa hueco de concurrencia [R63.9].
         const supervisor = step.supervisor;
-        const reviewMode = { ...(node.aiReview ? { mode: node.aiReview } : {}), final, hasChecks: checked.hasChecks, ...(turn.scope ? { priority: turn.scope } : {}) };
-        const missing = checked.missing ?? (supervisor ? await step.limiter.whileWaiting(turn.slot, step.signal, () => supervisor.check(node.id, path, out.output!, profile?.purpose, reviewMode)) : undefined);
+        const reviewMode = { ...(isCoordinator(node) ? { coordinator: true } : {}), ...(step.space ? { dir: step.space.dir } : {}), ...(node.aiReview ? { mode: node.aiReview } : {}), final, hasChecks: checked.hasChecks, ...(turn.scope ? { priority: turn.scope } : {}) };
+        const missing = checked.missing ?? (supervisor ? await step.limiter.released(turn.slot, () => supervisor.check(node.id, path, out.output!, profile?.purpose, reviewMode)) : undefined);
         if (step.signal.aborted) return { status: 'cancelled' };
         if (missing !== undefined) {
           let answer: string;
           try {
-            answer = await step.limiter.whileWaiting(turn.slot, step.signal, () => step.questions.askReplaying(node.id, path, { text: unfinishedQuestion(missing), options: UNFINISHED_OPTIONS, kind: 'unfinished', fallback: UNFINISHED_STOP }, turn.replay ?? []));
+            answer = await step.limiter.released(turn.slot, () => step.questions.askReplaying(node.id, path, { text: unfinishedQuestion(missing), options: UNFINISHED_OPTIONS, kind: 'unfinished', fallback: UNFINISHED_STOP }, turn.replay ?? []));
           } catch (err) {
             if (step.signal.aborted) return { status: 'cancelled' };
             return failStep(step, node, errorMessage(err), path);
@@ -110,7 +112,7 @@ export const agentHandler: NodeHandler = {
           // Confirmar antes de terminar: espera a que el usuario apruebe o pida cambios [R43.5].
           let reply: string;
           try {
-            reply = await step.limiter.whileWaiting(turn.slot, step.signal, () => step.questions.askReplaying(node.id, path, { text: out.output!.text, options: [CONFIRM_APPROVE], confirm: { round } }, turn.replay ?? []));
+            reply = await step.limiter.released(turn.slot, () => step.questions.askReplaying(node.id, path, { text: out.output!.text, options: [CONFIRM_APPROVE], confirm: { round } }, turn.replay ?? []));
           } catch (err) {
             if (step.signal.aborted) return { status: 'cancelled' };
             return failStep(step, node, errorMessage(err), path);

@@ -135,7 +135,8 @@ describe('SPEC-062 · cada paso', () => {
     const { orch } = rig({ supervise });
     const r = await run(orch, []);
     expect(r.status).toBe('succeeded');
-    expect(supervise).toHaveBeenCalledTimes(2);
+    // Dos por paso: una y su reintento [R107.13].
+    expect(supervise).toHaveBeenCalledTimes(4);
     expect(ofType(r.events, 'supervisor.alert').map((a) => [a.nodeId, a.rule])).toEqual([['a', 'unchecked'], ['b', 'unchecked']]);
     expect(ofType(r.events, 'supervisor.note')).toHaveLength(2);
   });

@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react';
 import { runMetrics, type RunEvent } from '@orquestador/core';
-import { formatDuration, metricsCsv, t } from '@orquestador/editor';
+import { cachedHint, formatDuration, metricsCsv, t, tokensText } from '@orquestador/editor';
 import { downloadText } from '../common';
 import { money } from './runFormat';
 
@@ -65,14 +65,18 @@ export function MetricsPanel({ events, label, runId, agentName = (id) => id }: {
                 <td className="orq-mono is-num">{a.retries}</td>
                 <td className="orq-mono is-num">{secs(a.workMs)}</td>
                 <td className="orq-mono is-num">{secs(a.waitMs)}</td>
-                <td className="orq-mono is-num">{a.tokens.toLocaleString('es-ES')}</td>
+                <td className="orq-mono is-num" title={cachedHint(a.cachedTokens)}>
+                  {a.tokens.toLocaleString('es-ES')}
+                </td>
                 <td className="orq-mono is-num">{money(a.costUsd)}</td>
               </tr>
             ))}
             <tr>
               <td>{t('metrics.supervisor')}</td>
               <td colSpan={4} />
-              <td className="orq-mono is-num">{m.supervisor.tokens.toLocaleString('es-ES')}</td>
+              <td className="orq-mono is-num" title={cachedHint(m.supervisor.cachedTokens)}>
+                {m.supervisor.tokens.toLocaleString('es-ES')}
+              </td>
               <td className="orq-mono is-num">{money(m.supervisor.costUsd)}</td>
             </tr>
           </tbody>
@@ -88,7 +92,7 @@ export function MetricsPanel({ events, label, runId, agentName = (id) => id }: {
           <ul className="orq-metrics__models">
             {m.byModel.map((x) => (
               <li key={x.model}>
-                <span className="orq-mono">{x.model}</span> · {x.tokens.toLocaleString('es-ES')} tokens · {money(x.costUsd)}
+                <span className="orq-mono">{x.model}</span> · {tokensText(x.tokens, x.cachedTokens)} · {money(x.costUsd)}
               </li>
             ))}
           </ul>

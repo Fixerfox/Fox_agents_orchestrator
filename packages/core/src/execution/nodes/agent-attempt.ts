@@ -256,7 +256,7 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
           }
           same = 0;
           lastSig = '';
-          step.emitter.emit({ type: 'file.produced', nodeId: node.id, path: ev.path, ...(ev.change ? { change: ev.change } : {}), ...(ev.via ? { via: ev.via } : {}) }, path);
+          step.emitter.emit({ type: 'file.produced', nodeId: node.id, path: ev.path, ...(ev.change ? { change: ev.change } : {}), ...(ev.via ? { via: ev.via } : {}), ...(ev.uncertain ? { uncertain: true } : {}) }, path);
           break;
         case 'blocked':
           step.emitter.emit({ type: 'supervisor.alert', nodeId: node.id, rule: 'blocked', severity: 'warning', detail: ev.detail }, path);

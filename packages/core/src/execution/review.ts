@@ -7,14 +7,14 @@ export const DEFAULT_REVIEW_CRITERIA =
 /** Largo máximo de cada corrección anterior en el contexto de la vuelta siguiente [R34.11]. */
 export const PREVIOUS_FEEDBACK_CLIP = 600;
 
-const VERDICT_RE = /\b(?:VEREDICTO|VERDICT)\s*[:：]\s*[*_`"«]*\s*(APROBAD[OA]|RECHAZAD[OA]|APPROVED|REJECTED)/gi;
+const VERDICT_RE = /\b(?:VEREDICTO|VERDICT)\s*[:：]\s*[*_`"«]*\s*(APROBAD[OA]|APRUEBA|APRUEBO|RECHAZAD[OA]|RECHAZA|RECHAZO|APPROVED|REJECTED)\b/gi;
 
-/** Último veredicto escrito por el revisor, o `undefined` si no hay [R34.6]. */
+/** Último veredicto escrito por el revisor, o `undefined` si no hay [R34.6][R107.20]. */
 export function parseVerdict(text: string): 'approved' | 'rejected' | undefined {
   let last: string | undefined;
   for (const m of text.matchAll(VERDICT_RE)) last = m[1]!.toUpperCase();
   if (last === undefined) return undefined;
-  return last.startsWith('APROBAD') || last === 'APPROVED' ? 'approved' : 'rejected';
+  return /^AP/.test(last) ? 'approved' : 'rejected';
 }
 
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s);

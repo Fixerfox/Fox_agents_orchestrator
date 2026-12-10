@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { type Diagram, type RunEvent } from '@orquestador/core';
-import { type ProjectApi, type RunSnapshot, type HistoryRow, RunClient, settleLive, runTimeline, t } from '@orquestador/editor';
+import { newTokens, tokensText, type ProjectApi, type RunSnapshot, type HistoryRow, RunClient, settleLive, runTimeline, t } from '@orquestador/editor';
 import { nodeLabel, money, diagramLabel } from './runFormat';
 
 /** Reloj que avanza cada segundo mientras algo sigue en marcha (barras abiertas del cronograma). */
@@ -75,8 +75,9 @@ export function useRunData(api: ProjectApi, runId: string, main: RunSnapshot, ro
   // Sin la lista no se sabe si una ejecución ajena sigue en marcha: se espera antes de afirmar nada [R35.13].
   const ready = !!snap && !!live && events.length > 0 && (isMain || listLoaded);
   const measured = events.some((e) => e.type === 'agent.usage');
-  const tokens = live ? live.usage.inputTokens + live.usage.outputTokens : 0;
-  const usageText = !measured && !running ? t('runs.noUsage') : `${tokens.toLocaleString('es-ES')} tokens · ${money(live?.usage.costUsd ?? 0)}`;
+  const tokens = live ? newTokens(live.usage) : 0;
+  const cachedTokens = live?.usage.cachedTokens ?? 0;
+  const usageText = !measured && !running ? t('runs.noUsage') : `${cachedTokens > 0 ? tokensText(tokens, cachedTokens) : `${tokens.toLocaleString('es-ES')} tokens`} · ${money(live?.usage.costUsd ?? 0)}`;
   const input = row?.input || (events.find((e) => e.type === 'node.started' && e.nodeId === 'entry' && !e.nodePath) as { input?: { text?: string } } | undefined)?.input?.text || '';
   const startTs = events[0]?.ts;
   const endTs = finishedEv?.ts ?? (running ? undefined : events[events.length - 1]?.ts);
@@ -85,7 +86,7 @@ export function useRunData(api: ProjectApi, runId: string, main: RunSnapshot, ro
   const reason = acceptedEv?.reason ?? finishedEv?.reason ?? row?.reason;
   const accepted = acceptedEv ? { by: acceptedEv.by, reason: acceptedEv.reason, ...(acceptedEv.previousReason !== undefined ? { previousReason: acceptedEv.previousReason } : {}) } : undefined;
   const title = diagram?.name ?? diagramLabel(row);
-  return { snap, events, live, running, diagram, old, timeline, label, ready, measured, tokens, usageText, input, duration, status, reason, title, accepted };
+  return { snap, events, live, running, diagram, old, timeline, label, ready, measured, tokens, cachedTokens, usageText, input, duration, status, reason, title, accepted };
 }
 
 export type RunData = ReturnType<typeof useRunData>;

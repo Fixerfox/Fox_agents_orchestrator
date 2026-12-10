@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy, X } from 'lucide-react';
 import type { RunEvent } from '@orquestador/core';
-import { t, transcriptItems, type LiveView, type MessageKey, type TranscriptItem } from '@orquestador/editor';
+import { newTokens, t, tokensText, transcriptItems, type LiveView, type MessageKey, type TranscriptItem } from '@orquestador/editor';
 import { PassHeader, Question } from './NodePanel';
 import { Markdown } from '../common';
 
@@ -32,7 +32,8 @@ export function NodeDialog({ events, live, nodeId, nodePath, label, onAnswer, on
   const result = [...items].reverse().find((i): i is Extract<TranscriptItem, { kind: 'output' }> => i.kind === 'output');
   const usage = items.filter((i): i is Extract<TranscriptItem, { kind: 'usage' }> => i.kind === 'usage');
   const steps = items.filter((i) => i.kind !== 'input' && i.kind !== 'output' && i.kind !== 'usage');
-  const tokens = usage.reduce((n, u) => n + u.inputTokens + u.outputTokens, 0);
+  const tokens = usage.reduce((n, u) => n + newTokens(u), 0);
+  const cached = usage.reduce((n, u) => n + (u.cachedTokens ?? 0), 0);
   const cost = usage.reduce((n, u) => n + u.costUsd, 0);
   const copy = async () => {
     try {
@@ -62,7 +63,7 @@ export function NodeDialog({ events, live, nodeId, nodePath, label, onAnswer, on
             <h2>{t('transcript.title', { name: label })}</h2>
             <p className="orq-hint">
               {status ? t(`node.status.${status}` as MessageKey) : ''}
-              {tokens > 0 ? ` · ${t('detail.tokens', { n: tokens.toLocaleString('es-ES'), cost: cost.toFixed(3).replace('.', ',') })}` : ''}
+              {tokens > 0 ? ` · ${t('detail.tokens', { tokens: tokensText(tokens, cached), cost: cost.toFixed(3).replace('.', ',') })}` : ''}
             </p>
           </div>
           <div className="orq-detail__actions">

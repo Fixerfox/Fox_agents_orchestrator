@@ -3,7 +3,7 @@ import type { LoopFrame } from '../text/loop-context';
 import type { SharedResources } from '../resources-port';
 import type { Id, KnowledgeExtra, Payload, StepCheck, StepLimits } from '../../shared';
 import type { CheckRunner } from '../checks-port';
-import type { AgentAdapter, AgentProfile, AgentSnapshot, Decider, FileChange, RestoreResult, TransformUsage } from '../adapter';
+import { usageFields, type AgentAdapter, type AgentProfile, type AgentSnapshot, type Decider, type FileChange, type RestoreResult, type TransformUsage } from '../adapter';
 import type { BudgetTracker } from '../run/budget-tracker';
 import type { MediaQuota } from '../media';
 import type { ConcurrencyLimiter } from '../run/concurrency-limiter';
@@ -148,6 +148,6 @@ export const nodeStarted = (step: Pick<StepContext, 'emitter'>, node: DiagramNod
 /** Lo que gasta una decisión (router, condiciones, evaluador de bucles) cuenta en el presupuesto y en el uso [R63.15]. */
 export function chargeDecision(step: Pick<StepContext, 'emitter' | 'budget'>, node: DiagramNode, path: Id[], usage: TransformUsage | undefined): void {
   if (!usage) return;
-  step.emitter.emit({ type: 'agent.usage', nodeId: node.id, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ...(usage.costUsd !== undefined ? { costUsd: usage.costUsd } : {}), source: 'decision' }, path);
+  step.emitter.emit({ type: 'agent.usage', nodeId: node.id, ...usageFields(usage), source: 'decision' }, path);
   step.budget.add(usage.inputTokens, usage.outputTokens, usage.costUsd);
 }

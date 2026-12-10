@@ -1,4 +1,4 @@
-import { AgentError, type AppSettings } from '@orquestador/core';
+import { AgentError, usageFields, type AppSettings, type TransformUsage } from '@orquestador/core';
 import { baseOptions } from './connection';
 import { explainThrown } from './errors';
 import { MessageMapper } from './mapper';
@@ -15,7 +15,7 @@ export interface OnceArgs {
 }
 
 /** Consulta de un solo turno, sin herramientas: devuelve el texto final o lanza `AgentError`. */
-export async function askOnce(a: OnceArgs): Promise<{ text: string; ms: number; usage?: { inputTokens: number; outputTokens: number; costUsd?: number } }> {
+export async function askOnce(a: OnceArgs): Promise<{ text: string; ms: number; usage?: TransformUsage }> {
   const start = Date.now();
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -25,12 +25,12 @@ export async function askOnce(a: OnceArgs): Promise<{ text: string; ms: number; 
   try {
     const options = { ...baseOptions({ settings: a.settings, apiKey: a.apiKey, cwd: a.cwd, maxTurns: 1, controller, tools: false }), systemPrompt: a.system };
     let text: string | undefined;
-    let usage: { inputTokens: number; outputTokens: number; costUsd?: number } | undefined;
+    let usage: TransformUsage | undefined;
     for await (const msg of a.query({ prompt: a.prompt, options })) {
       for (const ev of mapper.map(msg)) {
         if (ev.type === 'result') text = ev.text;
         // Tokens del turno, para el presupuesto de quien lo pida [R46.9].
-        if (ev.type === 'usage') usage = { inputTokens: ev.inputTokens, outputTokens: ev.outputTokens, ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}) };
+        if (ev.type === 'usage') usage = usageFields(ev);
       }
     }
     if (text === undefined) throw new AgentError('Claude no devolvió ninguna respuesta.', false);

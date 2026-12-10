@@ -58,7 +58,7 @@ export function RunTabBody({ tab, data: d, api, runId, selected, onPick, onExpor
         runId={runId}
         events={d.events}
         labelOf={d.label}
-        info={{ diagramName: d.title, status: d.status, durationS: d.duration, ...(d.events[0] ? { startedAt: d.events[0].ts } : {}), ...(d.measured ? { usage: { tokens: d.tokens, costUsd: d.live.usage.costUsd } } : {}), ...(d.reason ? { reason: d.reason } : {}), ...(fin?.output?.text ? { finalOutput: fin.output.text } : {}) }}
+        info={{ diagramName: d.title, status: d.status, durationS: d.duration, ...(d.events[0] ? { startedAt: d.events[0].ts } : {}), ...(d.measured ? { usage: { tokens: d.tokens, cachedTokens: d.cachedTokens, costUsd: d.live.usage.costUsd } } : {}), ...(d.reason ? { reason: d.reason } : {}), ...(fin?.output?.text ? { finalOutput: fin.output.text } : {}) }}
       />
     );
   }
@@ -67,7 +67,7 @@ export function RunTabBody({ tab, data: d, api, runId, selected, onPick, onExpor
   // Imágenes y modelos de toda la ejecución [R100.9].
   if (tab === 'gallery') return <Gallery api={api} runId={runId} events={d.events} labelOf={(key) => d.label(key.split('/').pop()!, key.split('/').slice(0, -1))} />;
   if (tab === 'log') return <LogViewer events={[...d.events]} onExport={(jsonl) => onExport(runId, jsonl)} />;
-  if (tab === 'result') return <Result api={api} runId={runId} live={d.live} running={d.running} label={d.label} duration={d.duration} usage={d.measured || d.running ? { tokens: d.tokens, costUsd: d.live.usage.costUsd } : undefined} openPath={openPath} />;
+  if (tab === 'result') return <Result api={api} runId={runId} live={d.live} running={d.running} label={d.label} duration={d.duration} usage={d.measured || d.running ? { tokens: d.tokens, cachedTokens: d.cachedTokens, costUsd: d.live.usage.costUsd } : undefined} openPath={openPath} />;
   return <ProjectChanges api={api} runId={runId} finished={!d.running} events={d.events} labelOf={d.label} onOpen={onOpenFile} />;
 }
 

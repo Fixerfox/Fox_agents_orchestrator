@@ -229,6 +229,7 @@ export function ProjectChanges({ api, runId, finished, events, labelOf, onOpen }
             <span className="orq-changes__path">{f.path}</span>
             <span className={`orq-tag ${f.change === 'created' ? 'is-new' : 'is-mod'}`}>{f.change === 'created' ? t('runs.changes.new') : t('runs.changes.modified')}</span>
             {f.byCommand && <span className="orq-hint">{f.change === 'modified' && !f.backup ? t('runs.changes.noCopy') : t('runs.changes.command')}</span>}
+            {f.uncertain && <span className="orq-hint">{t('runs.changes.uncertain')}</span>}
             {labelOf && f.steps.length > 0 && <span className="orq-hint">{t('fview.by', { steps: f.steps.map((s) => labelOf(s.nodeId, s.nodePath)).join(', ') })}</span>}
             {onOpen && (
               <button type="button" className="orq-btn orq-btn--small" aria-label={t('files.viewAria', { path: f.path })} onClick={() => onOpen(f.path)}>

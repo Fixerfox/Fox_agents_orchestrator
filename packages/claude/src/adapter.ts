@@ -11,7 +11,9 @@ import type { PermissionResult, QueryFn, SdkMcpServer } from './sdk-types';
 import { createMcpPolicy, sdkMcpConfig, type ResolvedMcp } from './mcp';
 import { KnowledgeTracker, describeKnowledge, planKnowledge } from './knowledge';
 import { agentTools, createWritePolicy, withIsolation, withScope, withSelfProtection, withVerifier, guardedPolicy, summarizeFolder, type WritePolicyDeps } from './workfolder';
-import { CommandWatch } from './changes';
+import { CommandWatch, type CommandChange } from './changes';
+import { FolderJournal } from './folder-journal';
+import { withCommandLimit } from './command-limit';
 import { classifyCommand } from './commands';
 
 /** Lo que el adaptador necesita del proyecto y de Ajustes; se lee al empezar cada ejecución del nodo [R27.10]. */
@@ -52,6 +54,8 @@ const withMcp =
 export class ClaudeAdapter implements AgentAdapter {
   /** Comandos permitidos «en esta ejecución», por ejecución; se olvidan las más antiguas [R47.3]. */
   private readonly grants = new Map<string, Set<string>>();
+  /** Quién trabaja en cada carpeta, entre todos los pasos en marcha [R107.5]. */
+  private readonly journal = new FolderJournal();
 
   private grantsFor(runId: string): Set<string> {
     let set = this.grants.get(runId);
@@ -102,7 +106,7 @@ export class ClaudeAdapter implements AgentAdapter {
     const touched = new Map<string, FileChange>();
     const sent = new Set<string>();
     // Lo que cambian los comandos (un script que genera páginas, un build…) también se registra [R55.1].
-    const watch = new CommandWatch(root);
+    const watch = new CommandWatch(root, undefined, this.journal);
     // Qué rama de git crea o toca el agente [R58.2]; desde un espacio aislado, nada [R73.10].
     const branches = request.workspace ? silentBranches : new BranchTracker(root);
     /** El agente ha preguntado y tiene respuesta en este intento [R39.4]. */
@@ -111,6 +115,7 @@ export class ClaudeAdapter implements AgentAdapter {
     const blocked: string[] = [];
     const note: WritePolicyDeps['note'] = (e) => {
       if (e.kind !== 'denied' && touched.get(e.path) !== 'created') touched.set(e.path, e.kind);
+      if (e.kind !== 'denied') watch.writing(e.path);
       if (e.kind === 'denied') blocked.push(`${e.path}: ${e.reason ?? 'denegado'}`);
       this.env.onFileEvent?.(request.nodeId, e);
     };
@@ -123,7 +128,7 @@ export class ClaudeAdapter implements AgentAdapter {
       const level = effectivePermission(agent, settings);
       // La política corre en canUseTool y en el gancho, con una sola decisión por llamada [R50.4].
       const guard = guardedPolicy(
-        withPause(request.whilePaused, withSelfProtection(note, watchCommands(
+        withPause(request.whilePaused, withCommandLimit(withSelfProtection(note, watchCommands(
           watch,
           root,
           withMcp(
@@ -145,7 +150,7 @@ export class ClaudeAdapter implements AgentAdapter {
             },
           })), root)),
           ),
-        ))),
+        )))),
       );
       const options = {
         ...baseOptions({
@@ -214,6 +219,7 @@ export class ClaudeAdapter implements AgentAdapter {
           }
           yield ev;
           if (ev.type === 'tool_result') {
+            watch.wrote();
             yield* branches.settled(ev.tool, ev.ok, ev.output);
             for (const detail of blocked.splice(0)) yield { type: 'blocked', detail };
             yield* touchedFiles(root, touched, sent, false);
@@ -234,6 +240,7 @@ export class ClaudeAdapter implements AgentAdapter {
       throw explainThrown(e, apiKey);
     } finally {
       signal.removeEventListener('abort', abort);
+      watch.stop();
       // Cierra la sesión del SDK y lo que el agente dejara en marcha [R92.5].
       if (finished) controller.abort();
     }
@@ -269,11 +276,11 @@ async function* touchedFiles(root: string, touched: Map<string, FileChange>, sen
  * Eventos `file` de lo que ha cambiado un comando [R55.3]. Lo que ya salió o va a salir por la política de escritura
  * no se repite: allí está la copia y el tipo exacto.
  */
-function* commandFiles(changes: readonly { path: string; change: FileChange }[], touched: ReadonlyMap<string, FileChange>, sent: Set<string>): Iterable<AgentStreamEvent> {
-  for (const { path: rel, change } of changes) {
+function* commandFiles(changes: readonly CommandChange[], touched: ReadonlyMap<string, FileChange>, sent: Set<string>): Iterable<AgentStreamEvent> {
+  for (const { path: rel, change, uncertain } of changes) {
     if (sent.has(rel) || touched.has(rel)) continue;
     sent.add(rel);
-    yield { type: 'file', path: rel, change, via: 'command' };
+    yield { type: 'file', path: rel, change, via: 'command', ...(uncertain ? { uncertain } : {}) };
   }
 }
 

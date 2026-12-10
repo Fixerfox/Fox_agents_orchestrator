@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { globToRegExp, unifiedDiff, lineStats, type CheckRunner, type EvidenceSource } from '@orquestador/core';
+import { clipOutline, globToRegExp, unifiedDiff, lineStats, type CheckRunner, type EvidenceSource } from '@orquestador/core';
 import type { ProjectStore } from '@orquestador/store';
 
 /** Variables que nunca llegan a una comprobación: claves de la app y de los proveedores [R75.4]. */
@@ -98,6 +98,10 @@ export function checkRunnerFor(store: Pick<ProjectStore, 'paths' | 'getWorkFolde
   };
 }
 
+/** Con menos de esto, de un archivo no se entiende nada: se queda en su nombre [R107.10]. */
+const MIN_SHARE = 400;
+const MAX_NAMES = 80;
+
 /** El diff de lo que tocó un paso, contra la copia de antes (R31.6) [R75.7]. */
 export function evidenceFor(store: Pick<ProjectStore, 'paths' | 'getWorkFolder'>): EvidenceSource {
   return {
@@ -109,7 +113,8 @@ export function evidenceFor(store: Pick<ProjectStore, 'paths' | 'getWorkFolder'>
       const lines: { path: string; added: number; removed: number }[] = [];
       const listed: string[] = [];
       for (const f of files) {
-        if (f.via === 'command') {
+        // De lo que cambió un comando no hay copia de antes; si lo creó, se ve entero [R107.10].
+        if (f.via === 'command' && f.change !== 'created') {
           listed.push(`${f.path} (cambiado por un comando)`);
           continue;
         }
@@ -123,15 +128,19 @@ export function evidenceFor(store: Pick<ProjectStore, 'paths' | 'getWorkFolder'>
       parts.sort((a, b) => Number(b.first) - Number(a.first) || a.size - b.size);
       let diff = '';
       const left: string[] = [];
-      for (const p of parts) {
-        if (diff.length + p.text.length <= maxChars) diff += p.text;
+      parts.forEach((p, i) => {
+        // Lo que queda se reparte entre los que faltan: de uno largo van el principio, el final y sus títulos [R107.10].
+        const share = Math.floor((maxChars - diff.length) / (parts.length - i));
+        if (p.text.length <= share || (p.first && diff.length + p.text.length <= maxChars)) diff += p.text;
+        else if (share >= MIN_SHARE) diff += `${clipOutline(p.text, share - 1)}\n`;
         else {
           const l = lines.find((x) => x.path === p.path)!;
           left.push(`${p.path} (+${l.added} −${l.removed})`);
         }
-      }
+      });
       const tail = [...left, ...listed];
-      return { diff: tail.length > 0 && maxChars > 0 ? `${diff}\n(No caben aquí: ${tail.join(', ')})` : diff, lines };
+      const names = `${tail.slice(0, MAX_NAMES).join(', ')}${tail.length > MAX_NAMES ? ` y ${tail.length - MAX_NAMES} más` : ''}`;
+      return { diff: tail.length > 0 && maxChars > 0 ? `${diff}\n(No caben aquí, pero existen: ${names})` : diff, lines };
     },
   };
 }

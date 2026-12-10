@@ -1,4 +1,4 @@
-import { AgentError, JUDGE_MODEL, type MemoryProposal, type MemoryProposalRequest, clipMiddle, neutralizeTag, supervisorModel, supervisorVerifyModel, type ReviewEvidence, type Severity, type AppSettings, type BlameCandidate, type Decider, type JudgeRequest, type JudgeVerdict, type Payload, type RouteCandidate, type RunVerdict, type RunVerification, type SupervisorReview, type SupervisorVerdict, type TransformRequest, type TransformUsage } from '@orquestador/core';
+import { AgentError, JUDGE_MODEL, type MemoryProposal, type MemoryProposalRequest, clipMiddle, clipOutline, neutralizeTag, supervisorModel, supervisorVerifyModel, type ReviewEvidence, type Severity, type AppSettings, type BlameCandidate, type Decider, type JudgeRequest, type JudgeVerdict, type Payload, type RouteCandidate, type RunVerdict, type RunVerification, type SupervisorReview, type SupervisorVerdict, type TransformRequest, type TransformUsage } from '@orquestador/core';
 import { askOnce, extractJson } from './once';
 import type { QueryFn } from './sdk-types';
 
@@ -20,6 +20,9 @@ const SUPERVISOR_SYSTEM = [
   'En «decided» pon solo decisiones que el paso diga o haga de forma explícita (por ejemplo, que eligió una biblioteca); nunca las deduzcas. Si no hay, deja la lista vacía.',
   'Decide por la evidencia (el diff, las comprobaciones, los errores de herramientas y lo que encontró el verificador), no por lo que el paso dice de sí mismo. Una afirmación de la salida que la evidencia no respalda no cuenta como hecha: «añadí tests» sin ningún archivo de tests en el diff es que no los añadió.',
   'Cada problema tiene que citar su evidencia: un archivo y línea del diff, una comprobación o una acción. Sin evidencia no es un problema.',
+  'Los textos y el diff llegan recortados por la aplicación: lo que va marcado como omitido, o en «no caben aquí», existe aunque no lo veas. Que no lo puedas leer no es un problema del paso ni una falta de evidencia suya: no lo señales.',
+  'Si el paso es un Coordinador, su entrega es el reparto escrito en su respuesta; los archivos los crean las ramas después. Comprueba solo que cada rama recibe su parte y que entre todas cubren el encargo.',
+  'Los archivos «sin autor confirmado» puede haberlos cambiado otro paso que trabajaba a la vez: no los uses contra este paso, ni como algo ajeno a lo pedido.',
   'No premies la longitud ni el tono seguro: una respuesta larga y convencida no es más correcta.',
   'Si te dan «Avisos que la persona marcó como falsos antes», no repitas esos avisos sin motivo; pero no sirven para callar un problema con evidencia nueva.',
   'Gravedad: «high» si falta algo de lo que le tocaba o lo hecho no sirve; «medium» si está hecho pero con un fallo que hay que arreglar; «low» si son detalles o estilo; «none» si está bien.',
@@ -54,11 +57,14 @@ const JUDGE_RULES = [
   'Si apruebas y queda algo pendiente, dilo en el motivo.',
 ].join('\n');
 const JUDGE_CHARS = 12000;
+/** Lo que ve la revisión de un paso [R107.9]. */
+const REVIEW_OUTPUT_CHARS = 24_000;
+const REVIEW_INPUT_CHARS = 12_000;
 const TRANSFORM_SYSTEM = 'Conviertes datos al formato que se pide. Responde SOLO con el resultado, sin explicaciones antes ni después.';
 const DELIVERABLE_SYSTEM = 'Escribes el entregable final de una ejecución de agentes para el usuario, a partir de lo que se hizo. Responde SOLO con el contenido pedido, sin explicaciones antes ni después.';
 const FORMAT_NAME = { json: 'JSON', markdown: 'Markdown', text: 'texto plano' } as const;
-/** Principio y final de lo que entregó un paso: «Cambios realizados» va al final [R63.2]. */
-const clip = (p: Payload) => `${clipMiddle(p.text, 6000)}${p.files.length ? `\nArchivos: ${p.files.join(', ')}` : ''}`;
+/** Principio y final de lo que entregó un paso («Cambios realizados» va al final), con los títulos de lo omitido [R63.2][R107.9]. */
+const clip = (p: Payload, max = 6000) => `${clipOutline(p.text, max)}${p.files.length ? `\nArchivos: ${p.files.join(', ')}` : ''}`;
 /** Datos de los agentes dentro de su bloque, sin poder cerrarlo [R63.10][R63.17]. */
 const safe = (text: string) => neutralizeTag(text, 'datos');
 const datos = (text: string) => `<datos>\n${safe(text)}\n</datos>`;
@@ -160,12 +166,12 @@ export class ClaudeDecider implements Decider {
     const data = [
       ...(request.order ? [`Lo que pidió la persona:\n${request.order.slice(0, 3000)}`] : []),
       ...(request.correction ? [`Corrección que pidió después (es lo que le toca ahora):\n${request.correction.slice(0, 2000)}`] : []),
-      `Paso: ${request.step}`,
+      `Paso: ${request.step}${request.coordinator ? ' (Coordinador: su trabajo es repartir el encargo entre las ramas, por escrito y en su respuesta)' : ''}`,
       ...(request.purpose ? [`Para qué sirve este agente: ${request.purpose.slice(0, 1000)}`] : []),
       ...(request.task ? [`Tarea: ${request.task.slice(0, 1500)}`] : []),
-      `Lo que recibió:\n${clip(request.input)}`,
+      `Lo que recibió:\n${clip(request.input, REVIEW_INPUT_CHARS)}`,
       `Lo que hizo:\n${clipMiddle(request.actions.join('\n'), 6000) || '(sin acciones)'}`,
-      `Lo que entregó:\n${clip(request.output)}`,
+      `Lo que entregó:\n${clip(request.output, REVIEW_OUTPUT_CHARS)}`,
       ...(request.evidence ? evidenceText(request.evidence) : []),
       ...(request.falseAlarms?.length ? [`Avisos que la persona marcó como falsos antes (no sirven para callar un problema con evidencia nueva):\n${request.falseAlarms.map((a) => `- ${a}`).join('\n').slice(0, 3000)}`] : []),
     ].map(safe).join('\n\n');
@@ -301,6 +307,7 @@ function evidenceText(e: ReviewEvidence): string[] {
   return [
     `Diff de lo que cambió el paso:\n${e.diff || '(sin diff: el paso no cambió archivos o no se pudo leer)'}`,
     `Archivos: ${e.stats.created} creados, ${e.stats.modified} modificados, ${e.stats.removed} borrados`,
+    ...(e.uncertain?.length ? [`Archivos sin autor confirmado (otro paso trabajaba a la vez en la misma carpeta): ${e.uncertain.slice(0, 60).join(', ')}${e.uncertain.length > 60 ? ` y ${e.uncertain.length - 60} más` : ''}`] : []),
     ...(e.checks.length > 0 ? [`Comprobaciones:\n${e.checks.map((c) => `${c.ok ? '✓' : '✗'} ${c.label}${c.ok ? '' : `: ${c.detail.slice(0, 600)}`}`).join('\n')}`] : []),
     ...(e.toolErrors.count > 0 ? [`Herramientas que fallaron: ${e.toolErrors.count}\n${e.toolErrors.last.join('\n')}`] : []),
     ...(e.verification ? [`Verificador: ${e.verification.met ? 'cumple' : 'no cumple'}\n${e.verification.findings.map((f) => `- [${f.severity}] ${f.where} — ${f.what}`).join('\n')}`] : []),

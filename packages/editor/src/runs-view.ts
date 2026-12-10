@@ -1,6 +1,7 @@
 import { t } from './i18n';
 import { describeSplitProblem, pathKey, type Id, type RunEvent } from '@orquestador/core';
 import type { RunSummary } from './api';
+import { newTokens } from './usage-text';
 import type { LiveNodeStatus } from './live';
 
 // --- Historial (R35.1, R35.2) -------------------------------------------------------------------
@@ -18,7 +19,9 @@ export interface HistoryRow {
   finishedAt?: string;
   /** Segundos; hasta `now` si sigue en curso. */
   durationS: number;
+  /** Entrada nueva más salida [R107.16]. */
   tokens: number;
+  cachedTokens: number;
   costUsd: number;
   input: string;
   reason?: string;
@@ -55,7 +58,8 @@ export function historyRows(runs: readonly RunSummary[], diagramNames: Readonly<
         startedAt: r.startedAt,
         ...(r.finishedAt !== undefined ? { finishedAt: r.finishedAt } : {}),
         durationS: start !== undefined && end !== undefined ? Math.max(0, Math.round((end - start) / 1000)) : 0,
-        tokens: r.usage.inputTokens + r.usage.outputTokens,
+        tokens: newTokens(r.usage),
+        cachedTokens: r.usage.cachedTokens ?? 0,
         costUsd: r.usage.costUsd,
         input: r.order ?? '',
         retries: r.retries ?? 0,

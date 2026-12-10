@@ -21,18 +21,18 @@ describe('SPEC-083 · los tokens de caché se ven aparte', () => {
     expect(deriveLive([events[0]!]).usage.cachedTokens).toBeUndefined();
   });
 
-  it('[R83.6] formato compacto y «· N de caché» solo si hay caché', () => {
+  it('[R83.6][R107.15] formato compacto: lo nuevo primero y «· N releídos de caché» solo si hay caché', () => {
     expect(formatTokens(320)).toBe('320');
     expect(formatTokens(9_876)).toBe('9876');
     expect(formatTokens(433_162)).toBe('433 k');
     expect(formatTokens(1_234_567)).toBe('1,2 M');
-    expect(usageText({ inputTokens: 400_000, outputTokens: 33_162, cachedTokens: 396_000 })).toBe('433 k tokens · 396 k de caché');
+    expect(usageText({ inputTokens: 400_000, outputTokens: 33_162, cachedTokens: 396_000 })).toBe('37 k tokens · 396 k releídos de caché');
     expect(usageText({ inputTokens: 300, outputTokens: 20 })).toBe('320 tokens');
   });
 
   it('[R83.6] el aviso de fin lo enseña con la pista que explica la caché', () => {
     render(<RunDoneBanner events={events} labelOf={(n) => n} onSummary={vi.fn()} />);
-    const figures = screen.getByText(/433 k tokens · 396 k de caché/);
-    expect(figures.getAttribute('title')).toContain('una décima parte');
+    const figures = screen.getByText(/37 k tokens · 396 k releídos de caché/);
+    expect(figures.getAttribute('title')).toContain('lo que relee de su caché');
   });
 });

@@ -113,20 +113,23 @@ export class BranchSpaceManager implements BranchSpaces {
     await fs.mkdir(this.spacesRoot, { recursive: true });
     // Un abanico dentro de una rama parte del espacio de la rama: copia [R73.3].
     const git = !o.parent && (await BranchSpaceManager.gitRoot(source));
-    let warning: string | undefined;
+    const warnings: string[] = [];
     if (git) {
       await run('git', ['-C', source, 'worktree', 'add', '--detach', dir, 'HEAD']);
       await BranchSpaceManager.syncUncommitted(source, dir);
     } else {
-      const src = await manifestOf(source, this.ignore);
+      // Lo que tiene bloqueado otro programa se salta y se avisa [R107.3].
+      const locked = new Set<string>();
+      const src = await manifestOf(source, this.ignore, (rel) => locked.add(rel));
       const size = totalSize(src);
-      if (size > (this.o.warnBytes ?? 200 * 1024 * 1024)) warning = `La carpeta ocupa ${(size / 1048576).toFixed(0)} MB y se copia para cada rama en paralelo.`;
+      if (size > (this.o.warnBytes ?? 200 * 1024 * 1024)) warnings.push(`La carpeta ocupa ${(size / 1048576).toFixed(0)} MB y se copia para cada rama en paralelo.`);
       await fs.mkdir(dir, { recursive: true });
-      await copyFiles(source, dir, src.keys());
+      await copyFiles(source, dir, src.keys(), (rel) => locked.add(rel));
+      if (locked.size > 0) warnings.push(lockedText([...locked]));
     }
     const space: Open = { id, dir, label: o.label, git, base: await manifestOf(dir, this.ignore) };
     this.open_.set(id, space);
-    return { space: { id, dir }, strategy: git ? 'git' : 'copy', ...(warning ? { warning } : {}) };
+    return { space: { id, dir }, strategy: git ? 'git' : 'copy', ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}) };
   }
 
   private serial<T>(f: () => Promise<T>): Promise<T> {
@@ -188,7 +191,8 @@ export class BranchSpaceManager implements BranchSpaces {
     if (!ws) return { merged: [], mergedByLines: [], conflicts: [] };
     const intoDir = into?.dir ?? (await this.work());
     const now = await manifestOf(ws.dir, this.ignore);
-    const dest = await manifestOf(intoDir, this.ignore);
+    // En el destino, un archivo bloqueado no impide fusionar los demás; si hay que escribirlo, fallará al escribir.
+    const dest = await manifestOf(intoDir, this.ignore, () => undefined);
     const merged: string[] = [];
     const byLines: string[] = [];
     const conflicts: string[] = [];
@@ -297,6 +301,12 @@ export class BranchSpaceManager implements BranchSpaces {
     await this.chain;
     for (const ws of [...this.open_.values()]) await this.close(ws);
   }
+}
+
+/** Aviso de los archivos que no se han podido copiar a la rama [R107.3]. */
+function lockedText(files: string[]): string {
+  const more = files.length > 3 ? ` y ${files.length - 3} más` : '';
+  return files.length === 1 ? `No se ha copiado «${files[0]}» porque otro programa lo tiene bloqueado.` : `No se han copiado ${files.slice(0, 3).map((f) => `«${f}»`).join(', ')}${more} porque otro programa los tiene bloqueados.`;
 }
 
 async function removeSpace(dir: string, repo: string | undefined): Promise<void> {

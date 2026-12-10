@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Clock, FileDiff, FilePlus2, MessageSquareText, Terminal, X } from 'lucide-react';
 import { type ReviewQuestion } from '@orquestador/core';
-import { formatDuration, t, type StepFacts } from '@orquestador/editor';
+import { formatDuration, t, tokensText, type StepFacts } from '@orquestador/editor';
 import { Markdown } from '../common';
 import { money } from './runFormat';
 
@@ -42,7 +42,7 @@ function Facts({ facts, onOpenFile }: { facts: StepFacts; onOpenFile?: ((path: s
       <section>
         <h3>{t('qmodal.spent')}</h3>
         <p className="orq-qmodal__spent">
-          <Clock size={13} aria-hidden="true" /> {formatDuration(Math.round(facts.durationMs / 1000))} · {facts.tokens.toLocaleString('es-ES')} tokens · {money(facts.costUsd)}
+          <Clock size={13} aria-hidden="true" /> {formatDuration(Math.round(facts.durationMs / 1000))} · {tokensText(facts.tokens, facts.cachedTokens)} · {money(facts.costUsd)}
         </p>
       </section>
       {facts.alerts.length > 0 && (

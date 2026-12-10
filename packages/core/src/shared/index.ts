@@ -10,3 +10,4 @@ export * from './text';
 export * from './limits';
 export * from './checks';
 export * from './diff';
+export * from './generated-folders';
