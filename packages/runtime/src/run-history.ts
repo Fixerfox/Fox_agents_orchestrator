@@ -31,6 +31,11 @@ export class RunHistory {
     return this.runs.readDiagram(runId);
   }
 
+  /** Copias de los subdiagramas que usó [R104.2]. */
+  runDiagrams(runId: string): Promise<Diagram[]> {
+    return this.runs.readSubdiagrams(runId);
+  }
+
   isFinished(runId: string): boolean {
     return this.live.find(runId)?.finished ?? true;
   }

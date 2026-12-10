@@ -12,9 +12,11 @@ interface Props {
   renameRequest?: number;
   /** Lo que va tras el nombre: menú del diagrama, guardado y ajustes del diagrama [R32.38][R33.6]. */
   actions?: ReactNode;
+  /** Lo que va junto a cada miga: en una ejecución, el estado de ese nivel [R104.8]. */
+  mark?: (crumb: Crumb) => ReactNode;
 }
 
-export function Breadcrumbs({ crumbs, onGo, onUp, onRename, renameRequest = 0, actions }: Props) {
+export function Breadcrumbs({ crumbs, onGo, onUp, onRename, renameRequest = 0, actions, mark }: Props) {
   const [editing, setEditing] = useState(false);
   const handled = useRef(renameRequest);
   const canRename = onRename !== undefined;
@@ -63,12 +65,15 @@ export function Breadcrumbs({ crumbs, onGo, onUp, onRename, renameRequest = 0, a
                   <Pencil size={13} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               ) : last ? (
-                <span aria-current="page">{c.label}</span>
+                <span aria-current="page" tabIndex={-1}>
+                  {c.label}
+                </span>
               ) : (
                 <button type="button" onClick={() => onGo(c.path)}>
                   {c.label}
                 </button>
               )}
+              {mark?.(c)}
             </li>
           );
         })}

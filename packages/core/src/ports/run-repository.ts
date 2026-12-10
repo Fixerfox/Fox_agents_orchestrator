@@ -59,13 +59,16 @@ export interface RunRepository {
   /** Máximo de archivos en la entrada de una ejecución [R48.5]. */
   readonly maxInputFiles: number;
   /** Arranca una ejecución y abre su registro. */
-  start(orchestrator: Orchestrator, diagram: Diagram, order: string | Payload, options: RunOptions): LoggedRun;
+  /** `copies`: los subdiagramas que usa, para verlos por dentro después [R104.1]. */
+  start(orchestrator: Orchestrator, diagram: Diagram, order: string | Payload, options: RunOptions, copies?: readonly Diagram[]): LoggedRun;
   /** Las `live` siguen en marcha; una que figura en marcha y no lo está se lista como interrumpida. */
   list(opts: { live: ReadonlySet<string> }): Promise<RunMeta[]>;
   /** Eventos guardados; rechaza si la ejecución no existe. */
   readEvents(runId: string): Promise<RunEvent[]>;
   /** Diagrama tal como estaba al arrancar; `null` si no se guardó (R35.16). */
   readDiagram(runId: string): Promise<Diagram | null>;
+  /** Copias de los subdiagramas que usó; vacía si es de antes de guardarlas [R104.2]. */
+  readSubdiagrams(runId: string): Promise<Diagram[]>;
   markResumedBy(runId: string, by: string): Promise<void>;
   markCorrectedBy(runId: string, by: string): Promise<void>;
   /** Da por buena una ejecución fallida: añade `run.accepted` y la marca terminada bien; `false` si no había fallado [R65.5]. */

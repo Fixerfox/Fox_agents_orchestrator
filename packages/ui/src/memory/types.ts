@@ -65,7 +65,7 @@ export interface MemoryApiOptions {
   /** Terminal simulada: `external` simula que se abrió la del sistema; `fail` que no hay ninguna [R30.13][R30.14]. */
   terminal?: { external?: boolean; fail?: boolean };
   /** Ejecuciones anteriores ya terminadas (historial) con sus eventos [R35.7]. */
-  pastRuns?: { summary: RunSummary; events: RunEvent[]; diagram?: Diagram }[];
+  pastRuns?: { summary: RunSummary; events: RunEvent[]; diagram?: Diagram; copies?: Diagram[] }[];
 }
 
 export interface RunEntry {
@@ -76,6 +76,8 @@ export interface RunEntry {
   order: string;
   /** Copia del diagrama al arrancar (R35.16). */
   diagram: Diagram;
+  /** Y de los subdiagramas que usa [R104.1]. */
+  copies: Diagram[];
 }
 
 /** Un paso del asistente simulado: decir algo o llamar a una herramienta de la app [R29.6]. */

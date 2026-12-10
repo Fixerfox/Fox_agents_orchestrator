@@ -47,7 +47,7 @@ export function RunTabBody({ tab, data: d, api, runId, selected, onPick, onExpor
   if (tab === 'gantt')
     return (
       <>
-        <Gantt timeline={d.timeline} selected={selected} label={d.label} onPick={onPick} />
+        <Gantt timeline={d.timeline} progress={d.progress} selected={selected} label={d.label} onPick={onPick} />
         <RunStory events={d.events} label={d.label} onPick={onPick} />
       </>
     );

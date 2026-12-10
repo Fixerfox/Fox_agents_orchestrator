@@ -11,7 +11,9 @@ import type { InboxItem } from './useRunsIndex';
 import { FileViewer } from './RunFiles';
 import { RunDoneBanner } from './RunDoneBanner';
 import { useRunData } from './useRunData';
-import { StoppedActions, RunCanvas } from './RunSummary';
+import { StoppedActions } from './RunSummary';
+import { RunCanvas, type StepFocus } from './RunCanvas';
+import { NowList } from './NowList';
 import { type RunsScreenProps } from './runsTypes';
 import { SECTIONS, crumbSection, statusLabel } from './runFormat';
 import { type Btab } from './RunTabs';
@@ -33,7 +35,7 @@ export function RunDetail(
   /** Sube tras «Dar por bueno» para volver a leer la ejecución [R65.8]. */
   const [version, setVersion] = useState(0);
   const [accepting, setAccepting] = useState(false);
-  const d = useRunData(p.api, p.runId, p.main, p.row, p.index.loaded, p.now, version);
+  const d = useRunData(p.api, p.runId, p.main, p.row, p.index.loaded, p.now, version, p.agentNames);
   const [picked, setPickedRaw] = useState<string | undefined>(p.nav.step);
   /** Panel del paso plegado a una franja; elegir otro paso lo despliega [R68.3]. */
   const [folded, setFolded] = useState(false);
@@ -41,6 +43,15 @@ export function RunDetail(
     setPickedRaw(k);
     setFolded(false);
   }, []);
+  /** Paso al que se ha pedido ir: el lienzo entra en su nivel [R104.9][R104.11]. */
+  const [focus, setFocus] = useState<StepFocus | undefined>(p.nav.step ? { key: p.nav.step, n: 0 } : undefined);
+  const goTo = useCallback(
+    (key: string) => {
+      setPicked(key);
+      setFocus((f) => ({ key, n: (f?.n ?? 0) + 1 }));
+    },
+    [setPicked],
+  );
   /** Modal de la ejecución y la pestaña con la que se abre: «Resumen» si ya terminó y «Cronograma» mientras corre [R44.5]. */
   const [modal, setModal] = useState<Btab>();
   /** Paso desde el que se abrió la pestaña «Supervisor» [R60.36][R60.40]. */
@@ -181,9 +192,10 @@ export function RunDetail(
       {diagram && d.old && <p className="orq-run__note" role="note">{t('runs.oldDiagram')}</p>}
       <div className="orq-run__body">
         <div className="orq-run__left">
+          {running && <NowList events={d.events} live={live} label={label} now={d.nowValue} onGoTo={goTo} />}
           <div className="orq-run__canvas">
             {diagram ? (
-              <RunCanvas diagram={diagram} live={live} events={d.events} agentNames={p.agentNames} label={label} onSupervisor={openSupervisor} onMemory={() => setModal('memory')} onSelect={setPicked} onOpenFile={openPreview} previewCard={previewCard} />
+              <RunCanvas diagram={diagram} inner={d.inner} progress={d.progress} focus={focus} onGoTo={goTo} live={live} events={d.events} agentNames={p.agentNames} label={label} onSupervisor={openSupervisor} onMemory={() => setModal('memory')} onSelect={setPicked} onOpenFile={openPreview} previewCard={previewCard} />
             ) : (
               <p className="orq-runs2__empty">{diagram === null ? t('runs.noDiagram') : t('runs.loading')}</p>
             )}
@@ -210,7 +222,7 @@ export function RunDetail(
           )}
         </aside>
       </div>
-      {modal && <RunModalView data={d} api={p.api} runId={p.runId} initialTab={modal} focusAlert={alertStep} onClose={() => setModal(undefined)} onPick={(k) => (setModal(undefined), setPicked(k))} onExport={p.onExport} />}
+      {modal && <RunModalView data={d} api={p.api} runId={p.runId} initialTab={modal} focusAlert={alertStep} onClose={() => setModal(undefined)} onPick={(k) => (setModal(undefined), goTo(k))} onExport={p.onExport} />}
       {previewing && (
         // Vista previa en grande: archivos del paso, comparar con la anterior, ver cambios y pedir corrección [R54.5].
         <PreviewDialog

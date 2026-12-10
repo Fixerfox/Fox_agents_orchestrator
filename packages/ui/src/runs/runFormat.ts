@@ -1,6 +1,6 @@
 import { History, MessageCircleQuestion, Radio } from 'lucide-react';
 import type { RunsNav, RunsSection } from './runsTypes';
-import { type Diagram } from '@orquestador/core';
+import { levelAt, type Diagram, type InnerDiagram } from '@orquestador/core';
 import { t, type MessageKey, type HistoryRow } from '@orquestador/editor';
 
 export const statusLabel = (status: string, paused = false) =>
@@ -15,16 +15,9 @@ export const when = (iso: string) => {
 
 export const diagramLabel = (row: Pick<HistoryRow, 'diagramName'> | undefined) => row?.diagramName ?? t('runs.deleted');
 
-/** Nombre visible de un nodo del diagrama de una ejecución (entra en los bucles por su ruta). */
-export function nodeLabel(diagram: Diagram | undefined, nodeId: string, nodePath: readonly string[] = []): string {
-  if (!diagram) return nodeId;
-  let level: Pick<Diagram, 'nodes'> = diagram;
-  for (const id of nodePath) {
-    const n = level.nodes.find((x) => x.id === id);
-    if (!n?.loop) break;
-    level = n.loop.body;
-  }
-  return level.nodes.find((n) => n.id === nodeId)?.label ?? nodeId;
+/** Nombre visible de un nodo de una ejecución: entra por su ruta en los bucles y, con `inner`, en los subdiagramas [R104.3]. */
+export function nodeLabel(diagram: Diagram | undefined, nodeId: string, nodePath: readonly string[] = [], inner?: InnerDiagram): string {
+  return (diagram && levelAt(diagram, nodePath, inner)?.nodes.find((n) => n.id === nodeId)?.label) ?? nodeId;
 }
 
 export const SECTIONS: { id: RunsSection; label: MessageKey; icon: typeof Radio }[] = [

@@ -1,44 +1,11 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { CheckCircle2, XCircle, Loader2, CircleDashed, RotateCcw, Square, Copy, GitBranch, ShieldAlert } from 'lucide-react';
-import { ReactFlowProvider } from '@xyflow/react';
-import { type Diagram, type RunEvent, pathKey, canResume } from '@orquestador/core';
-import { cachedHint, type LiveView, EditorSession, filesByStep, type ProjectApi, t, formatDuration, type RunSummaryView, type MessageKey, type HistoryRow, supervisorView } from '@orquestador/editor';
-import { Canvas } from '../diagrams';
-import { SupervisorOverlay } from './SupervisorOverlay';
+import { canResume } from '@orquestador/core';
+import { cachedHint, type LiveView, type ProjectApi, t, formatDuration, type RunSummaryView, type MessageKey, type HistoryRow } from '@orquestador/editor';
 import { SupervisorBalance, SupervisorFinal, SupervisorMemoryList, ruleTitle } from './SupervisorTab';
 import { ResultsPanel } from './ResultsPanel';
 import { Markdown, PrLink } from '../common';
 import { money } from './runFormat';
-
-/** Lienzo de solo lectura con el diagrama de la ejecución y el estado de cada paso [R35.9]. */
-export function RunCanvas({ diagram, live, events, agentNames, onSelect, onOpenFile, previewCard, label, onSupervisor, onMemory }: { label?: (id: string, path: readonly string[]) => string; onSupervisor?: (key?: string) => void; /** «Ver las N entradas» de la memoria [R69.4]. */ onMemory?: () => void; diagram: Diagram; live: LiveView; events: readonly RunEvent[]; agentNames: Readonly<Record<string, string>>; onSelect: (key: string) => void; onOpenFile?: (key: string, path: string) => void; previewCard?: (key: string, path: string) => ReactNode }) {
-  const session = useMemo(() => {
-    const s = new EditorSession(diagram);
-    s.setReadOnly(true);
-    return s;
-  }, [diagram]);
-  // Fichas con los archivos de cada paso, debajo de su nodo [R54.1].
-  const extras = useMemo(() => ({ stepFiles: filesByStep(events), ...(onOpenFile ? { onOpenFile } : {}), ...(previewCard ? { previewCard } : {}), ...(onSupervisor ? { onAlerts: onSupervisor } : {}) }), [events, onOpenFile, previewCard, onSupervisor]);
-  const pick = (id: string) => onSelect(pathKey(session.getSnapshot().path, id));
-  // La tarjeta y la memoria salen de los eventos: sin Supervisor, no hay nada que pintar [R60.32].
-  const watch = useMemo(() => supervisorView(events, live.status === 'running', label ?? ((id) => id)), [events, live.status, label]);
-  return (
-    <ReactFlowProvider>
-      <Canvas
-        session={session}
-        live={live}
-        events={events}
-        readOnly
-        {...(watch ? { overlay: (path: readonly string[]) => <SupervisorOverlay view={watch} path={path} onOpen={onSupervisor} onMemory={onMemory} /> } : {})}
-        agentNames={agentNames}
-        extras={extras}
-        onReject={() => {}}
-        onSelection={(sel) => sel.nodes.length === 1 && pick(sel.nodes[0]!)}
-        onOpenNode={pick}
-      />
-    </ReactFlowProvider>
-  );
-}
 
 export function Result({ api, runId, live, running, label, duration, usage, openPath }: { api: ProjectApi; runId: string; live: LiveView; running: boolean; label: (id: string) => string; duration: number; usage: { tokens: number; cachedTokens?: number; costUsd: number } | undefined; openPath?: string | undefined }) {
   const [copied, setCopied] = useState(false);

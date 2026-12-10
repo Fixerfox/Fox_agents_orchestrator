@@ -54,6 +54,10 @@ export interface LiveView {
   /** Revisiones que acabaron por ⏱ Agotado, con su ruta [R34.18]. */
   exhausted: { nodeId: Id; nodePath: Id[] }[];
   usage: { inputTokens: number; outputTokens: number; costUsd: number; /** Leídos de la caché, ya incluidos en la entrada [R83.5]. */ cachedTokens?: number };
+  /** Lo mismo por paso, para sumar lo de dentro de un subdiagrama [R104.4]. */
+  stepUsage?: Record<string, LiveView['usage']>;
+  /** Pasos que no se ejecutaron: al reanudar se reutilizó lo de antes [R104.13]. */
+  reused?: Record<string, true>;
   budgetReached?: { limit: 'tokens' | 'cost'; used: number; max: number };
   pending: PendingItem[];
   /** Texto de salida de la ejecución (nodo `output` raíz). */
@@ -124,7 +128,7 @@ const textOf = (p: Payload | undefined): string | undefined => (p ? p.text : und
 /** Estado visible de una ejecución, reconstruido solo con sus eventos (vivo o replay). */
 export function deriveLive(events: readonly RunEvent[]): LiveView {
   if (events.length === 0) return EMPTY_LIVE;
-  const v: LiveView = { ...EMPTY_LIVE, knowledge: {}, status: 'running', nodeStatus: {}, edges: new Set(), loops: {}, reviews: {}, exhausted: [], usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, pending: [], produced: [], alerts: {}, health: {}, isolation: {}, waits: {} };
+  const v: LiveView = { ...EMPTY_LIVE, knowledge: {}, status: 'running', nodeStatus: {}, edges: new Set(), loops: {}, reviews: {}, exhausted: [], usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, pending: [], produced: [], alerts: {}, health: {}, isolation: {}, waits: {}, stepUsage: {}, reused: {} };
   const agentSteps = new Set<string>();
   let held = new Set<string>();
   const open = new Map<string, PendingItem>();
@@ -219,10 +223,15 @@ export function deriveLive(events: readonly RunEvent[]): LiveView {
         v.nodeStatus[pathKey(np, e.nodeId)] = 'running';
         break;
       case 'agent.usage':
-        v.usage.inputTokens += e.inputTokens;
-        v.usage.outputTokens += e.outputTokens;
-        v.usage.costUsd += e.costUsd ?? 0;
-        if (e.cachedTokens) v.usage.cachedTokens = (v.usage.cachedTokens ?? 0) + e.cachedTokens;
+        for (const u of [v.usage, (v.stepUsage![pathKey(np, e.nodeId)] ??= { inputTokens: 0, outputTokens: 0, costUsd: 0 })]) {
+          u.inputTokens += e.inputTokens;
+          u.outputTokens += e.outputTokens;
+          u.costUsd += e.costUsd ?? 0;
+          if (e.cachedTokens) u.cachedTokens = (u.cachedTokens ?? 0) + e.cachedTokens;
+        }
+        break;
+      case 'node.reused':
+        v.reused![pathKey(np, e.nodeId)] = true;
         break;
       case 'edge.traversed':
         v.edges.add(pathKey(np, e.edgeId));

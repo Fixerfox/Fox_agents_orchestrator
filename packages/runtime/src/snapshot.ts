@@ -1,4 +1,4 @@
-import type { AgentDefinition, ContextDefinition, Diagram, Id, LibraryReader, McpServerDefinition, MemoryEntry, SkillDefinition } from '@orquestador/core';
+import { templateIds, type AgentDefinition, type ContextDefinition, type Diagram, type Id, type LibraryReader, type McpServerDefinition, type MemoryEntry, type SkillDefinition } from '@orquestador/core';
 
 /** Copia de lo que usa una ejecución, tomada al lanzarla [R52.1]. */
 export interface LibrarySnapshot {
@@ -10,15 +10,6 @@ export interface LibrarySnapshot {
   templates: Map<Id, Diagram>;
   /** Memoria del proyecto al lanzar la ejecución [R76.13]. */
   memory?: MemoryEntry[];
-}
-
-/** Ids de los subdiagramas de un diagrama, también dentro de bucles. */
-function templateIds(d: Diagram, out: Set<Id> = new Set()): Set<Id> {
-  for (const n of d.nodes) {
-    if (n.kind === 'subdiagram' && n.subdiagram) out.add(n.subdiagram.templateId);
-    if (n.kind === 'loop' && n.loop) templateIds(n.loop.body, out);
-  }
-  return out;
 }
 
 /** Toma la copia de R52.1: definiciones de la biblioteca y subdiagramas alcanzables. */

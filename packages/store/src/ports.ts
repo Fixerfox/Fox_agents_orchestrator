@@ -4,17 +4,18 @@ import type { ProjectStore } from './project';
 import { MAX_INPUT_FILES } from './project-files';
 import { findConflict, findPreview, snapshotStep } from './previews';
 import { findMedia } from './media';
-import { acceptRun, addFeedback, appendRunEvent, appendSupervisorCase, dismissInterruptedRun, listRuns, markCorrectedBy, markResumedBy, readRunDiagram, readRunLog, startLoggedRun } from './run-log';
+import { acceptRun, addFeedback, appendRunEvent, appendSupervisorCase, dismissInterruptedRun, listRuns, markCorrectedBy, markResumedBy, readRunDiagram, readRunLog, readRunSubdiagrams, startLoggedRun } from './run-log';
 
 /** El proyecto como `RunRepository` [R56.5]. */
 export function runRepositoryOf(store: ProjectStore): RunRepository {
   const dir = (runId: string) => store.paths.runDir(runId);
   return {
     maxInputFiles: MAX_INPUT_FILES,
-    start: (orchestrator, diagram, order, options) => startLoggedRun(orchestrator, store, diagram, order, options),
+    start: (orchestrator, diagram, order, options, copies) => startLoggedRun(orchestrator, store, diagram, order, options, copies),
     list: (opts) => listRuns(store.paths.runsDir, opts),
     readEvents: async (runId) => (await readRunLog(dir(runId))).events,
     readDiagram: (runId) => readRunDiagram(dir(runId)),
+    readSubdiagrams: (runId) => readRunSubdiagrams(dir(runId)),
     markResumedBy: (runId, by) => markResumedBy(dir(runId), by),
     markCorrectedBy: (runId, by) => markCorrectedBy(dir(runId), by),
     dismissInterrupted: (runId) => dismissInterruptedRun(dir(runId)),

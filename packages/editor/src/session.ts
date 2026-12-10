@@ -1,4 +1,4 @@
-import { type Diagram, type Id, type KnowledgeExtra, type DeliverableSpec, type ReviewPort, type StepCheck } from '@orquestador/core';
+import { levelAt, type Diagram, type DiagramNode, type Id, type InnerDiagram, type KnowledgeExtra, type DeliverableSpec, type ReviewPort, type StepCheck } from '@orquestador/core';
 import { setDiagramChecks } from './ops-step';
 import { EditorError, type EditorErrorCode } from './errors';
 import { History } from './history';
@@ -48,6 +48,8 @@ export interface EditorSnapshot {
   readOnly: boolean;
 }
 
+const NO_PROBLEMS: ProblemsView = { all: [], byNode: {}, warningOnly: {}, count: 0, warnings: 0, errors: 0, runnable: true };
+
 export type ConnectResult = { ok: true; edgeId: Id } | { ok: false; code: EditorErrorCode; message: string };
 
 /** Sesión de edición: historial + navegación por bucles + validación. Compatible con `useSyncExternalStore`. */
@@ -57,10 +59,16 @@ export class EditorSession {
   private version = 0;
   private cached: EditorSnapshot | undefined;
   private readonly listeners = new Set<() => void>();
+  private readonly inner: InnerDiagram;
   private locked = false;
 
-  constructor(diagram: Diagram) {
+  /** `runLevels`: al ver una ejecución, qué hay dentro de cada nodo, también de los subdiagramas [R104.7]. */
+  constructor(
+    diagram: Diagram,
+    private readonly runLevels?: InnerDiagram,
+  ) {
     this.history = new History(diagram);
+    this.inner = runLevels ?? ((n) => n.loop?.body);
   }
 
   // --- observación -------------------------------------------------------------------------
@@ -80,25 +88,26 @@ export class EditorSession {
     this.path.forEach((id, i) => {
       const node = level.nodes.find((n) => n.id === id);
       crumbs.push({ path: this.path.slice(0, i + 1), label: node?.label ?? id });
-      level = getLevel(level, [id]);
+      level = levelAt(diagram, this.path.slice(0, i + 1), this.inner) ?? level;
     });
     this.cached = {
       version: this.version,
       diagram,
-      level: getLevel(diagram, this.path),
+      level,
       path: [...this.path],
       crumbs,
       canUndo: !this.locked && this.history.canUndo,
       canRedo: !this.locked && this.history.canRedo,
       dirty: this.history.dirty,
-      problems: computeProblems(diagram, this.path, { sharedFans: this.shared }),
+      // Lo que ya se ejecutó no se edita: sus problemas no dicen nada aquí.
+      problems: this.runLevels ? NO_PROBLEMS : computeProblems(diagram, this.path, { sharedFans: this.shared }),
       readOnly: this.locked,
     };
     return this.cached;
   };
 
   private changed(): void {
-    this.path = validPath(this.history.present, this.path);
+    this.path = validPath(this.history.present, this.path, this.inner);
     this.version++;
     for (const l of [...this.listeners]) l();
   }
@@ -241,12 +250,20 @@ export class EditorSession {
 
   // --- navegación ---------------------------------------------------------------------------
 
-  enter(loopId: Id): void {
-    const level = getLevel(this.history.present, this.path);
-    const node = level.nodes.find((n) => n.id === loopId);
-    if (!node) throw new EditorError('unknown-node', t('error.unknown-node'));
-    if (node.kind !== 'loop' || !node.loop) throw new EditorError('not-a-loop', t('error.not-a-loop'));
-    this.path = [...this.path, loopId];
+  /** El nodo del nivel actual tiene algo dentro que se puede ver [R104.7]. */
+  canEnter(id: Id): boolean {
+    const node = this.nodeHere(id);
+    return node !== undefined && this.inner(node, this.path) !== undefined;
+  }
+
+  private nodeHere(id: Id): DiagramNode | undefined {
+    return levelAt(this.history.present, this.path, this.inner)?.nodes.find((n) => n.id === id);
+  }
+
+  enter(id: Id): void {
+    if (!this.nodeHere(id)) throw new EditorError('unknown-node', t('error.unknown-node'));
+    if (!this.canEnter(id)) throw new EditorError('not-a-loop', t('error.not-a-loop'));
+    this.path = [...this.path, id];
     this.changed();
   }
 
@@ -257,7 +274,7 @@ export class EditorSession {
   }
 
   goTo(path: readonly Id[]): void {
-    this.path = validPath(this.history.present, path);
+    this.path = validPath(this.history.present, path, this.inner);
     this.changed();
   }
 

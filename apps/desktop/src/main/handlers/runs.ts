@@ -155,6 +155,8 @@ export async function handleRuns(h: HandlerState, channel: string, arg: unknown)
       return requireRuns(h).pending(arg as string);
     case CHANNELS.runDiagram:
       return requireRuns(h).runDiagram(arg as string);
+    case CHANNELS.runDiagrams:
+      return requireRuns(h).runDiagrams(arg as string);
     case CHANNELS.listOutput:
       return requireRuns(h).listOutput(arg as string);
     case CHANNELS.readOutput: {

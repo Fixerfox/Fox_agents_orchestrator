@@ -97,11 +97,28 @@ describe('SPEC-052 · copia de lo que usa cada ejecución', () => {
     expect(systems[2]).toContain('REVISA-VIEJO');
     expect(systems.join('\n')).not.toContain('REVISA-NUEVO');
     expect(systems.join('\n')).not.toContain('OTRO-AGENTE');
+    // [R104.1][R104.2] La copia que se ejecutó queda guardada y se pide por IPC.
+    const copies = val<Diagram[]>(await h.invoke(CHANNELS.runDiagrams, runId));
+    expect(copies.map((c) => [c.id, c.nodes[1]!.agentId])).toEqual([['sub', 'revisor']]);
     // La siguiente ejecución ya usa lo nuevo.
     const next = val<{ runId: string }>(await h.invoke(CHANNELS.startRun, { diagramId: 'main', order: 'Otra vez' }));
     await vi.waitFor(async () => expect(val<RunSummary[]>(await h.invoke(CHANNELS.listRuns, undefined)).find((r) => r.runId === next.runId)?.status).toBe('succeeded'));
     expect(systems[4]).toContain('REVISA-NUEVO');
     expect(systems[5]).toContain('OTRO-AGENTE');
+  });
+});
+
+describe('SPEC-104 · copias de los subdiagramas de una ejecución', () => {
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(join(tmpdir(), 'orq-jobs-'));
+    h = new DesktopHandlers({ pickFolder: async () => join(dir, 'p'), createOrchestrator: createDemoOrchestrator });
+  });
+
+  it('[R104.2] una ejecución anterior devuelve la lista vacía, y el canal solo admite un id', async () => {
+    val(await h.invoke(CHANNELS.createProject, undefined));
+    expect(await h.invoke(CHANNELS.runDiagrams, 'antigua')).toEqual({ ok: true, value: [] });
+    expect(await h.invoke(CHANNELS.runDiagrams, '../fuera')).toMatchObject({ ok: false });
+    expect(await h.invoke(CHANNELS.runDiagrams, { runId: 'x' })).toMatchObject({ ok: false });
   });
 });
 

@@ -1,6 +1,6 @@
 # SPEC-104 · Ver por dentro un subdiagrama mientras se ejecuta
 
-**Estado:** Borrador · **Hito:** M20a · **Paquetes:** `core`, `store`, `runtime`, `editor`, `ui`, `apps/desktop` · **Rama:** `spec/104-subdiagramas-en-vivo`
+**Estado:** Implementada · **Hito:** M20a · **Paquetes:** `core`, `store`, `runtime`, `editor`, `ui`, `apps/desktop` · **Rama:** `feature/104-106-ejecuciones`
 
 ## Propósito
 En una ejecución, un subdiagrama es una caja cerrada: dice «en marcha», pero no qué paso de dentro trabaja, cuántos quedan ni cuál falló. Con un diagrama hecho de departamentos (11 subdiagramas y unos 80 pasos en el caso que motivó esta spec) la persona no sabe qué está pasando.
@@ -33,7 +33,7 @@ Lo que ya hay y lo que falta (10/12/2026):
 - **R104.4** [M20a] `subdiagramProgress(diagram, live, path)`, función pura de `editor`, devuelve los pasos totales y terminados, los activos con su estado, los fallidos, los que esperan respuesta y el coste y los tokens de dentro. No cuenta Entrada ni Salida. Un bucle de dentro cuenta como un paso y dice su vuelta.
 
 ### B · Resumen en el nodo
-- **R104.5** [M20a] En una ejecución, el nodo del subdiagrama enseña «3 de 6» con una barra y los pasos activos por su nombre: dos como mucho y «+N».
+- **R104.5** [M20a] En una ejecución, el nodo del subdiagrama enseña «3 de 6» con una barra y los pasos activos por su nombre: dos como mucho y «+N». La barra solo sale mientras trabaja. Si las tarjetas no caben, las filas se separan lo justo en esta vista; el diagrama no cambia.
 - **R104.6** [M20a] Lo que necesita a la persona sube al nodo, y a todos los que lo contienen: una pregunta pendiente, un fallo o un aviso del Supervisor. Pulsar esa marca lleva al paso.
 
 ### C · Entrar
@@ -47,7 +47,7 @@ Lo que ya hay y lo que falta (10/12/2026):
 - **R104.12** [M20a] La línea de tiempo agrupa los pasos por subdiagrama. Cada grupo se pliega y, plegado, enseña su avance, su duración y su coste.
 
 ### E · Terminadas y accesibilidad
-- **R104.13** [M20a] Todo lo anterior funciona igual en una ejecución terminada, interrumpida o reanudada, aunque los diagramas hayan cambiado o ya no existan. Un subdiagrama reutilizado al reanudar lo dice.
+- **R104.13** [M20a] Todo lo anterior funciona igual en una ejecución terminada, interrumpida o reanudada, aunque los diagramas hayan cambiado o ya no existan. Sin la copia, se enseñan los pasos que empezaron, sin conexiones, y por qué. Un subdiagrama reutilizado al reanudar lo dice.
 - **R104.14** [M20a] Se puede usar solo con teclado. El nodo dice su avance en su `aria-label`, los cambios de nivel se anuncian, y la barra y las marcas no dependen solo del color.
 - **R104.15** [M20a] Con 100 pasos en 12 subdiagramas y 5000 eventos, recalcular el avance tarda menos de 16 ms, y solo se vuelven a dibujar los nodos que cambian.
 

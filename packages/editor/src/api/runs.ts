@@ -227,6 +227,8 @@ export interface RunsApi {
   pendingQuestions(runId: string): Promise<ApiResult<PendingQuestion[]>>;
   /** Diagrama tal como estaba al arrancar la ejecución; `null` si es anterior y no se guardó (R35.16). */
   runDiagram(runId: string): Promise<ApiResult<Diagram | null>>;
+  /** Copias de los subdiagramas que usó la ejecución; vacía si es anterior [R104.2]. */
+  runDiagrams(runId: string): Promise<ApiResult<Diagram[]>>;
   listOutput(runId: string): Promise<ApiResult<OutputFileInfo[]>>;
   readOutput(req: { runId: string; path: string }): Promise<ApiResult<{ text: string; truncated: boolean }>>;
   /** Un fichero que tocó la ejecución, con su copia previa; solo los que registró [R45.11]. */
@@ -453,6 +455,7 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
     case CHANNELS.listBackups:
     case CHANNELS.pendingQuestions:
     case CHANNELS.runDiagram:
+    case CHANNELS.runDiagrams:
     case CHANNELS.listOutput:
       if (!safeId(payload)) throw bad('runId no válido');
       return payload;

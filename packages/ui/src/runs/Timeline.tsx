@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { ChevronDown, ChevronRight, Minus, Plus } from 'lucide-react';
+import { money } from './runFormat';
 import type { RunEvent } from '@orquestador/core';
-import { formatDuration, runStory, storyClock, storyFilter, t, type MessageKey, type runTimeline, type StoryClass } from '@orquestador/editor';
+import { formatDuration, groupTimeline, newTokens, runStory, tokensText, storyClock, storyFilter, t, type MessageKey, type runTimeline, type StoryClass, type SubdiagramProgress } from '@orquestador/editor';
 
 type Timeline = ReturnType<typeof runTimeline>;
 type Labeler = (id: string, path?: readonly string[]) => string;
@@ -26,11 +27,21 @@ const tickLabel = (s: number, totalS: number) => (totalS < 10 ? `${s.toFixed(1).
  * Cronograma: una fila por paso con su nombre fijo a la izquierda, un tramo por pasada con su etiqueta, las esperas
  * rayadas, los ficheros (rombos) y tus decisiones (círculos); se desplaza en horizontal y tiene zoom [R35.10][R45.14].
  */
-export function Gantt({ timeline, selected, label, onPick }: { timeline: Timeline; selected: string | undefined; label: Labeler; onPick: (key: string) => void }) {
+export function Gantt({ timeline, selected, label, onPick, progress = {} }: { /** Avance de cada subdiagrama: sus pasos van debajo del suyo y se pliegan [R104.12]. */ progress?: Readonly<Record<string, SubdiagramProgress>>; timeline: Timeline; selected: string | undefined; label: Labeler; onPick: (key: string) => void }) {
   const [zoom, setZoom] = useState(1);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [showFiles, setShowFiles] = useState(true);
   const [showDecisions, setShowDecisions] = useState(true);
   if (timeline.steps.length === 0) return <p className="orq-hint">{t('runs.gantt.empty')}</p>;
+  const groups = new Set(Object.keys(progress));
+  const rows = groupTimeline(timeline.steps, groups, folded);
+  const foldable = timeline.steps.filter((s) => groups.has(s.key)).map((s) => s.key);
+  const fold = (key: string) =>
+    setFolded((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const total = timeline.totalS;
   const ticks = axisTicks(total, zoom);
   const zi = ZOOMS.indexOf(zoom);
@@ -40,6 +51,11 @@ export function Gantt({ timeline, selected, label, onPick }: { timeline: Timelin
       <div className="orq-gantt2__top">
         <strong>{timeline.waitS >= 1 ? t('gantt.head', { total: formatDuration(total), wait: formatDuration(timeline.waitS) }) : t('gantt.headNoWait', { total: formatDuration(total) })}</strong>
         <span className="orq-gantt2__grow" />
+        {foldable.length > 0 && (
+          <button type="button" className="orq-btn orq-btn--small orq-btn--ghost" onClick={() => setFolded(folded.size > 0 ? new Set() : new Set(foldable))}>
+            {t(folded.size > 0 ? 'gantt.groups.unfold' : 'gantt.groups.fold')}
+          </button>
+        )}
         <label className="orq-gantt2__check">
           <input type="checkbox" checked={showFiles} onChange={(e) => setShowFiles(e.target.checked)} />
           {t('gantt.show.files')}
@@ -81,13 +97,21 @@ export function Gantt({ timeline, selected, label, onPick }: { timeline: Timelin
             </div>
           </div>
           <ol>
-            {timeline.steps.map((s) => {
+            {rows.map(({ step: s, depth, inside }) => {
               const name = label(s.nodeId, s.nodePath);
               const busy = s.passes.reduce((sum, p) => sum + (p.endS - p.startS), 0);
               const files = new Set(s.files.map((f) => f.path)).size;
-              const meta = [s.passes.length > 1 ? t('gantt.passes', { n: s.passes.length }) : '', formatDuration(busy), files > 0 ? t('gantt.files', { n: files }) : ''].filter(Boolean).join(' · ');
+              const p = progress[s.key];
+              const closed = folded.has(s.key);
+              // Plegado, la fila dice por todos los de dentro: avance, duración y coste [R104.12].
+              const meta = (p && closed ? [t('inside.count', { done: p.done, total: p.total }), formatDuration(busy), money(p.usage.costUsd)] : [p?.reused ? t('inside.reused') : '', s.passes.length > 1 ? t('gantt.passes', { n: s.passes.length }) : '', formatDuration(busy), files > 0 ? t('gantt.files', { n: files }) : '']).filter(Boolean).join(' · ');
               return (
-                <li key={s.key}>
+                <li key={s.key} className={inside > 0 ? 'has-group' : undefined} style={depth > 0 ? ({ '--gdepth': depth } as CSSProperties) : undefined}>
+                  {inside > 0 && (
+                    <button type="button" className="orq-gantt2__fold" aria-expanded={!closed} aria-label={t(closed ? 'gantt.group.unfold' : 'gantt.group.fold', { name })} onClick={() => fold(s.key)}>
+                      {closed ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`orq-gantt__row orq-gantt2__row${s.key === selected ? ' is-on' : ''}`}
@@ -99,7 +123,7 @@ export function Gantt({ timeline, selected, label, onPick }: { timeline: Timelin
                       <span className={`orq-gantt2__dot is-${s.status}`} aria-hidden="true" />
                       <span className="orq-gantt2__label" title={name}>
                         <strong>{s.nodePath.length > 0 ? `↳ ${name}` : name}</strong>
-                        <span className="orq-hint">{meta}</span>
+                        <span className="orq-hint" title={p && closed ? `${meta} · ${tokensText(newTokens(p.usage))}` : undefined}>{meta}</span>
                       </span>
                     </span>
                     <span className="orq-gantt__track orq-gantt2__track">

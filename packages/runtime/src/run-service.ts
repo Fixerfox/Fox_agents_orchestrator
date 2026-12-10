@@ -208,6 +208,10 @@ export class RunService {
   runDiagram(runId: string): Promise<Diagram | null> {
     return this.history.runDiagram(runId);
   }
+  /** Copias de los subdiagramas que usó [R104.2]. */
+  runDiagrams(runId: string): Promise<Diagram[]> {
+    return this.history.runDiagrams(runId);
+  }
   list(): Promise<RunMeta[]> {
     return this.history.list();
   }

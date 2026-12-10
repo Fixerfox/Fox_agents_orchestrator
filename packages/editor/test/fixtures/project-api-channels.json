@@ -75,6 +75,7 @@
   "restoreBackup": "backup:restore",
   "resumeRun": "run:resume",
   "runDiagram": "run:diagram",
+  "runDiagrams": "run:diagrams",
   "saveAgent": "agent:save",
   "saveContext": "context:save",
   "saveDiagram": "diagram:save",

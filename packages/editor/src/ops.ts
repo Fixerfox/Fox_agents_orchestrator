@@ -9,6 +9,7 @@ import {
   type DiagramNode,
   type Edge,
   type Id,
+  type InnerDiagram,
   type LoopConfig,
   type RouterConfig,
   type TransformConfig,
@@ -65,14 +66,15 @@ export function updateLevel(root: Diagram, path: readonly Id[], fn: (level: Diag
 }
 
 /** Recorta la ruta hasta el último bucle que aún existe. */
-export function validPath(root: Diagram, path: readonly Id[]): Id[] {
+export function validPath(root: Diagram, path: readonly Id[], inner: InnerDiagram = (n) => n.loop?.body): Id[] {
   const out: Id[] = [];
   let current = root;
   for (const id of path) {
     const node = current.nodes.find((n) => n.id === id);
-    if (!node || node.kind !== 'loop' || !node.loop) break;
+    const next = node && inner(node, out);
+    if (!next) break;
     out.push(id);
-    current = node.loop.body;
+    current = next;
   }
   return out;
 }

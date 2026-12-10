@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { historyRows, type RunAction, t, type HistoryRow } from '@orquestador/editor';
 import type { InboxItem } from './useRunsIndex';
 import { type RunsSection, type RunsScreenProps, type RunsNav } from './runsTypes';
-import { useNow, useDiagrams } from './useRunData';
+import { useNow, useRunLabels } from './useRunData';
 import { SECTIONS, crumbSection, diagramLabel } from './runFormat';
 import { RunDetail } from './RunDetail';
 import { LiveSection } from './LiveSection';
@@ -33,7 +33,7 @@ export function RunsScreen(p: RunsScreenProps) {
     if (runId === p.main.runId) p.onControlMain(action);
     else void p.api.controlRun({ runId, action }).then(() => p.index.refresh());
   };
-  const diagrams = useDiagrams(p.api, active.map((r) => r.diagramId));
+  const labelOf = useRunLabels(p.api, active);
   const openRow = p.nav.runId ? rows.find((r) => r.runId === p.nav.runId) : undefined;
 
   return (
@@ -93,9 +93,9 @@ export function RunsScreen(p: RunsScreenProps) {
         {p.nav.runId ? (
           <RunDetail key={p.nav.runId} {...p} runId={p.nav.runId} row={openRow} now={now} control={control} answer={answer} />
         ) : p.nav.section === 'live' ? (
-          <LiveSection rows={active} queue={queue} onUnqueue={unqueue} main={p.main} diagrams={diagrams} control={control} open={open} />
+          <LiveSection rows={active} queue={queue} onUnqueue={unqueue} main={p.main} labelOf={labelOf} control={control} open={open} />
         ) : p.nav.section === 'inbox' ? (
-          <InboxSection items={p.index.pending} rows={rows} answer={answer} open={open} diagrams={diagrams} />
+          <InboxSection items={p.index.pending} rows={rows} answer={answer} open={open} labelOf={labelOf} />
         ) : (
           <HistorySection rows={rows} filter={filter} setFilter={setFilter} names={p.index.diagramNames} open={open} />
         )}

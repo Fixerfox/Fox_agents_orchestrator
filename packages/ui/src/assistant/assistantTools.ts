@@ -1,6 +1,6 @@
 import { COORDINATOR_ID } from '@orquestador/core';
 import { canResume, deliverableProblems, validateDiagram, newAgent, newContext, newMcpServer, newSkill, slugify, type AgentDefinition, type DeliverableItem, type DeliverableSpec, type Diagram, type GitAction, type McpServerDefinition, type MemoryKind } from '@orquestador/core';
-import { newTokens, ASSISTANT_TOOLS, deliverableLabel, summarizeRun, t, type EditorSession, type McpView, type ProjectApi, type TerminalProgram } from '@orquestador/editor';
+import { newTokens, ASSISTANT_TOOLS, deliverableLabel, runInner, summarizeRun, t, type EditorSession, type McpView, type ProjectApi, type TerminalProgram } from '@orquestador/editor';
 import { nodeLabel } from '../runs';
 
 /** Lo que la interfaz pone a disposición del asistente [R29.2]. */
@@ -179,7 +179,9 @@ export async function runAssistantTool(host: AssistantHost, name: string, args: 
         const events = must(await api.subscribeRun({ runId: run.runId, fromSeq: 1 }));
         const d = await api.runDiagram(run.runId);
         const diagram = d.ok && d.value ? d.value : undefined;
-        const summary = summarizeRun(events, (id, path) => nodeLabel(diagram, id, path), 1500, Date.now(), run.status === 'interrupted');
+        const copies = await api.runDiagrams(run.runId);
+        const inner = runInner(copies.ok ? copies.value : [], () => events);
+        const summary = summarizeRun(events, (id, path) => nodeLabel(diagram, id, path, inner), 1500, Date.now(), run.status === 'interrupted');
         const out = await api.listOutput(run.runId);
         return {
           ok: true,

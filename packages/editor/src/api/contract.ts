@@ -57,6 +57,7 @@ export const CHANNELS = {
   listJobs: 'diagram:jobs',
   pendingQuestions: 'run:pending',
   runDiagram: 'run:diagram',
+  runDiagrams: 'run:diagrams',
   listOutput: 'run:output-list',
   readOutput: 'run:output-read',
   readRunFile: 'run:file-read',

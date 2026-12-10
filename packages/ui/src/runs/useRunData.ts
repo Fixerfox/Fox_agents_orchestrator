@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { type Diagram, type RunEvent } from '@orquestador/core';
-import { newTokens, tokensText, type ProjectApi, type RunSnapshot, type HistoryRow, RunClient, settleLive, runTimeline, t } from '@orquestador/editor';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { innerFrom, type Diagram, type InnerDiagram, type RunEvent } from '@orquestador/core';
+import { newTokens, tokensText, type ProjectApi, type RunSnapshot, type HistoryRow, RunClient, settleLive, runInner, runProgress, runTimeline, t } from '@orquestador/editor';
 import { nodeLabel, money, diagramLabel } from './runFormat';
 
 /** Reloj que avanza cada segundo mientras algo sigue en marcha (barras abiertas del cronograma). */
@@ -15,28 +15,40 @@ export function useNow(active: boolean, now: () => number): number {
   return value;
 }
 
-/** Diagramas de las ejecuciones, cargados bajo demanda; `null` si ya no existe. */
-export function useDiagrams(api: ProjectApi, ids: readonly string[]): Record<string, Diagram | null> {
-  const [cache, setCache] = useState<Record<string, Diagram | null>>({});
-  const key = [...new Set(ids)].sort().join('|');
+/** Nombre de un paso de una ejecución. */
+export type RunLabeler = (runId: string, nodeId: string, nodePath?: readonly string[]) => string;
+
+/** Nombres de los pasos de varias ejecuciones, con el diagrama y los subdiagramas que usó cada una [R104.3]. */
+export function useRunLabels(api: ProjectApi, runs: readonly { runId: string; diagramId: string }[]): RunLabeler {
+  const [cache, setCache] = useState<Record<string, { diagram: Diagram | undefined; copies: Diagram[] }>>({});
+  const key = runs.map((r) => `${r.runId} ${r.diagramId}`).sort().join('|');
   useEffect(() => {
     let alive = true;
-    for (const id of key ? key.split('|') : []) {
-      if (id in cache) continue;
-      void api.loadDiagram(id).then((r) => alive && setCache((c) => ({ ...c, [id]: r.ok ? r.value : null })));
+    for (const pair of key ? key.split('|') : []) {
+      const [runId, diagramId] = pair.split(' ') as [string, string];
+      if (runId in cache) continue;
+      void (async () => {
+        const [own, copies] = await Promise.all([api.runDiagram(runId), api.runDiagrams(runId)]);
+        let diagram = own.ok && own.value ? own.value : undefined;
+        if (!diagram) {
+          const now = await api.loadDiagram(diagramId);
+          if (now.ok) diagram = now.value;
+        }
+        if (alive) setCache((c) => ({ ...c, [runId]: { diagram, copies: copies.ok ? copies.value : [] } }));
+      })();
     }
     return () => {
       alive = false;
     };
   }, [api, key]);
-  return cache;
+  return useCallback((runId, nodeId, nodePath) => nodeLabel(cache[runId]?.diagram, nodeId, nodePath, innerFrom(cache[runId]?.copies ?? [])), [cache]);
 }
 
 /**
  * Todo lo que se ve de una ejecución, a partir de sus eventos: lo comparten la vista de la ejecución y su modal
  * [R35.8][R44.1]. `ready` es falso mientras se carga.
  */
-export function useRunData(api: ProjectApi, runId: string, main: RunSnapshot, row: HistoryRow | undefined, listLoaded: boolean, now: () => number, version = 0) {
+export function useRunData(api: ProjectApi, runId: string, main: RunSnapshot, row: HistoryRow | undefined, listLoaded: boolean, now: () => number, version = 0, agentNames: Readonly<Record<string, string>> = {}) {
   // Tras «Dar por bueno» se vuelve a leer del disco: el evento nuevo no llega por el bus de una ejecución cerrada [R65.8].
   const isMain = runId === main.runId && version === 0;
   // Un cliente propio para ejecuciones que no son la que se sigue en vivo: así no se deja de seguir aquella [R35.12].
@@ -66,12 +78,18 @@ export function useRunData(api: ProjectApi, runId: string, main: RunSnapshot, ro
   const started = events.find((e): e is Extract<RunEvent, { type: 'run.started' }> => e.type === 'run.started');
   const diagramId = row?.diagramId ?? started?.diagramId;
   const { diagram, old } = useRunDiagram(api, runId, diagramId);
+  const copies = useRunCopies(api, runId);
+  // Los niveles no cambian con cada evento: si lo hicieran, el lienzo volvería siempre al principal [R104.9].
+  const latest = useRef({ events, agentNames });
+  latest.current = { events, agentNames };
+  const inner = useMemo<InnerDiagram>(() => (copies ? runInner(copies, () => latest.current.events, (id) => latest.current.agentNames[id]) : (n) => n.loop?.body), [copies]);
   // Las marcas de retorno nombran la revisión como se ve en el diagrama [R35.17].
   const timeline = useMemo(
-    () => runTimeline(events, nowValue, { settled: !running, label: (id, path) => nodeLabel(diagram ?? undefined, id, path) }),
-    [events, nowValue, running, diagram],
+    () => runTimeline(events, nowValue, { settled: !running, label: (id, path) => nodeLabel(diagram ?? undefined, id, path, inner) }),
+    [events, nowValue, running, diagram, inner],
   );
-  const label = useCallback((nodeId: string, nodePath: readonly string[] = []) => nodeLabel(diagram ?? undefined, nodeId, nodePath), [diagram]);
+  const label = useCallback((nodeId: string, nodePath: readonly string[] = []) => nodeLabel(diagram ?? undefined, nodeId, nodePath, inner), [diagram, inner]);
+  const progress = useMemo(() => (diagram && live ? runProgress(diagram, live, inner) : {}), [diagram, live, inner]);
   // Sin la lista no se sabe si una ejecución ajena sigue en marcha: se espera antes de afirmar nada [R35.13].
   const ready = !!snap && !!live && events.length > 0 && (isMain || listLoaded);
   const measured = events.some((e) => e.type === 'agent.usage');
@@ -86,10 +104,23 @@ export function useRunData(api: ProjectApi, runId: string, main: RunSnapshot, ro
   const reason = acceptedEv?.reason ?? finishedEv?.reason ?? row?.reason;
   const accepted = acceptedEv ? { by: acceptedEv.by, reason: acceptedEv.reason, ...(acceptedEv.previousReason !== undefined ? { previousReason: acceptedEv.previousReason } : {}) } : undefined;
   const title = diagram?.name ?? diagramLabel(row);
-  return { snap, events, live, running, diagram, old, timeline, label, ready, measured, tokens, cachedTokens, usageText, input, duration, status, reason, title, accepted };
+  return { snap, events, live, running, diagram, old, inner, progress, timeline, label, nowValue, ready, measured, tokens, cachedTokens, usageText, input, duration, status, reason, title, accepted };
 }
 
 export type RunData = ReturnType<typeof useRunData>;
+
+/** Copias de los subdiagramas que usó la ejecución; nada mientras se piden [R104.2]. */
+function useRunCopies(api: ProjectApi, runId: string): Diagram[] | undefined {
+  const [state, setState] = useState<{ runId: string; copies: Diagram[] }>();
+  useEffect(() => {
+    let alive = true;
+    void api.runDiagrams(runId).then((r) => alive && setState({ runId, copies: r.ok ? r.value : [] }));
+    return () => {
+      alive = false;
+    };
+  }, [api, runId]);
+  return state?.runId === runId ? state.copies : undefined;
+}
 
 /**
  * Diagrama de una ejecución tal como estaba al arrancar (R35.16). Si no se guardó (ejecuciones

@@ -44,7 +44,7 @@ export class RunQueue {
    * de la cola de su diagrama [R52.3].
    */
   launch(diagram: Diagram, order: string | Payload, options: RunOptions, snapshot?: LibrarySnapshot): Live {
-    const { handle, logged } = this.runs.start(this.orchestrator, diagram, order, options);
+    const { handle, logged } = this.runs.start(this.orchestrator, diagram, order, options, snapshot ? [...snapshot.templates.values()] : []);
     if (snapshot) this.snapshots?.set(handle.runId, snapshot);
     const live: Live = { handle, finished: false, diagram, previews: [] };
     this.live.add(live);

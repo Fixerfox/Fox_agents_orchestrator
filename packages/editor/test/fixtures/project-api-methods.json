@@ -79,6 +79,7 @@
   "restoreBackup",
   "resumeRun",
   "runDiagram",
+  "runDiagrams",
   "saveAgent",
   "saveContext",
   "saveDiagram",
