@@ -27,6 +27,8 @@ export interface AppSettings {
   supervisorReview?: boolean;
   /** Modelo del Supervisor; sin valor, el rápido y barato [R60.14]. */
   supervisorModel?: string;
+  /** Modelo de «Que decida un agente»; sin valor, Sonnet [R106.3]. */
+  delegateModel?: string;
   /** Lo que solo puede comprobar una persona: avisar (por defecto) o hacer fallar la ejecución [R65.2]. */
   supervisorHumanChecks?: HumanChecks;
   /** Desde qué gravedad para y pregunta la revisión; por defecto, «grave» [R75.10]. */
@@ -51,6 +53,14 @@ export interface AppSettings {
   maxAgentsTotal?: number;
   /** Al llegar al 100 % del presupuesto: parar ya (por defecto) o dejar terminar lo que está en marcha [R77.8]. */
   onBudget?: 'stop-now' | 'finish-running';
+  /** Modo desarrollador: un Observador revisa cada ejecución y apunta fallos y mejoras; apagado por defecto [R105.1]. */
+  developerMode?: boolean;
+  /** Modelo del Observador; sin valor, Sonnet [R105.1]. */
+  observerModel?: string;
+  /** Consultas del Observador por ejecución [R105.1]. */
+  observerMax?: number;
+  /** Carpeta del código de Orquestador, para buscar la causa de los fallos de la app [R105.9]. */
+  orchestratorCode?: string;
   /** Dólares por minuto que dispara `burn-rate`; 1 por defecto [R77.10]. */
   burnRateUsdPerMin?: number;
 }
@@ -79,6 +89,18 @@ export type HumanChecks = (typeof HUMAN_CHECKS)[number];
 export const SUPERVISOR_MODEL = 'claude-haiku-5-5';
 /** Modelo fijo del Juez de las revisiones: no se configura [R34.26]. */
 export const JUDGE_MODEL = 'claude-haiku-5-5';
+
+/** Modelo del Delegado [R106.3]. */
+export const DELEGATE_MODEL = 'claude-sonnet-5-5';
+export const delegateModel = (settings: Pick<AppSettings, 'delegateModel'>): string => settings.delegateModel ?? DELEGATE_MODEL;
+
+/** Modelo y consultas del Observador [R105.1]. */
+export const OBSERVER_MODEL = 'claude-sonnet-5-5';
+export const OBSERVER_MAX = 20;
+export const OBSERVER_MAX_RANGE = [1, 100] as const;
+export const observerModel = (settings: Pick<AppSettings, 'observerModel'>): string => settings.observerModel ?? OBSERVER_MODEL;
+export const observerMax = (settings: Pick<AppSettings, 'observerMax'>): number => settings.observerMax ?? OBSERVER_MAX;
+const observerMaxOk = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= OBSERVER_MAX_RANGE[0] && (v as number) <= OBSERVER_MAX_RANGE[1];
 
 /** ¿Revisa con IA el Supervisor? Activado salvo que se apague [R60.14]. */
 export const supervisorReviews = (settings: Pick<AppSettings, 'supervisorReview'>): boolean => settings.supervisorReview !== false;
@@ -130,6 +152,11 @@ export function validateSettings(s: unknown): FieldProblem[] {
   if (s.projectMemoryTokens !== undefined && !(Number.isInteger(s.projectMemoryTokens) && (s.projectMemoryTokens as number) >= 300 && (s.projectMemoryTokens as number) <= 6000)) out.push({ field: 'projectMemoryTokens', message: 'El tope de la memoria del proyecto va de 300 a 6000 tokens' });
   if (s.isolateBranches !== undefined && typeof s.isolateBranches !== 'boolean') out.push({ field: 'isolateBranches', message: '«Aislar las ramas en paralelo» no es válido' });
   if (s.supervisorReview !== undefined && typeof s.supervisorReview !== 'boolean') out.push({ field: 'supervisorReview', message: 'La revisión del Supervisor tiene que estar activa o no' });
+  if (s.delegateModel !== undefined && !known(s.delegateModel)) out.push({ field: 'delegateModel', message: 'Elige un modelo de la lista' });
+  if (s.developerMode !== undefined && typeof s.developerMode !== 'boolean') out.push({ field: 'developerMode', message: 'El modo desarrollador tiene que estar activo o no' });
+  if (s.observerModel !== undefined && !known(s.observerModel)) out.push({ field: 'observerModel', message: 'Elige un modelo de la lista' });
+  if (s.observerMax !== undefined && !observerMaxOk(s.observerMax)) out.push({ field: 'observerMax', message: `Las consultas del Observador van de ${OBSERVER_MAX_RANGE[0]} a ${OBSERVER_MAX_RANGE[1]}` });
+  if (s.orchestratorCode !== undefined && typeof s.orchestratorCode !== 'string') out.push({ field: 'orchestratorCode', message: 'Elige una carpeta' });
   if (s.supervisorModel !== undefined && !known(s.supervisorModel)) out.push({ field: 'supervisorModel', message: 'Elige un modelo de la lista' });
   if (s.supervisorHumanChecks !== undefined && !(HUMAN_CHECKS as readonly unknown[]).includes(s.supervisorHumanChecks)) out.push({ field: 'supervisorHumanChecks', message: 'Elige «Avisar» o «Hacer fallar la ejecución»' });
   if (s.supervisorStopAt !== undefined && !(STOP_AT as readonly unknown[]).includes(s.supervisorStopAt)) out.push({ field: 'supervisorStopAt', message: 'Elige cuándo para la revisión' });
@@ -158,6 +185,11 @@ export function normalizeSettings(raw: unknown): AppSettings {
   if (typeof raw.isolateBranches === 'boolean') out.isolateBranches = raw.isolateBranches;
   if (typeof raw.claudeAutoMemory === 'boolean') out.claudeAutoMemory = raw.claudeAutoMemory;
   if (Number.isInteger(raw.projectMemoryTokens) && (raw.projectMemoryTokens as number) >= 300 && (raw.projectMemoryTokens as number) <= 6000) out.projectMemoryTokens = raw.projectMemoryTokens as number;
+  if (known(raw.delegateModel)) out.delegateModel = raw.delegateModel as string;
+  if (typeof raw.developerMode === 'boolean') out.developerMode = raw.developerMode;
+  if (known(raw.observerModel)) out.observerModel = raw.observerModel as string;
+  if (observerMaxOk(raw.observerMax)) out.observerMax = raw.observerMax;
+  if (typeof raw.orchestratorCode === 'string' && raw.orchestratorCode.trim()) out.orchestratorCode = raw.orchestratorCode.trim();
   if (known(raw.supervisorModel)) out.supervisorModel = raw.supervisorModel as string;
   if ((HUMAN_CHECKS as readonly unknown[]).includes(raw.supervisorHumanChecks)) out.supervisorHumanChecks = raw.supervisorHumanChecks as HumanChecks;
   if ((STOP_AT as readonly unknown[]).includes(raw.supervisorStopAt)) out.supervisorStopAt = raw.supervisorStopAt as StopAt;

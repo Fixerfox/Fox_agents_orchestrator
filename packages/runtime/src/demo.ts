@@ -27,6 +27,15 @@ export function createDemoParts(): { adapter: MockAgent; decider: MockDecider } 
   let rounds = 0;
   const decider = new MockDecider({
     route: (req) => ({ edgeIds: req.candidates.slice(0, 2).map((c) => c.edgeId), reason: 'Se necesitan los dos primeros agentes (demo)' }),
+    // Delegado simulado: no llama a ningún modelo [R106.16].
+    resolve: async (r) => ({ decision: 'continue', reason: 'La entrega tiene lo que le toca a este paso (demo).', evidence: [`Entrega de «${r.step}»`] }),
+    // Observador simulado: apunta la primera señal que reciba, sin llamar a ningún modelo [R105.21].
+    observe: async (r) => {
+      const seq = Number(/\(evento (\d+)/.exec(r.signals)?.[1]);
+      const advice = r.question?.options[0] ? { advice: { option: r.question.options[0], reason: 'Es la opción que menos cambia lo hecho (demo).', evidence: [] } } : {};
+      if (!seq) return { findings: [], retire: [], ...advice };
+      return { findings: [{ title: 'Algo que mirar en la ejecución (demo)', type: 'diagram', severity: 'medium', what: r.signals.split('\n')[0]!.replace(/^- /, ''), fix: 'Es un ejemplo del Observador simulado.', evidence: [{ seq }] }], retire: [], ...advice };
+    },
     judge: () => ({ done: ++rounds % 2 === 0, reason: rounds % 2 === 0 ? 'Cumple lo pedido' : 'Falta pulir' }),
   });
   return { adapter: mock, decider };

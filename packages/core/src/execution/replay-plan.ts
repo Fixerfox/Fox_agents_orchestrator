@@ -1,6 +1,7 @@
 import type { Id, Payload } from '../shared';
 import type { RunEvent } from './events';
 import { pathKey } from './replay';
+import { signatureOf, type ReplayAnswer } from './run/question-broker';
 
 /** Clave estable de un paso: ruta de contenedores, nodo y pasada (1, 2…) [R74.1]. */
 export const stepKey = (path: readonly Id[] | undefined, nodeId: Id, pass: number): string => `${pathKey(path, nodeId)}#${pass}`;
@@ -19,7 +20,7 @@ export interface ReplayPlan {
   outputs: Record<string, Payload>;
   trail: Record<string, RunEvent[]>;
   decisions: Record<string, ReplayDecision[]>;
-  answers: Record<string, { question: string; answer: string }[]>;
+  answers: Record<string, ReplayAnswer[]>;
   approvedReviews: string[];
   /** Pasos que estaban en marcha al cortarse, con lo que habían tocado [R74.5]. */
   interrupted: Record<string, { files: string[] }>;
@@ -94,7 +95,7 @@ export function replayPlan(events: readonly RunEvent[]): ReplayPlan {
         break;
       case 'agent.answer': {
         const q = asked.get(e.questionId);
-        if (q !== undefined) (plan.answers[key] ??= []).push({ question: q, answer: e.text });
+        if (q !== undefined) (plan.answers[key] ??= []).push({ question: q, answer: e.text, ...signatureOf(e) });
         break;
       }
       case 'review.decided':

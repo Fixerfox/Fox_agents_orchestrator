@@ -15,7 +15,7 @@ export interface LocalizedProblem {
 }
 
 /** Problemas normales mientras se monta un diagrama: avisos, no errores [R32.10]. */
-export const WARNING_CODES: ReadonlySet<string> = new Set(['unreachable', 'router-no-outgoing', 'review-no-approved', 'extra-without-task', 'shared-fan']);
+export const WARNING_CODES: ReadonlySet<string> = new Set(['unreachable', 'router-no-outgoing', 'review-no-approved', 'extra-without-task', 'shared-fan', 'verdict-unread']);
 
 /**
  * Pasos con skills, contextos o MCP añadidos pero sin tarea [R36.15]. Es un aviso del editor y no de la validación
@@ -38,6 +38,20 @@ export function sharedFans(level: Diagram, path: Id[] = []): ValidationIssue[] {
   const out: ValidationIssue[] = parallelRegions(level).map((r) => ({ code: 'shared-fan', message: 'Estas ramas comparten carpeta', nodeId: r.id, path }));
   for (const n of level.nodes) if (n.kind === 'loop' && n.loop) out.push(...sharedFans(n.loop.body, [...path, n.id]));
   return out;
+}
+
+const WRITTEN_VERDICT = /\b(?:VEREDICTO|VERDICT|RUTA)\s*:\s*[*_`"«]*[A-ZÁÉÍÓÚÑ]{4,}/;
+
+/**
+ * Pasos cuya tarea pide un veredicto escrito que ninguna conexión usa: si rechaza, el flujo sigue igual [R107.18]. En
+ * un bucle lo puede leer el evaluador.
+ */
+export function unreadVerdicts(level: Diagram): ValidationIssue[] {
+  const kinds = new Map(level.nodes.map((n) => [n.id, n.kind]));
+  return level.nodes
+    .filter((n) => n.kind === 'agent' && WRITTEN_VERDICT.test(n.task ?? ''))
+    .filter((n) => !level.edges.some((e) => e.from === n.id && ['router', 'review'].includes(kinds.get(e.to) ?? '')))
+    .map((n) => ({ code: 'verdict-unread', message: `${n.label ?? n.id} pide un veredicto que nadie lee`, nodeId: n.id, path: [] }));
 }
 
 export interface ProblemsView {
@@ -77,7 +91,7 @@ function describe(root: Diagram, issue: ValidationIssue): { message: string; whe
 /** Valida todo el diagrama y reparte los problemas entre los nodos del nivel que se está viendo. */
 export function computeProblems(root: Diagram, path: readonly Id[], opts: { sharedFans?: boolean } = {}): ProblemsView {
   const core = validateDiagram(root);
-  const issues = [...core, ...extraWithoutTask(root), ...(opts.sharedFans ? sharedFans(root) : [])];
+  const issues = [...core, ...extraWithoutTask(root), ...unreadVerdicts(root), ...(opts.sharedFans ? sharedFans(root) : [])];
   const all: LocalizedProblem[] = [];
   const byNode: Record<Id, string[]> = {};
   const nodeErrors = new Set<Id>();

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { historyRows, type RunAction, t, type HistoryRow } from '@orquestador/editor';
 import type { InboxItem } from './useRunsIndex';
 import { type RunsSection, type RunsScreenProps, type RunsNav } from './runsTypes';
-import { useNow, useDiagrams } from './useRunData';
+import { useNow, useRunLabels } from './useRunData';
 import { SECTIONS, crumbSection, diagramLabel } from './runFormat';
 import { RunDetail } from './RunDetail';
 import { LiveSection } from './LiveSection';
@@ -29,11 +29,14 @@ export function RunsScreen(p: RunsScreenProps) {
     if (item.runId === p.main.runId) p.onAnswerMain(item.questionId, text);
     else void p.api.answerRun({ runId: item.runId, questionId: item.questionId, text }).then(() => p.index.refresh());
   };
+  // «Que decida un agente», o dejarlo [R106.2]; cómo va llega por los eventos o al refrescar.
+  const delegate = (item: Pick<InboxItem, 'runId' | 'questionId'>, cancel: boolean) =>
+    void p.api.delegateRun({ runId: item.runId, questionId: item.questionId, ...(cancel ? { cancel } : {}) }).then(() => p.index.refresh());
   const control = (runId: string, action: RunAction) => {
     if (runId === p.main.runId) p.onControlMain(action);
     else void p.api.controlRun({ runId, action }).then(() => p.index.refresh());
   };
-  const diagrams = useDiagrams(p.api, active.map((r) => r.diagramId));
+  const labelOf = useRunLabels(p.api, active);
   const openRow = p.nav.runId ? rows.find((r) => r.runId === p.nav.runId) : undefined;
 
   return (
@@ -91,11 +94,11 @@ export function RunsScreen(p: RunsScreenProps) {
       <div className="orq-runs2__main">
         <Crumbs nav={p.nav} row={openRow} onNav={p.onNav} />
         {p.nav.runId ? (
-          <RunDetail key={p.nav.runId} {...p} runId={p.nav.runId} row={openRow} now={now} control={control} answer={answer} />
+          <RunDetail key={p.nav.runId} {...p} runId={p.nav.runId} row={openRow} now={now} control={control} answer={answer} delegate={delegate} />
         ) : p.nav.section === 'live' ? (
-          <LiveSection rows={active} queue={queue} onUnqueue={unqueue} main={p.main} diagrams={diagrams} control={control} open={open} />
+          <LiveSection rows={active} queue={queue} onUnqueue={unqueue} main={p.main} labelOf={labelOf} control={control} open={open} />
         ) : p.nav.section === 'inbox' ? (
-          <InboxSection items={p.index.pending} rows={rows} answer={answer} open={open} diagrams={diagrams} />
+          <InboxSection items={p.index.pending} rows={rows} answer={answer} delegate={delegate} open={open} labelOf={labelOf} />
         ) : (
           <HistorySection rows={rows} filter={filter} setFilter={setFilter} names={p.index.diagramNames} open={open} />
         )}

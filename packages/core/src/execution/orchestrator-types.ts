@@ -86,6 +86,9 @@ export interface RunHandle {
   cancel(reason?: string): void;
   /** Responde a una pregunta de un agente. `false` si no existe o ya se respondió. */
   answer(questionId: string, text: string): boolean;
+  /** «Que decida un agente» esa pregunta del Supervisor; `false` si no se puede [R106.2]. */
+  delegate(questionId: string): boolean;
+  cancelDelegate(questionId: string): boolean;
   pendingQuestions(): PendingQuestion[];
   /** La persona dice si un aviso era cierto [R75.21]. */
   feedback(alertSeq: number, verdict: 'false-alarm' | 'confirmed', note?: string): boolean;

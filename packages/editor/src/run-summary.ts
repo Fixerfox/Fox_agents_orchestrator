@@ -30,6 +30,14 @@ export interface RunReviewSummary {
   verdict: 'approved' | 'rejected' | 'exhausted';
   reason?: string;
 }
+/** Una pregunta de la ejecución y quién la respondió [R106.11]. */
+export interface SummaryQuestion {
+  label: string;
+  text: string;
+  answer?: string;
+  delegate?: { reason: string; evidence: string[] };
+}
+
 export interface RunSummaryView {
   status: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
   reason?: string;
@@ -40,7 +48,7 @@ export interface RunSummaryView {
   usage: { inputTokens: number; outputTokens: number; costUsd: number; /** Leídos de la caché [R83.5]. */ cachedTokens?: number };
   steps: RunStepSummary[];
   reviews: RunReviewSummary[];
-  questions: { label: string; text: string; answer?: string }[];
+  questions: SummaryQuestion[];
   files: string[];
   /** Rama y commit con los que empezó, si la carpeta es un repositorio [R97.12]. */
   git?: { branch: string; commit?: string; created?: boolean; from?: string; stash?: string; dirty?: number };
@@ -72,7 +80,7 @@ const key = (path: readonly string[] | undefined, id: string) => [...(path ?? []
 export function summarizeRun(events: readonly RunEvent[], labelOf: (nodeId: string, nodePath: readonly string[]) => string = (id) => id, maxText = 600, now = Date.now(), interrupted = false): RunSummaryView {
   const steps = new Map<string, RunStepSummary>();
   const reviews = new Map<string, RunReviewSummary>();
-  const questions = new Map<string, { label: string; text: string; answer?: string }>();
+  const questions = new Map<string, SummaryQuestion>();
   const files: string[] = [];
   const errors: { label: string; message: string }[] = [];
   const splitRejections: RunSummaryView['splitRejections'] = [];
@@ -167,7 +175,10 @@ export function summarizeRun(events: readonly RunEvent[], labelOf: (nodeId: stri
         break;
       case 'agent.answer': {
         const q = questions.get(e.questionId);
-        if (q) q.answer = e.text;
+        if (q) {
+          q.answer = e.text;
+          if (e.by === 'delegate') q.delegate = { reason: e.reason ?? '', evidence: [...(e.evidence ?? [])] };
+        }
         break;
       }
       case 'agent.usage':

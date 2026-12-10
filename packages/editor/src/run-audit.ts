@@ -109,6 +109,8 @@ export interface RunFile {
   lastTs: string;
   /** Hay copia de antes de la ejecución (se puede restaurar). */
   backup: boolean;
+  /** Ningún paso lo cambió seguro: varios ejecutaban comandos a la vez en la misma carpeta [R107.6]. */
+  uncertain: boolean;
   /** Lo cambió un comando: si era un archivo que ya existía, no hay copia [R55.5]. */
   byCommand: boolean;
 }
@@ -126,16 +128,17 @@ export function runFiles(events: readonly RunEvent[], backups: readonly string[]
     const key = pathKey(np, e.nodeId);
     let f = out.get(e.path);
     if (!f) {
-      f = { path: e.path, change: 'created', steps: [], firstTs: e.ts, lastTs: e.ts, backup: copy.has(e.path), byCommand: false };
+      f = { path: e.path, change: 'created', steps: [], firstTs: e.ts, lastTs: e.ts, backup: copy.has(e.path), byCommand: false, uncertain: true };
       out.set(e.path, f);
     }
     const kind = merge(f.kind, e.change);
     if (kind) f.kind = kind;
     if (e.via === 'command') f.byCommand = true;
+    if (!e.uncertain) f.uncertain = false;
     f.lastTs = e.ts;
     if (!f.steps.some((s) => s.key === key)) f.steps.push({ key, nodeId: e.nodeId, nodePath: [...np] });
   }
-  for (const path of backups) if (!out.has(path)) out.set(path, { path, change: 'modified', steps: [], firstTs: '', lastTs: '', backup: true, byCommand: false, kind: 'modified' });
+  for (const path of backups) if (!out.has(path)) out.set(path, { path, change: 'modified', steps: [], firstTs: '', lastTs: '', backup: true, byCommand: false, uncertain: false, kind: 'modified' });
   return [...out.values()].map(({ kind, ...f }) => ({ ...f, change: kind ?? (f.backup ? 'modified' : 'created') }));
 }
 
@@ -157,6 +160,8 @@ export interface AuditEntry {
   /** Lo que respondió el usuario (vacío en pausas, cancelaciones y sin respuesta). */
   answer: string;
   effect: AuditEffect;
+  /** La respondió un agente porque la persona se lo pidió [R106.11]. */
+  delegate?: { reason: string; evidence: string[] };
 }
 
 type QuestionEvent = Extract<RunEvent, { type: 'agent.question' }>;
@@ -206,7 +211,7 @@ export function auditEntries(events: readonly RunEvent[]): AuditEntry[] {
         open.delete(e.questionId);
         const q = o?.q;
         const kind = q ? questionGroup(q) : 'answer';
-        out.push({ seq: e.seq, ts: e.ts, ...node(e), group: kind === 'gate' ? 'confirm' : kind, asked: q ? askedOf(q) : '', answer: e.text, effect: effectOf(kind, e.text) });
+        out.push({ seq: e.seq, ts: e.ts, ...node(e), group: kind === 'gate' ? 'confirm' : kind, asked: q ? askedOf(q) : '', answer: e.text, effect: effectOf(kind, e.text), ...(e.by === 'delegate' ? { delegate: { reason: e.reason ?? '', evidence: [...(e.evidence ?? [])] } } : {}) });
         break;
       }
       case 'run.paused':
@@ -266,7 +271,7 @@ export interface AuditReportInfo {
   status: string;
   startedAt?: string;
   durationS?: number;
-  usage?: { tokens: number; costUsd: number };
+  usage?: { tokens: number; cachedTokens?: number; costUsd: number };
   reason?: string;
   finalOutput?: string;
   backups?: readonly string[];
@@ -281,7 +286,7 @@ export function auditReport(events: readonly RunEvent[], info: AuditReportInfo):
   lines.push(`- **Estado:** ${STATUS_LABEL[info.status] ?? info.status}`);
   if (info.startedAt) lines.push(`- **Inicio:** ${new Date(info.startedAt).toLocaleString('es-ES')}`);
   if (info.durationS !== undefined) lines.push(`- **Duración:** ${Math.round(info.durationS)} s`);
-  if (info.usage) lines.push(`- **Tokens:** ${info.usage.tokens.toLocaleString('es-ES')} · **Coste:** ${info.usage.costUsd.toFixed(3).replace('.', ',')} US$`);
+  if (info.usage) lines.push(`- **Tokens:** ${info.usage.tokens.toLocaleString('es-ES')}${info.usage.cachedTokens ? ` (y ${info.usage.cachedTokens.toLocaleString('es-ES')} releídos de la caché)` : ''} · **Coste:** ${info.usage.costUsd.toFixed(3).replace('.', ',')} US$`);
   const input = entries.find((e) => e.effect === 'input');
   lines.push('', '## Entrada', '', input ? input.answer : '(sin entrada)', '', '## Decisiones', '');
   const decisions = entries.filter((e) => e.effect !== 'input');
@@ -350,6 +355,10 @@ export function runStory(events: readonly RunEvent[], labelOf: Labeler = plainLa
       }
       case 'agent.answer': {
         const q = questions.get(e.questionId);
+        if (e.by === 'delegate') {
+          step(`Lo decidió un agente: «${cut(e.text)}»${e.reason ? ` — ${cut(e.reason)}` : ''}`, 'decision', 'DECISIÓN');
+          break;
+        }
         const eff = effectOf(q ? questionGroup(q) : 'answer', e.text);
         user(eff === 'answered' ? `Respondiste «${cut(e.text)}»` : `${AUDIT_EFFECT_LABEL[eff]}${e.text && eff === 'changes' ? `: «${cut(e.text)}»` : ` («${cut(e.text, 60)}»)`}`, 'DECISIÓN');
         break;

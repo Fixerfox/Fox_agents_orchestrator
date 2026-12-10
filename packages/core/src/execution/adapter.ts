@@ -1,6 +1,8 @@
 import type { TransformFormat } from '../diagrams';
 import type { Id, KnowledgeExtra, KnowledgeKind, Payload, Severity } from '../shared';
 import type { MemoryKind } from '../knowledge';
+import type { DelegateRequest, DelegateVerdict } from './delegation';
+import type { ObserverReport, ObserverRequest } from './observer/types';
 import type { MemoryProposal, MemorySignal } from './memory-proposals';
 
 export type FileChange = 'created' | 'modified';
@@ -22,7 +24,7 @@ export type AgentStreamEvent =
   /** `cachedTokens`: lo leído de la caché, ya incluido en `inputTokens` [R83.2]. */
   | { type: 'usage'; inputTokens: number; outputTokens: number; cachedTokens?: number; costUsd?: number }
   /** Archivo creado o modificado por el agente [R31.12]; `change` es opcional para adaptadores que no lo saben. */
-  | { type: 'file'; path: string; change?: FileChange; /** Lo cambió un comando (sin copia) [R55.3]. */ via?: FileVia }
+  | { type: 'file'; path: string; change?: FileChange; /** Lo cambió un comando (sin copia) [R55.3]. */ via?: FileVia; /** Otro paso ejecutaba un comando a la vez en la misma carpeta: puede ser suyo [R107.6]. */ uncertain?: boolean }
   | { type: 'result'; text: string; files?: string[] }
   /** Un elemento de conocimiento se ha entregado o usado en este intento [R36.13]. */
   | { type: 'knowledge'; kind: KnowledgeKind; id: Id; via: KnowledgeVia; required: boolean }
@@ -72,12 +74,16 @@ export interface ReviewEvidence {
   checks: { label: string; ok: boolean; detail: string }[];
   toolErrors: { count: number; last: string[] };
   stats: { created: number; modified: number; removed: number };
+  /** Cambiaron mientras otro paso ejecutaba comandos en la misma carpeta: no se sabe de quién son [R107.6]. */
+  uncertain?: string[];
   /** Hallazgos del verificador, si lo hubo [R75.15]. */
   verification?: { met: boolean; findings: VerifyFinding[] };
 }
 
 export interface SupervisorReview {
   step: string;
+  /** Es un Coordinador: lo suyo es repartir el trabajo en texto, no crear archivos [R107.12]. */
+  coordinator?: boolean;
   /** Avisos que la persona marcó como falsos antes para este agente o diagrama [R76.17]. */
   falseAlarms?: string[];
   /** Evidencia de lo hecho [R75.7]. */
@@ -106,7 +112,7 @@ export interface SupervisorVerdict {
   outOfScope?: string;
   /** Lo que el paso decidió por su cuenta, solo si lo dice o lo hace explícitamente [R72.10]. */
   decided?: string[];
-  usage?: { inputTokens: number; outputTokens: number; costUsd?: number };
+  usage?: TransformUsage;
 }
 
 /** Lo que se compara al final: lo pedido con lo hecho [R62.9]. */
@@ -121,6 +127,8 @@ export interface RunVerification {
   before?: { step: string; text: string; files: string[] }[];
   /** Lo que decidió la persona durante la ejecución [R62.17]. */
   decisions?: string[];
+  /** Lo que decidió un agente porque la persona se lo pidió: no lo dijo la persona [R106.12]. */
+  delegated?: string[];
   /** Archivos que cambió la ejecución, con sus líneas, y las comprobaciones de la ejecución [R75.18]. */
   files?: { path: string; added: number; removed: number }[];
   checks?: { label: string; ok: boolean; detail: string }[];
@@ -138,7 +146,7 @@ export interface RunVerdict {
   missing: string;
   /** Lo que solo puede hacer o comprobar una persona; no es una falta de los agentes [R65.1]. */
   forPerson?: string;
-  usage?: { inputTokens: number; outputTokens: number; costUsd?: number };
+  usage?: TransformUsage;
 }
 
 export interface AgentQuestion {
@@ -311,7 +319,7 @@ export interface JudgeRequest {
 export interface JudgeVerdict {
   approved: boolean;
   reason: string;
-  usage?: { inputTokens: number; outputTokens: number; costUsd?: number };
+  usage?: TransformUsage;
 }
 
 /** Decisiones que toma la IA fuera de los agentes de trabajo: enrutado, condiciones y evaluador de bucles. */
@@ -342,6 +350,10 @@ export interface Decider {
   supervise?(request: SupervisorReview, signal: AbortSignal): Promise<SupervisorVerdict>;
   /** ¿El resultado cumple lo que pidió la persona? [R62.9] */
   verifyRun?(request: RunVerification, signal: AbortSignal): Promise<RunVerdict>;
+  /** Decide una pregunta del Supervisor porque la persona lo pide, con los archivos en solo lectura. Opcional [R106.4]. */
+  resolve?(request: DelegateRequest, signal: AbortSignal): Promise<DelegateVerdict>;
+  /** Revisa una ejecución con el proyecto en solo lectura y devuelve hallazgos. Opcional [R105.6]. */
+  observe?(request: ObserverRequest, signal: AbortSignal): Promise<ObserverReport>;
   /** Propuestas para la memoria del proyecto a partir de lo que dijo la persona. Opcional [R76.6]. */
   proposeMemory?(request: MemoryProposalRequest, signal: AbortSignal): Promise<{ proposals: Omit<MemoryProposal, 'id'>[]; usage?: TransformUsage }>;
   /** Nodo «Transformar» con Claude: devuelve el texto convertido. Opcional: sin él, el nodo falla [R37.6]. */
@@ -371,5 +383,15 @@ export interface TransformRequest {
 export interface TransformUsage {
   inputTokens: number;
   outputTokens: number;
+  /** Lo leído de la caché, ya incluido en `inputTokens` [R107.17]. */
+  cachedTokens?: number;
   costUsd?: number;
 }
+
+/** El uso de una consulta, como va en los eventos [R107.17]. */
+export const usageFields = (u: TransformUsage): TransformUsage => ({
+  inputTokens: u.inputTokens,
+  outputTokens: u.outputTokens,
+  ...(u.cachedTokens ? { cachedTokens: u.cachedTokens } : {}),
+  ...(u.costUsd !== undefined ? { costUsd: u.costUsd } : {}),
+});

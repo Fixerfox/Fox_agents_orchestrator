@@ -75,6 +75,7 @@ describe('SPEC-078 · aprobaciones largas en un modal', () => {
         { path: 'specs/003/spec.md', change: 'created' },
       ],
       tokens: 120,
+      cachedTokens: 0,
       costUsd: 0.25,
       durationMs: 80_000,
       alerts: ['Tocó .specify/feature.json'],

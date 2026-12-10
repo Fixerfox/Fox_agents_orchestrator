@@ -36,6 +36,8 @@ export class RunQueue {
     private readonly onStepFiles: StepFilesHandler,
     /** Al cerrarse el registro de una ejecución (propuestas de memoria) [R76.5]. */
     private readonly onFinished?: (runId: string, diagram: Diagram, options: RunOptions) => void,
+    /** Recién lanzada, antes de su primer paso (el Observador) [R105.2]. */
+    private readonly onLaunched?: (live: Live, options: RunOptions, snapshot?: LibrarySnapshot) => void,
   ) {}
 
   /**
@@ -44,7 +46,7 @@ export class RunQueue {
    * de la cola de su diagrama [R52.3].
    */
   launch(diagram: Diagram, order: string | Payload, options: RunOptions, snapshot?: LibrarySnapshot): Live {
-    const { handle, logged } = this.runs.start(this.orchestrator, diagram, order, options);
+    const { handle, logged } = this.runs.start(this.orchestrator, diagram, order, options, snapshot ? [...snapshot.templates.values()] : []);
     if (snapshot) this.snapshots?.set(handle.runId, snapshot);
     const live: Live = { handle, finished: false, diagram, previews: [] };
     this.live.add(live);
@@ -73,6 +75,7 @@ export class RunQueue {
       this.snapshots?.delete(handle.runId);
       this.drain(diagram.id);
     };
+    this.onLaunched?.(live, options, snapshot);
     void logged.then(done, done);
     return live;
   }

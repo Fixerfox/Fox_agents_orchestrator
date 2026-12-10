@@ -1,6 +1,6 @@
 import { clipMiddle, stops, type AiReviewMode, type CheckResult, type Id, type Payload, type Severity, type StopAt } from '../../shared';
 import type { EvidenceSource } from '../checks-port';
-import type { ReviewEvidence, VerifyFinding } from '../adapter';
+import { usageFields, type ReviewEvidence, type VerifyFinding } from '../adapter';
 import { pathKey } from '../replay';
 import type { Decider, SupervisorReview, SupervisorVerdict } from '../adapter';
 import type { EventBody, RunEvent } from '../events';
@@ -32,6 +32,8 @@ interface StepTrail {
   tail: string[];
   omitted: number;
   files: Set<string>;
+  /** Archivos que pueden ser de otro paso: no cuentan a favor ni en contra [R107.6]. */
+  uncertain: Set<string>;
   /** Cómo cambió cada archivo, para la evidencia [R75.7]. */
   changes: Map<string, { change?: 'created' | 'modified'; via?: string }>;
   /** Herramientas que fallaron y sus últimos mensajes [R75.7]. */
@@ -42,14 +44,21 @@ interface StepTrail {
   checked?: boolean;
 }
 
-/** Tope del diff que ve la revisión [R75.7]. */
-export const EVIDENCE_DIFF_CHARS = 12_000;
+/** Tope del diff que ve la revisión [R75.7][R107.10]. */
+export const EVIDENCE_DIFF_CHARS = 24_000;
+/** Veces que se pide la revisión de un paso si falla [R107.13]. */
+const CHECK_TRIES = 2;
+const TIMED_OUT = 'tiempo agotado';
 
 /** Cómo se revisa este paso: el modo, si es final y si tiene comprobaciones [R75.11]. */
 export interface CheckMode {
   mode?: AiReviewMode;
   final?: boolean;
   hasChecks?: boolean;
+  /** Es un Coordinador [R107.12]. */
+  coordinator?: boolean;
+  /** Espacio de la rama en la que trabajó: allí está lo que cambió [R107.19]. */
+  dir?: string;
   /** Archivos declarados para el paso (R60.16) o del entregable: van primero en el diff [R75.7]. */
   priority?: readonly string[];
 }
@@ -101,6 +110,9 @@ function pushAction(trail: StepTrail, text: string): void {
   }
 }
 
+/** Por qué falló una revisión, en una línea; el emisor tapa los secretos [R107.13]. */
+const reasonOf = (err: unknown): string => (err instanceof Error && err.message === TIMED_OUT ? 'la revisión no respondió a tiempo.' : (err instanceof Error ? err.message : String(err)).split('\n')[0]!.slice(0, 300));
+
 const actionsOf = (t: StepTrail): string[] => [...t.head, ...(t.omitted > 0 ? [`… (${t.omitted} acciones omitidas) …`] : []), ...t.tail];
 
 /** Vigila una ejecución: reglas, revisión con IA y memoria [R60.1][R60.12][R60.18]. */
@@ -112,6 +124,8 @@ export class Supervisor {
   /** Preguntas sin responder y lo que decidió la persona [R62.17]. */
   private readonly asked = new Map<string, string>();
   private readonly decisions: string[] = [];
+  /** Lo que decidió el Delegado, aparte [R106.12]. */
+  private readonly delegated: string[] = [];
   /** Lo que entregó cada paso que acabó bien [R62.9]. */
   private readonly results: { step: string; text: string; files: string[] }[] = [];
   private closed = false;
@@ -133,7 +147,7 @@ export class Supervisor {
     try {
       if (e.type === 'run.started') this.started();
       if (e.type === 'agent.question') this.asked.set(e.questionId, e.text);
-      if (e.type === 'agent.answer') this.decisions.push(`${(this.asked.get(e.questionId) ?? '').slice(0, 300)} → ${e.text.slice(0, 300)}`);
+      if (e.type === 'agent.answer') (e.by === 'delegate' ? this.delegated : this.decisions).push(`${(this.asked.get(e.questionId) ?? '').slice(0, 300)} → ${e.text.slice(0, 300)}${e.reason ? ` (${e.reason.slice(0, 300)})` : ''}`);
       for (const a of applyRules(this.rules, e, this.d.limits, { burnRate: this.d.burnRate?.() ?? BURN_RATE_USD_PER_MIN })) this.alert(a.nodeId, a.path, a.rule, a.detail);
       this.follow(e);
     } catch {
@@ -165,7 +179,7 @@ export class Supervisor {
     if (e.type === 'agent.request') {
       const key = pathKey(path, e.nodeId);
       // Los pasos internos (verificar, juntar) no son un paso nuevo [R75.14].
-      if (!this.trails.has(key) && e.kind === undefined) this.trails.set(key, { nodeId: e.nodeId, path, agentId: e.agentId, input: e.input, ...(e.task ? { task: e.task } : {}), head: [], tail: [], omitted: 0, files: new Set(), changes: new Map(), toolErrors: { count: 0, last: [] }, checks: [] });
+      if (!this.trails.has(key) && e.kind === undefined) this.trails.set(key, { nodeId: e.nodeId, path, agentId: e.agentId, input: e.input, ...(e.task ? { task: e.task } : {}), head: [], tail: [], omitted: 0, files: new Set(), uncertain: new Set(), changes: new Map(), toolErrors: { count: 0, last: [] }, checks: [] });
       return;
     }
     if (e.type === 'deliverable.done') {
@@ -179,7 +193,7 @@ export class Supervisor {
     if (!trail) return;
     if (e.type === 'agent.question' || e.type === 'agent.answer') {
       // Sin esto la revisión cree que nadie respondió [R62.2].
-      pushAction(trail, `${e.type === 'agent.question' ? 'Preguntó a la persona' : 'La persona respondió'}: ${e.text.slice(0, ACTION_CHARS * 2)}`);
+      pushAction(trail, `${e.type === 'agent.question' ? 'Preguntó a la persona' : e.by === 'delegate' ? 'Un agente respondió en su lugar' : 'La persona respondió'}: ${e.text.slice(0, ACTION_CHARS * 2)}`);
     } else if (e.type === 'tool.called') {
       pushAction(trail, `${e.tool}: ${JSON.stringify(e.input ?? {}).slice(0, ACTION_CHARS)}`);
     } else if (e.type === 'tool.result') {
@@ -192,6 +206,8 @@ export class Supervisor {
     } else if (e.type === 'verify.result') {
       trail.verification = { met: e.met, findings: e.findings };
     } else if (e.type === 'file.produced') {
+      if (e.uncertain && !trail.files.has(e.path)) return void trail.uncertain.add(e.path);
+      trail.uncertain.delete(e.path);
       trail.files.add(e.path);
       const prev = trail.changes.get(e.path);
       trail.changes.set(e.path, { ...(prev?.change === 'created' || e.change === 'created' ? { change: 'created' as const } : e.change ? { change: e.change } : prev?.change ? { change: prev.change } : {}), ...(e.via ? { via: e.via } : {}) });
@@ -217,12 +233,12 @@ export class Supervisor {
   }
 
   /** La evidencia del paso: diff, comprobaciones, errores de herramientas y recuento de archivos [R75.7]. */
-  private async evidenceOf(trail: StepTrail, priority: readonly string[], signal: AbortSignal): Promise<ReviewEvidence> {
+  private async evidenceOf(trail: StepTrail, how: CheckMode, signal: AbortSignal): Promise<ReviewEvidence> {
     const files = [...trail.changes].map(([path, c]) => ({ path, ...c }));
     let diff = '';
     if (this.d.evidence && files.length > 0 && !signal.aborted) {
       try {
-        diff = (await this.d.evidence.diff({ runId: this.d.emitter.runId, files, priority, maxChars: EVIDENCE_DIFF_CHARS })).diff;
+        diff = (await this.d.evidence.diff({ runId: this.d.emitter.runId, files, priority: how.priority ?? [], ...(how.dir ? { dir: how.dir } : {}), maxChars: EVIDENCE_DIFF_CHARS })).diff;
       } catch {
         diff = '';
       }
@@ -233,12 +249,13 @@ export class Supervisor {
       checks: trail.checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })),
       toolErrors: { count: trail.toolErrors.count, last: [...trail.toolErrors.last] },
       stats: { created, modified: files.length - created, removed: 0 },
+      ...(trail.uncertain.size > 0 ? { uncertain: [...trail.uncertain] } : {}),
       ...(trail.verification ? { verification: trail.verification } : {}),
     };
   }
 
   private request(trail: StepTrail, output: Payload): SupervisorReview {
-    return { step: this.d.labelOf(trail.nodeId, trail.path), order: this.d.order.text, ...(this.d.correction ? { correction: this.d.correction.text } : {}), input: trail.input, ...(trail.task ? { task: trail.task } : {}), actions: actionsOf(trail), output: { text: output.text, files: [...new Set([...output.files, ...trail.files])] } };
+    return { step: this.d.labelOf(trail.nodeId, trail.path), order: this.d.order.text, ...(this.d.correction ? { correction: this.d.correction.text } : {}), input: trail.input, ...(trail.task ? { task: trail.task } : {}), actions: actionsOf(trail), output: { text: output.text, files: [...new Set([...output.files, ...trail.files])].filter((f) => !trail.uncertain.has(f)) } };
   }
 
   /** Señal propia de una consulta, que se cancela con la ejecución o por su cuenta [R63.7]. */
@@ -258,7 +275,7 @@ export class Supervisor {
     const limit = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         own.abort();
-        reject(new Error('tiempo agotado'));
+        reject(new Error(TIMED_OUT));
       }, this.d.checkMs ?? CHECK_MS);
     });
     try {
@@ -266,6 +283,17 @@ export class Supervisor {
     } finally {
       clearTimeout(timer);
       own.dispose();
+    }
+  }
+
+  /** Una revisión que falla se pide otra vez, salvo que se acabara el tiempo o la ejecución [R107.13]. */
+  private async retried<T>(ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    for (let n = 1; ; n++) {
+      try {
+        return await this.limited(ask);
+      } catch (err) {
+        if (n >= CHECK_TRIES || this.d.signal.aborted || (err instanceof Error && err.message === TIMED_OUT)) throw err;
+      }
     }
   }
 
@@ -283,16 +311,16 @@ export class Supervisor {
     trail.checked = true;
     this.d.emitter.emit({ type: 'supervisor.reviewing', nodeId }, path);
     try {
-      const verdict = await this.limited(async (s) => {
+      const verdict = await this.retried(async (s) => {
         const falseAlarms = (await this.d.falseAlarms?.(trail.agentId)) ?? [];
-        return decider.supervise!({ ...this.request(trail, output), ...(purpose ? { purpose } : {}), evidence: await this.evidenceOf(trail, how.priority ?? [], s), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s);
+        return decider.supervise!({ ...this.request(trail, output), ...(how.coordinator ? { coordinator: true } : {}), ...(purpose ? { purpose } : {}), evidence: await this.evidenceOf(trail, how, s), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s);
       });
       const severity = this.reviewed(trail, verdict);
       if (verdict.ok && !(trail.verification && !trail.verification.met && severity === 'high')) return undefined;
       return stops(severity, this.d.stopAt?.() ?? 'high') ? verdict.reason || verdict.problems?.[0]?.text || 'Lo hecho no corresponde a lo pedido.' : undefined;
-    } catch {
+    } catch (err) {
       if (signal.aborted) return undefined;
-      this.alert(nodeId, path, 'unchecked', 'No se pudo comprobar si este paso hizo lo pedido.');
+      this.alert(nodeId, path, 'unchecked', `No se pudo comprobar si este paso hizo lo pedido: ${reasonOf(err)}`);
       this.note(trail, '');
       return undefined;
     }
@@ -326,11 +354,11 @@ export class Supervisor {
     try {
       const files = await this.fileLines(signal);
       const falseAlarms = (await this.d.falseAlarms?.().catch(() => [])) ?? [];
-      const v = await this.limited((s) => decider.verifyRun!({ order, ...(deliverable ? { deliverable } : {}), ...(correction ? { correction: correction.text, before: correction.before ?? [] } : {}), ...(this.decisions.length > 0 ? { decisions: this.decisions } : {}), steps: this.results, ...(files.length > 0 ? { files } : {}), ...(checks.length > 0 ? { checks: checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })) } : {}), ...(this.deliverableItems ? { deliverableItems: this.deliverableItems } : {}), ...(this.reviews.length > 0 ? { reviews: this.reviews } : {}), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s));
+      const v = await this.limited((s) => decider.verifyRun!({ order, ...(deliverable ? { deliverable } : {}), ...(correction ? { correction: correction.text, before: correction.before ?? [] } : {}), ...(this.decisions.length > 0 ? { decisions: this.decisions } : {}), ...(this.delegated.length > 0 ? { delegated: this.delegated } : {}), steps: this.results, ...(files.length > 0 ? { files } : {}), ...(checks.length > 0 ? { checks: checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })) } : {}), ...(this.deliverableItems ? { deliverableItems: this.deliverableItems } : {}), ...(this.reviews.length > 0 ? { reviews: this.reviews } : {}), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s));
       if (v.usage) {
         this.d.budget.track(v.usage.inputTokens, v.usage.outputTokens, v.usage.costUsd);
         // Sale en los eventos como el resto del Supervisor, para que el total cuadre [R63.5].
-        if (this.d.outputId !== undefined) this.d.emitter.emit({ type: 'agent.usage', nodeId: this.d.outputId, inputTokens: v.usage.inputTokens, outputTokens: v.usage.outputTokens, ...(v.usage.costUsd !== undefined ? { costUsd: v.usage.costUsd } : {}), source: 'supervisor' });
+        if (this.d.outputId !== undefined) this.d.emitter.emit({ type: 'agent.usage', nodeId: this.d.outputId, ...usageFields(v.usage), source: 'supervisor' });
       }
       const forPerson = v.forPerson?.trim() ?? '';
       const strict = forPerson !== '' && this.d.humanChecks?.() === 'fail';
@@ -373,7 +401,7 @@ export class Supervisor {
     if (v.usage) {
       // Cuenta en el uso, sin disparar el límite: el Supervisor no corta una ejecución [R60.14].
       this.d.budget.track(v.usage.inputTokens, v.usage.outputTokens, v.usage.costUsd);
-      this.d.emitter.emit({ type: 'agent.usage', nodeId: trail.nodeId, inputTokens: v.usage.inputTokens, outputTokens: v.usage.outputTokens, ...(v.usage.costUsd !== undefined ? { costUsd: v.usage.costUsd } : {}), source: 'supervisor' }, trail.path);
+      this.d.emitter.emit({ type: 'agent.usage', nodeId: trail.nodeId, ...usageFields(v.usage), source: 'supervisor' }, trail.path);
     }
     let severity: Severity = v.ok ? 'none' : (v.severity ?? 'high');
     const cited = (v.problems ?? []).filter((p) => p.evidence.trim() !== '');

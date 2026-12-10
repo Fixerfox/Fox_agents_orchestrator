@@ -1,6 +1,6 @@
 import type { DiagramNode, Edge } from '../../../diagrams';
 import type { Id, Payload } from '../../../shared';
-import type { JudgeRequest } from '../../adapter';
+import { usageFields, type JudgeRequest } from '../../adapter';
 import { DEFAULT_REVIEW_CRITERIA, parseVerdict } from '../../review';
 import { failStep, type Outcome, type StepContext } from '../handler';
 import { portLabel } from './port-label';
@@ -13,7 +13,7 @@ async function askJudge(step: StepContext, node: DiagramNode, request: JudgeRequ
   const v = await step.decider.judgeReview!(request, step.signal);
   if (v.usage) {
     step.budget.track(v.usage.inputTokens, v.usage.outputTokens, v.usage.costUsd);
-    step.emitter.emit({ type: 'agent.usage', nodeId: node.id, inputTokens: v.usage.inputTokens, outputTokens: v.usage.outputTokens, ...(v.usage.costUsd !== undefined ? { costUsd: v.usage.costUsd } : {}), source: 'judge' }, path);
+    step.emitter.emit({ type: 'agent.usage', nodeId: node.id, ...usageFields(v.usage), source: 'judge' }, path);
   }
   return { done: v.approved, reason: v.reason };
 }

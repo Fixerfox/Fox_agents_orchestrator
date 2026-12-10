@@ -1,5 +1,7 @@
 import { DEFAULT_UNANSWERED, type Id, type UnansweredPolicy } from '../../shared';
-import { AgentError, type AgentQuestion, type ReviewQuestion } from '../adapter';
+import { AgentError, type AgentQuestion, type QuestionKind, type ReviewQuestion } from '../adapter';
+import type { DelegateSignature, DelegateView } from '../delegation';
+import type { ObserverAdvice } from '../observer/types';
 import type { RunEmitter } from './run-emitter';
 import { MINUTE_MS, realTimers, type Timers } from './timers';
 
@@ -12,7 +14,20 @@ export interface PendingQuestion {
   confirm?: { round: number };
   /** Pregunta de una revisión humana [R53.3]. */
   review?: ReviewQuestion;
+  /** Las del Supervisor se pueden delegar [R106.1]. */
+  kind?: QuestionKind;
+  /** Cómo va «Que decida un agente» [R106.2]. */
+  delegate?: DelegateView;
+  /** Opinión del Observador, si la hay [R105.11]. */
+  advice?: ObserverAdvice;
 }
+
+/** Una respuesta de la ejecución que se reanuda, con quién la dio [R106.13]. */
+export type ReplayAnswer = { question: string; answer: string } & Partial<DelegateSignature>;
+
+/** La firma de una respuesta, si no es de la persona. */
+export const signatureOf = (a: Partial<DelegateSignature>): Partial<DelegateSignature> =>
+  a.by ? { by: a.by, reason: a.reason ?? '', evidence: [...(a.evidence ?? [])], ...(a.accepted ? { accepted: a.accepted } : {}) } : {};
 
 interface PendingEntry extends PendingQuestion {
   resolve(answer: string): void;
@@ -63,6 +78,7 @@ export class QuestionBroker {
         ...(question.options ? { options: [...question.options] } : {}),
         ...(question.confirm ? { confirm: { ...question.confirm } } : {}),
         ...(question.review ? { review: { ...question.review } } : {}),
+        ...(question.kind ? { kind: question.kind } : {}),
         resolve: (answer) => {
           cleanup();
           resolve(answer);
@@ -82,7 +98,7 @@ export class QuestionBroker {
             if (!this.pending.has(questionId)) return;
             // La respuesta segura solo si la pregunta la tiene; si no, el paso falla [R70.14].
             if (action === 'fallback' && question.fallback !== undefined) {
-              this.answer(questionId, question.fallback, true);
+              this.answer(questionId, question.fallback, 'auto');
               return;
             }
             this.pending.delete(questionId);
@@ -112,22 +128,22 @@ export class QuestionBroker {
    * Como `ask`, pero si la persona ya respondió esa misma pregunta en esa pasada de la ejecución que se reanuda, se
    * responde sola con lo mismo, marcada como reutilizada [R74.6]. `pool` se consume.
    */
-  askReplaying(nodeId: Id, path: Id[], question: AgentQuestion, pool: { question: string; answer: string }[]): Promise<string> {
+  askReplaying(nodeId: Id, path: Id[], question: AgentQuestion, pool: ReplayAnswer[]): Promise<string> {
     const i = pool.findIndex((p) => p.question === question.text);
     if (i < 0) return this.ask(nodeId, path, question);
-    const [{ answer }] = pool.splice(i, 1) as [{ question: string; answer: string }];
+    const [past] = pool.splice(i, 1) as [ReplayAnswer];
     const questionId = `q-${++this.seq}`;
     this.emitter.emit({ type: 'agent.question', nodeId, questionId, text: question.text, ...(question.options ? { options: question.options } : {}), ...(question.kind ? { kind: question.kind } : {}) }, path);
-    this.emitter.emit({ type: 'agent.answer', nodeId, questionId, text: answer, reused: true }, path);
-    return Promise.resolve(answer);
+    this.emitter.emit({ type: 'agent.answer', nodeId, questionId, text: past.answer, reused: true, ...signatureOf(past) }, path);
+    return Promise.resolve(past.answer);
   }
 
-  /** `auto`: respondida sola porque nadie respondió [R70.15]. */
-  answer(questionId: string, text: string, auto = false): boolean {
+  /** `auto`: respondida sola porque nadie respondió [R70.15]; con firma, la respondió el Delegado [R106.11]. */
+  answer(questionId: string, text: string, how?: 'auto' | DelegateSignature): boolean {
     const entry = this.pending.get(questionId);
     if (!entry) return false;
     this.pending.delete(questionId);
-    this.emitter.emit({ type: 'agent.answer', nodeId: entry.nodeId, questionId, text, ...(auto ? { auto: true as const } : {}) }, entry.nodePath);
+    this.emitter.emit({ type: 'agent.answer', nodeId: entry.nodeId, questionId, text, ...(how === 'auto' ? { auto: true as const } : how ? signatureOf(how) : {}) }, entry.nodePath);
     entry.resolve(text);
     return true;
   }

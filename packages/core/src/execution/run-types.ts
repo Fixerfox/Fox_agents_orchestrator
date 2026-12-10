@@ -3,6 +3,7 @@ import type { RetryConfig } from './run/retry-policy';
 import type { ReplayDecision } from './replay-plan';
 import type { DeliverableSpec } from '../diagrams';
 import type { RunGit } from './git-guard';
+import type { ObserveOptions } from './observer/types';
 import type { Payload, StepLimits, UnansweredPolicy } from '../shared';
 
 export type NodeStatus =
@@ -23,6 +24,8 @@ export interface RunOptions {
   budget?: { maxTokens?: number; maxCostUsd?: number };
   /** Al llegar al 100 % del presupuesto: parar ya (por defecto) o dejar terminar lo que está en marcha [R77.8]. */
   onBudget?: 'stop-now' | 'finish-running';
+  /** Modo desarrollador: el Observador revisa esta ejecución [R105.2]. */
+  observe?: ObserveOptions;
   /** Agentes en paralelo. Por defecto 4. */
   maxConcurrency?: number;
   /** Profundidad máxima de anidación (bucles y subdiagramas). Por defecto 8. */

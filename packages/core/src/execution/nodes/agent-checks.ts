@@ -24,7 +24,7 @@ export async function verifyStep(step: StepContext, node: DiagramNode, path: Id[
   const checks = mergeChecks(own, node.checks);
   const at = { nodeId: node.id, path };
   if (checks.length > 0) {
-    const results = await step.limiter.whileWaiting(turn.slot, step.signal, () => runChecks({ emitter: step.emitter, questions: step.questions, runner: step.checkRunner, signal: step.signal, ...(step.space ? { dir: step.space.dir } : {}) }, at, checks, output, output.files));
+    const results = await step.limiter.released(turn.slot, () => runChecks({ emitter: step.emitter, questions: step.questions, runner: step.checkRunner, signal: step.signal, ...(step.space ? { dir: step.space.dir } : {}) }, at, checks, output, output.files));
     if (results.some((r) => !r.ok)) {
       const why = describeFailedChecks(results);
       const tries = turn.checkRetries ?? 0;
@@ -38,7 +38,7 @@ export async function verifyStep(step: StepContext, node: DiagramNode, path: Id[
   // Verificar con un agente: el del paso o, en un paso final, el del diagrama [R75.13].
   const settings = node.verify ?? (final ? step.root.verify : undefined);
   if (settings) {
-    const v = await step.limiter.whileWaiting(turn.slot, step.signal, () => runVerifier(step, { nodeId: node.id, path, label: node.label ?? node.id, ...(node.task ? { task: node.task } : {}) }, output, settings));
+    const v = await step.limiter.released(turn.slot, () => runVerifier(step, { nodeId: node.id, path, label: node.label ?? node.id, ...(node.task ? { task: node.task } : {}) }, output, settings));
     // Sin Supervisor, un «no cumple» grave también para: es lo que pidió la persona al activarlo [R75.15].
     if (v && !v.met && v.findings.some((f) => f.severity === 'high') && !step.supervisor) {
       return { missing: `El verificador dice que no cumple:\n${v.findings.filter((f) => f.severity === 'high').map((f) => `- ${f.where} — ${f.what}`).join('\n')}`, hasChecks: checks.length > 0 };

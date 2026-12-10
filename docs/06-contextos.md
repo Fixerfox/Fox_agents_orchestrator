@@ -44,7 +44,7 @@ Las flechas apuntan hacia lo que se importa. `ports` solo importa tipos. Nadie i
 
 ### `ports/`
 - **Qué hace:** los contratos que implementan los adaptadores. Solo tipos.
-- **Qué expone:** `AgentEngine`, `RunRepository`, `LibraryReader`, `PathPolicy`, `WorkspaceFiles`, `RunMeta`.
+- **Qué expone:** `AgentEngine`, `RunRepository`, `ObservationRepository`, `LibraryReader`, `PathPolicy`, `WorkspaceFiles`, `RunMeta`.
 - **Depende de:** los tipos de los contextos anteriores.
 
 ### `testing/`

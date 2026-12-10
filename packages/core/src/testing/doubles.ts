@@ -44,6 +44,7 @@ interface StoredRun {
   meta: RunMeta;
   events: RunEvent[];
   diagram: Diagram;
+  copies?: Diagram[];
 }
 
 /** Registro de ejecuciones en memoria [R56.3]. Las vistas previas se guardan como `runId|key|rel`. */
@@ -56,10 +57,11 @@ export class MemoryRunRepository implements RunRepository {
   readonly projectFiles = new Map<string, number>();
   root = '/trabajo';
 
-  start(orchestrator: Orchestrator, diagram: Diagram, order: string | Payload, options: RunOptions): LoggedRun {
+  start(orchestrator: Orchestrator, diagram: Diagram, order: string | Payload, options: RunOptions, copies: readonly Diagram[] = []): LoggedRun {
     const handle = orchestrator.start(diagram, order, options);
     const run: StoredRun = {
       diagram,
+      copies: structuredClone([...copies]),
       events: [],
       meta: {
         schemaVersion: 1,
@@ -104,6 +106,9 @@ export class MemoryRunRepository implements RunRepository {
   }
   async readDiagram(runId: string): Promise<Diagram | null> {
     return this.runs.get(runId)?.diagram ?? null;
+  }
+  async readSubdiagrams(runId: string): Promise<Diagram[]> {
+    return this.runs.get(runId)?.copies ?? [];
   }
   async markResumedBy(runId: string, by: string): Promise<void> {
     this.get(runId).meta.resumedBy = by;

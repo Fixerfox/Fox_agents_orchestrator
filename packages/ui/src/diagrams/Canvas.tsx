@@ -11,18 +11,21 @@ import {
   type NodeChange,
 } from '@xyflow/react';
 import { Braces, Copy, GitFork, LogIn, Pencil, Repeat2, Settings2, ShieldCheck, Trash2, Bot, Workflow } from 'lucide-react';
-import { finalSteps, returnEdges, type Diagram, type KnowledgeExtra, type ReviewPort, type RunEvent, isCoordinator, splitBranchIds } from '@orquestador/core';
-import { deliverableLabel, edgeTraversals, isForcedOnStep, isRequired, knowledgeKey, setRequired, type EditorSession, type LiveView } from '@orquestador/editor';
+import { finalSteps, returnEdges, type Diagram, type ReviewPort, type RunEvent, isCoordinator, splitBranchIds } from '@orquestador/core';
+import { deliverableLabel, edgeTraversals, isRequired, setRequired, t, type EditorSession, type LiveView, type SubdiagramProgress } from '@orquestador/editor';
 import { EdgeInspector } from './EdgeInspector';
-import { FIT_VIEW, offscreen, subtitle } from './canvasView';
+import { FIT_VIEW, offscreen, rowStretch, subtitle } from './canvasView';
 import { OrqNode, type NodeFile, type OrqFlowNode } from './OrqNode';
-import { ResNode, type ResFlowNode, type ResNodeData } from './ResNode';
+import { ResNode } from './ResNode';
 import { BranchNode, branchFlowNodes, withoutBranchBoxes } from './BranchNode';
 import { OrqEdge, OrqReturnEdge, type InsertHandler } from './OrqEdge';
 import { ContextMenu, type MenuItem } from '../common';
 import { useSession } from './useSession';
 import type { AgentLook } from '../common';
-import { t } from '@orquestador/editor';
+import { insideView } from './NodeInside';
+import { resourceEdges, resourceNodes, type CanvasNode, type PortHandlers } from './resourceNodes';
+
+export { resourceEdges, resourceNodes, type CanvasNode };
 
 export interface Selection {
   nodes: string[];
@@ -101,81 +104,12 @@ export interface NodeExtras {
   onOpenFile?: ((key: string, path: string) => void) | undefined;
   /** Vista previa pequeña de un archivo de un paso, para la tarjeta junto al nodo [R54.2]. */
   previewCard?: ((key: string, path: string) => ReactNode) | undefined;
+  /** Cómo va cada subdiagrama por dentro, entrar en él y saltar a uno de sus pasos [R104.5–R104.7]. */
+  progress?: Readonly<Record<string, SubdiagramProgress>> | undefined;
+  onEnter?: ((nodeId: string) => void) | undefined;
+  onGoTo?: ((key: string) => void) | undefined;
   /** Abre los avisos del Supervisor de un paso [R60.40]. */
   onAlerts?: ((key: string) => void) | undefined;
-}
-
-/** Callbacks de los conectores de un agente [R33.10]. */
-interface PortHandlers {
-  onPort?: ((nodeId: string, port: 'know' | 'mcp') => void) | undefined;
-  onRemove?: ((stepId: string, kind: ResNodeData['kind'], itemId: string) => void) | undefined;
-  /** Marca o desmarca una ficha como obligatoria [R36.16]. */
-  onToggleRequired?: ((stepId: string, kind: ResNodeData['kind'], itemId: string) => void) | undefined;
-  /** Conocimiento del diagrama: lo que sea obligatorio allí lo es en todos los pasos [R36.19]. */
-  diagramExtra?: KnowledgeExtra | undefined;
-}
-
-export type CanvasNode = OrqFlowNode | ResFlowNode;
-const RES_W = 150;
-const RES_GAP = 12;
-
-/** Obligatoriedad y estado en vivo de una ficha [R36.16–R36.19]. */
-function ficha(n: Diagram['nodes'][number], k: ResNodeData['kind'], id: string, more: { ports?: PortHandlers; live?: LiveView; key?: string }): Partial<ResNodeData> {
-  const forced = isForcedOnStep(k);
-  const own = forced || isRequired(n.extra, k, id);
-  const byDiagram = !forced && isRequired(more.ports?.diagramExtra, k, id);
-  const known = more.live?.knowledge?.[more.key ?? n.id]?.[knowledgeKey(k, id)];
-  const status = more.live?.nodeStatus[more.key ?? n.id];
-  const state = known ?? (status === 'succeeded' || status === 'failed' ? ('unused' as const) : undefined);
-  return {
-    ...(own || byDiagram ? { required: true } : {}),
-    ...(byDiagram ? { byDiagram: true } : {}),
-    ...(forced ? { plugged: true } : {}),
-    ...(state ? { state } : {}),
-    // Lo enchufado (skills y MCP) no se puede desmarcar [R36.22].
-    ...(more.ports?.onToggleRequired && !forced ? { onToggleRequired: more.ports.onToggleRequired } : {}),
-  };
-}
-
-/**
- * Lo añadido a un paso (SPEC-033) dibujado como fichas enchufadas: skills y contextos encima del agente y MCP debajo.
- * Son hijos del nodo en React Flow, así que se mueven con él; no se guardan como nodos del diagrama [R33.10].
- */
-export function resourceNodes(n: Diagram['nodes'][number], names: Readonly<Record<string, string>> = {}, onRemove?: PortHandlers['onRemove'], more: { ports?: PortHandlers; live?: LiveView; key?: string } = {}): ResFlowNode[] {
-  if (n.kind !== 'agent' || !n.extra) return [];
-  const row = (kinds: ResNodeData['kind'][], y: number) => {
-    const items = kinds.flatMap((k) => (n.extra?.[k] ?? []).map((id) => ({ k, id })));
-    const width = items.length * RES_W + (items.length - 1) * RES_GAP;
-    return items.map(({ k, id }, i): ResFlowNode => ({
-      id: `res:${n.id}:${k}:${id}`,
-      type: 'res',
-      parentId: n.id,
-      position: { x: 112 - width / 2 + i * (RES_W + RES_GAP), y },
-      draggable: false,
-      selectable: false,
-      deletable: false,
-      // React Flow desactiva el ratón en nodos que no se seleccionan ni arrastran: la × tiene que funcionar.
-      style: { pointerEvents: 'all' },
-      data: { kind: k, itemId: id, label: names[id] ?? id, stepId: n.id, ...(onRemove ? { onRemove } : {}), ...ficha(n, k, id, more) },
-    }));
-  };
-  return [...row(['skillIds', 'contextIds'], -96), ...row(['mcpIds'], 168)];
-}
-
-/** Conexiones discontinuas de cada ficha a su conector [R33.10]. */
-export function resourceEdges(nodes: readonly CanvasNode[]): FlowEdge[] {
-  return nodes
-    .filter((n): n is ResFlowNode => n.type === 'res')
-    .map((n) => ({
-      id: `res-edge:${n.id}`,
-      source: n.id,
-      target: n.data.stepId,
-      targetHandle: n.data.kind === 'mcpIds' ? 'mcp' : 'know',
-      className: `${n.data.kind === 'mcpIds' ? 'orq-res-edge is-mcp' : 'orq-res-edge'}${n.data.required ? ' is-required' : ''}`,
-      selectable: false,
-      deletable: false,
-      focusable: false,
-    }));
 }
 
 /** Fichas del agente y, marcadas con «+», lo añadido solo en este paso; como mucho tres [R32.27][R33.5]. */
@@ -214,6 +148,7 @@ export function buildFlowNodes(
   const dlv = path.length === 0 ? level.deliverable : undefined;
   const finals = dlv && (dlv.notify ?? 'final') !== 'none' ? new Set(finalSteps(level)) : new Set<string>();
   const dlvLabel = deliverableLabel(dlv);
+  const stretch = extra.progress ? rowStretch(level) : 1;
   const main = level.nodes.map((n, i): OrqFlowNode => {
     const key = [...path, n.id].join('/');
     const runStatus = live?.nodeStatus[key];
@@ -228,7 +163,7 @@ export function buildFlowNodes(
     return {
       id: n.id,
       type: 'orq',
-      position: n.position ?? { x: 40 + i * 40, y: 40 + i * 40 },
+      position: n.position ? { x: n.position.x, y: n.position.y * stretch } : { x: 40 + i * 40, y: 40 + i * 40 },
       data: {
         kind: n.kind,
         label: n.label ?? n.id,
@@ -243,6 +178,13 @@ export function buildFlowNodes(
         ...(n.kind === 'loop' && n.loop ? { inner: n.loop.body.nodes.filter((b) => b.kind === 'agent' || b.kind === 'router' || b.kind === 'transform').map((b) => b.label ?? b.id).slice(0, 3), note: t('node.loop.max', { n: n.loop.maxIterations }) } : {}),
         ...(n.kind === 'review' && n.review ? { note: t('node.review.max', { n: n.review.maxRounds }), ...(n.review.mode === 'human' ? { human: true } : {}) } : {}),
         ...(runStatus ? { runStatus } : {}),
+        ...(extra.progress?.[key]
+          ? {
+              inside: insideView(extra.progress[key]),
+              ...(extra.onEnter ? { onEnter: () => extra.onEnter!(n.id) } : {}),
+              ...(extra.onGoTo ? { onGoTo: extra.onGoTo } : {}),
+            }
+          : {}),
         ...(n.kind === 'agent' && n.agentId && extra.agentLooks?.[n.agentId] ? { look: extra.agentLooks[n.agentId] } : {}),
         // Mano levantada: este paso (o algo dentro de él) espera tu respuesta [R39.6].
         ...((live?.pending ?? []).some((q) => [...q.nodePath, q.nodeId].join('/') === key || `${q.nodePath.join('/')}/`.startsWith(`${key}/`)) ? { asking: true } : {}),
@@ -350,8 +292,12 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
   const derived = useMemo<CanvasNode[]>(() => buildFlowNodes(snap.level, snap.path, snap.problems.byNode, live, agentNames, snap.problems.warningOnly, extras, ports), [snap.level, snap.problems, snap.path, live, agentNames, extras, ports]);
   const [nodes, setNodes] = useState<CanvasNode[]>(derived);
   // Al cambiar los datos (p. ej. el estado en vivo) se conserva la selección y la posición que se está arrastrando.
+  const shownLevel = useRef(levelKey);
   useEffect(() => {
-    setNodes((prev) => keepNodes(prev, derived, live !== undefined));
+    // En otro nivel los ids se repiten (`agent-1`): nada de lo anterior vale, tampoco la selección.
+    const moved = shownLevel.current !== levelKey;
+    shownLevel.current = levelKey;
+    setNodes((prev) => (moved ? derived : keepNodes(prev, derived, live !== undefined)));
   }, [derived]);
 
   // Los recuadros de las ramas van detrás de los pasos y los siguen al moverlos [R58.8].
@@ -447,7 +393,9 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
       const am = node.kind === 'agent' && node.agentId && !isCoordinator(node) ? agentMenu?.(node.agentId, id) : undefined;
       const sub = node.kind === 'subdiagram' && node.subdiagram && onOpenDiagram ? [{ id: 'sub-open', label: t('sub.open'), icon: <Workflow size={16} />, onSelect: () => onOpenDiagram(node.subdiagram!.templateId) }] : [];
       const configure: MenuItem[] = node.kind === 'agent' && onConfigure ? [{ id: 'configure', label: t('menu.node.configure'), icon: <Settings2 size={16} />, onSelect: () => onConfigure(id) }] : [];
-      if (readOnly && sub.length > 0) return sub;
+      // En una ejecución, también se entra en los subdiagramas [R104.7].
+      const enter: MenuItem[] = session.canEnter(id) ? [{ id: 'enter', label: t(node.kind === 'loop' ? 'menu.node.enter' : 'inside.enter'), icon: <LogIn size={16} />, onSelect: () => session.enter(id) }] : [];
+      if (readOnly && (sub.length > 0 || enter.length > 0)) return [...enter, ...sub];
       // En ejecución solo se puede consultar: abrir el agente y su conocimiento [R32.37][R64.2].
       if (readOnly) return [...configure, ...(am?.top.filter((x) => x.id === 'agent-edit') ?? []), ...(am?.knowledge.filter((x) => x.id !== 'skill-assign') ?? [])];
       return [
@@ -456,7 +404,7 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
         ...(am?.top ?? []),
         { id: 'rename', label: t('menu.node.rename'), icon: <Pencil size={16} />, onSelect: () => { select([id], []); onEdit?.('label'); } },
         { id: 'duplicate', label: t('menu.node.duplicate'), icon: <Copy size={16} />, disabled: fixed, onSelect: () => guard(() => { const nid = session.duplicateNode(id); select([nid], []); }) },
-        ...(node.kind === 'loop' ? [{ id: 'enter', label: t('menu.node.enter'), icon: <LogIn size={16} />, onSelect: () => session.enter(id) }] : []),
+        ...enter,
         ...(am?.knowledge ?? []),
         ...(am?.here ?? []),
         { id: 'delete', label: t('menu.node.delete'), icon: <Trash2 size={16} />, danger: true, disabled: fixed, group: am && (am.knowledge.length > 0 || (am.here?.length ?? 0) > 0) ? ' ' : undefined, onSelect: () => { guard(() => session.removeSelection({ nodes: [id] })); select([], []); } },
@@ -536,8 +484,10 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
         onNodeDragStop={(_e, _n, dragged) => {
           session.moveNodes(dragged.map((d) => ({ id: d.id, position: { x: d.position.x, y: d.position.y } })));
         }}
+        // En solo lectura, el zoom se quedaría con el doble clic de los nodos y no se podría entrar en ellos.
+        zoomOnDoubleClick={!readOnly}
         onNodeDoubleClick={(_e, n) => {
-          if (n.data.kind === 'loop') session.enter(n.id);
+          if (session.canEnter(n.id)) session.enter(n.id);
           else if (n.data.kind === 'agent' && onConfigure) onConfigure(n.id);
           else onOpenNode?.(n.id);
         }}

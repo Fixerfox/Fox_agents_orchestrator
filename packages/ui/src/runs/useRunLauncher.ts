@@ -60,7 +60,7 @@ export function useRunLauncher({ api, session, project, client, save, fail, setM
     else fail(r.error.message);
   };
   /** Lanza el diagrama del diálogo: a la vez o en cola, y va a la ejecución salvo «Quedarme donde estoy» [R52.7]. */
-  const onLaunch = async (d: Diagram, order: string, limit: number | undefined, deliverable: DeliverableSpec | null | undefined, inputs: RunInputs | undefined, opts: { whenBusy?: 'parallel' | 'queue'; stay: boolean; git?: GitChoice; unanswered?: UnansweredPolicy }) => {
+  const onLaunch = async (d: Diagram, order: string, limit: number | undefined, deliverable: DeliverableSpec | null | undefined, inputs: RunInputs | undefined, opts: { whenBusy?: 'parallel' | 'queue'; stay: boolean; git?: GitChoice; unanswered?: UnansweredPolicy; observe?: boolean }) => {
     if (opts.unanswered) lastUnanswered.current.set(d.id, opts.unanswered);
     setLaunch(undefined);
     lastInputs.current.set(d.id, order);
@@ -79,6 +79,7 @@ export function useRunLauncher({ api, session, project, client, save, fail, setM
       ...(opts.whenBusy ? { whenBusy: opts.whenBusy } : {}),
       ...(opts.git ? { git: opts.git } : {}),
       ...(opts.unanswered ? { unanswered: opts.unanswered } : {}),
+      ...(opts.observe === false ? { observe: false } : {}),
     });
     if (!res.ok) return fail(res.error.message);
     refreshRuns();

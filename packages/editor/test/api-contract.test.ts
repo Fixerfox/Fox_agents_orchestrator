@@ -13,6 +13,7 @@ const CONTEXTS: Record<string, string> = {
   project: 'ProjectSessionApi',
   diagrams: 'DiagramsApi',
   runs: 'RunsApi',
+  observations: 'ObservationsApi',
   knowledge: 'KnowledgeApi',
   settings: 'SettingsApi',
   assistant: 'AssistantApi',

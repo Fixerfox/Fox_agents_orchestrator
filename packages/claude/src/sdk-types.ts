@@ -12,6 +12,8 @@ export interface SdkMessage {
   /** Mensaje `system`/`init`: herramientas y estado de los servidores MCP [R30.5]. */
   tools?: string[];
   mcp_servers?: { name: string; status: string }[];
+  /** Mensaje `rate_limit_event`: cómo va el límite de la suscripción [R105.20]. */
+  rate_limit_info?: { status: string };
 }
 
 /** Configuración de un servidor MCP tal como la recibe el SDK [R30.4]. */

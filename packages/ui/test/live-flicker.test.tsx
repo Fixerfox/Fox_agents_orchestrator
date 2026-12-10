@@ -57,7 +57,7 @@ describe('SPEC-015 · el lienzo no parpadea', () => {
   it('[R15.16] saber tarde qué diagrama es no vacía el que ya se ve', async () => {
     const diagram = { id: 'd', name: 'd', schemaVersion: 1, nodes: [], edges: [] } as unknown as Diagram;
     const runDiagram = vi.fn(() => new Promise((r) => setTimeout(() => r({ ok: true, value: diagram }), 0)));
-    const api = { runDiagram } as unknown as ProjectApi;
+    const api = { runDiagram, runDiagrams: async () => ({ ok: true, value: [] }) } as unknown as ProjectApi;
     const main = (events: unknown[]) => ({ runId: 'r', events, live: { status: 'running', usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } } }) as unknown as RunSnapshot;
     const now = () => 0;
     const { result, rerender } = renderHook(({ s }) => useRunData(api, 'r', s, undefined, true, now), { initialProps: { s: main([]) } });

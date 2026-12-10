@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import './setup';
-import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { defaultSettings } from '@orquestador/core';
 import { SettingsDialog } from '../src/settings/SettingsDialog';
+import { useAppSettings } from '../src/settings/useAppSettings';
 import { createMemoryApi, type MemoryApiOptions } from '../src/memoryApi';
 
 async function mount(opts: { project?: boolean; engine?: 'simulated' | 'claude'; api?: MemoryApiOptions } = {}) {
@@ -23,7 +24,7 @@ describe('SPEC-067 · Ajustes por secciones', () => {
   it('[R67.1] índice «General» (y «Este proyecto» con proyecto), con resumen y una sección cada vez', async () => {
     const { page, index } = await mount({ project: true });
     expect(groups()).toEqual(['General', 'Este proyecto']);
-    expect(titles()).toEqual(['Claude', 'Permisos de los agentes', 'Supervisor', 'Ejecución y presupuesto', 'Límites de tiempo', 'Memoria', 'Apariencia', 'Carpeta del proyecto']);
+    expect(titles()).toEqual(['Claude', 'Permisos de los agentes', 'Supervisor', 'Modo desarrollador', 'Ejecución y presupuesto', 'Límites de tiempo', 'Memoria', 'Apariencia', 'Carpeta del proyecto']);
     expect(index.getByRole('button', { name: /^Claude/ }).getAttribute('aria-current')).toBe('page');
     expect(index.getByRole('button', { name: /^Ejecución y presupuesto/ }).textContent).toContain('4 en paralelo · sin límite');
     expect(index.getByRole('button', { name: /^Carpeta del proyecto/ }).textContent).toContain('proyecto');
@@ -108,5 +109,28 @@ describe('SPEC-067 · Ajustes por secciones', () => {
     await userEvent.click(page.getByRole('checkbox', { name: 'Revisar con IA que cada paso hizo lo pedido' }));
     expect(within(aside).getByRole('status').textContent).toMatch(/Guardando…|Ajustes guardados/);
     expect(await within(aside).findByText('Ajustes guardados')).toBeTruthy();
+  });
+});
+
+describe('SPEC-106 · modelo del Delegado', () => {
+  it('[R106.3] se elige en «Supervisor», con Sonnet por defecto, y se guarda', async () => {
+    const { api, page, index } = await mount();
+    const save = vi.spyOn(api, 'saveSettings');
+    await userEvent.click(index.getByRole('button', { name: /^Supervisor/ }));
+    const select = page.getByLabelText('Modelo de «Que decida un agente»') as HTMLSelectElement;
+    expect(select.value).toBe('claude-sonnet-5-5');
+    await userEvent.selectOptions(select, 'claude-opus-5-5');
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ delegateModel: 'claude-opus-5-5' })));
+  });
+
+  it('[R106.3] cambiar el motor o los permisos desde fuera de Ajustes no pierde los demás', async () => {
+    const api = createMemoryApi([], {});
+    await api.saveSettings({ ...defaultSettings(), delegateModel: 'claude-opus-5-5', supervisorStopAt: 'never', maxAgentsTotal: 3 });
+    const { result } = renderHook(() => useAppSettings(api, 'p', 'project', () => undefined));
+    await waitFor(() => expect(result.current.settings).toBeDefined());
+    const save = vi.spyOn(api, 'saveSettings');
+    await act(() => result.current.setEngine('claude'));
+    expect(save.mock.lastCall![0]).toMatchObject({ engine: 'claude', delegateModel: 'claude-opus-5-5', supervisorStopAt: 'never', maxAgentsTotal: 3 });
+    expect(save.mock.lastCall![0]).not.toHaveProperty('apiKeyStored');
   });
 });

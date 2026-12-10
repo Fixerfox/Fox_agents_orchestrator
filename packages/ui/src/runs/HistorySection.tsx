@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { HISTORY_MEASURES, HISTORY_SORTS, type HistoryGroup, type HistoryMeasure, type HistoryRow, type HistorySort, historyCounts, filterHistory, sortHistory, t, type MessageKey, formatDuration } from '@orquestador/editor';
+import { cachedHint, HISTORY_MEASURES, HISTORY_SORTS, type HistoryGroup, type HistoryMeasure, type HistoryRow, type HistorySort, historyCounts, filterHistory, sortHistory, t, type MessageKey, formatDuration } from '@orquestador/editor';
 import { statusLabel, diagramLabel, when, money } from './runFormat';
 
 const GROUPS: HistoryGroup[] = ['all', 'active', 'succeeded', 'failed', 'cancelled'];
@@ -122,7 +122,9 @@ export function HistorySection({
                     </td>
                   ) : (
                     <>
-                      <td className="orq-mono is-num">{r.tokens.toLocaleString('es-ES')}</td>
+                      <td className="orq-mono is-num" title={cachedHint(r.cachedTokens)}>
+                        {r.tokens.toLocaleString('es-ES')}
+                      </td>
                       <td className="orq-mono is-num">{money(r.costUsd)}</td>
                     </>
                   )}

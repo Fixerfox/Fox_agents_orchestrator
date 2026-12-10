@@ -154,7 +154,7 @@ export class Background {
   /** Evento de cualquier ejecución [R61.7][R61.8]. */
   onRunEvent(event: RunEvent, diagram: Diagram): void {
     const notice = noticeFor(event, diagram);
-    if (!notice || this.attended()) return;
+    if (!notice || (this.attended() && !notice.always)) return;
     const { title, body, runId, live } = notice;
     this.deps.notify({ title, body }, () => {
       this.open();

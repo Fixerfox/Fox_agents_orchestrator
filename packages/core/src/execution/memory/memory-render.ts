@@ -45,7 +45,7 @@ function blocks(m: RunMemory, o: RenderOptions): Record<Exclude<MemoryBlock, 'br
   const L = o.labelOf;
   const decision = (d: RunMemory['decisions'][number], n: number) => {
     const who = L(d.nodeId, d.path);
-    const tail = `${d.auto ? ' (respondida sola: nadie respondió)' : ''}${d.previousRun ? ' (de la ejecución anterior)' : ''}`;
+    const tail = `${d.auto ? ' (respondida sola: nadie respondió)' : ''}${d.delegate ? ` (lo decidió un agente, no la persona: ${clip(oneLine(d.delegate.reason), n)})${d.delegate.accepted ? `. Queda sin corregir: ${clip(oneLine(d.delegate.accepted), n)}` : ''}` : ''}${d.previousRun ? ' (de la ejecución anterior)' : ''}`;
     return d.kind === 'correction' ? `- Corrección pedida en ${who}: «${clip(oneLine(d.answer), n)}»${tail}` : `- ${who} preguntó «${clip(oneLine(d.question), n)}» → «${clip(oneLine(d.answer), n)}»${tail}`;
   };
   const steps = m.steps.map((s) => {
@@ -111,6 +111,8 @@ export function renderMemory(m: RunMemory, o: RenderOptions): { text: string | u
     stats.tokens.branch = estimate(line);
   }
   const all = blocks(m, o);
+  // Con alguna de un agente, el título no puede decir que todas son de la persona [R106.12].
+  const headers = m.decisions.some((d) => d.delegate) ? { ...HEADERS, decisions: 'Decisiones durante la ejecución:' } : HEADERS;
   let spare = 0;
   for (const b of MEMORY_BLOCKS) {
     if (b === 'branch') continue;
@@ -119,7 +121,7 @@ export function renderMemory(m: RunMemory, o: RenderOptions): { text: string | u
       spare += Math.floor(SHARES[b] * scale);
       continue;
     }
-    const budget = o.full ? Number.POSITIVE_INFINITY : Math.floor(SHARES[b] * scale) + spare - estimate(`${HEADERS[b]}\n`);
+    const budget = o.full ? Number.POSITIVE_INFINITY : Math.floor(SHARES[b] * scale) + spare - estimate(`${headers[b]}\n`);
     let lines = full;
     const cost = (ls: string[]) => ls.reduce((n, l) => n + estimate(`${l}\n`), 0);
     if (cost(lines) > budget) {
@@ -134,10 +136,10 @@ export function renderMemory(m: RunMemory, o: RenderOptions): { text: string | u
       } else if (short && cost(short) <= budget) lines = short;
       else lines = fit(short ?? full, budget, estimate, what).lines;
     }
-    const used = cost(lines) + estimate(`${HEADERS[b]}\n`);
+    const used = cost(lines) + estimate(`${headers[b]}\n`);
     stats.tokens[b] = used;
     spare = o.full ? 0 : Math.max(0, Math.floor(SHARES[b] * scale) + spare - used);
-    out.push('', HEADERS[b], ...lines);
+    out.push('', headers[b], ...lines);
   }
   const text = out.join('\n').trim();
   return { text: text === '' ? undefined : text, stats };

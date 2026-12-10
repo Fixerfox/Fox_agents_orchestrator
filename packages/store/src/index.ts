@@ -12,6 +12,7 @@ export * from './previews';
 export * from './media';
 export * from './ports';
 export * from './project-memory';
+export * from './observations';
 export * from './trust';
 export * from './fs-guards';
 export * from './project-join';

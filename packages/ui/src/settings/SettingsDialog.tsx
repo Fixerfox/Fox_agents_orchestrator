@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Brain, Clock, Eye, Folder, Gauge, KeyRound, Palette, ShieldCheck, Sparkles } from 'lucide-react';
-import { BURN_RATE_USD_PER_MIN, MEMORY_TOKENS, PROJECT_MEMORY_TOKENS, agentsTotal, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, UNANSWERED_ACTIONS, loadsClaudeConfig, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
+import { Brain, Clock, Eye, FlaskConical, Folder, Gauge, KeyRound, Palette, ShieldCheck, Sparkles } from 'lucide-react';
+import { BURN_RATE_USD_PER_MIN, MEMORY_TOKENS, PROJECT_MEMORY_TOKENS, agentsTotal, delegateModel, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, UNANSWERED_ACTIONS, loadsClaudeConfig, observerModel, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
 import { PermissionPicker, permissionName } from '../common';
 import { t, type ConnectionResult, type MessageKey, type ProjectApi, type SettingsView, type WorkFolderView } from '@orquestador/editor';
 import { fieldErrors } from '../common';
@@ -8,6 +8,8 @@ import { applyTheme, loadTheme, saveTheme, type Theme } from './theme';
 import { Choice, PermMatrix, RULES, Row, Shell, type Section, type SectionId } from './SettingsParts';
 import { TrustRow } from './TrustDialog';
 import { AboutLine } from './AboutLine';
+import { DeveloperSection } from './DeveloperSection';
+import { toSettings } from './useAppSettings';
 import { GitIgnoreOption, SeparateFolderNotice } from './ProjectFolderOptions';
 
 interface Props {
@@ -68,32 +70,10 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
   };
 
   const save = async () => {
-    // Solo los campos de ajustes: `apiKeyStored` es del estado de la vista y el contrato lo rechaza.
-    const body: AppSettings = {
-      schemaVersion: draft.schemaVersion,
-      authMode: draft.authMode,
-      engine: draft.engine,
-      defaultModel: draft.defaultModel,
-      maxParallel: draft.maxParallel,
-      ...(tokens.trim() !== '' ? { defaultMaxTokens: Number(tokens) } : {}),
-      ...(draft.permissions ? { permissions: draft.permissions } : {}),
-      ...(draft.claudeConfig !== undefined ? { claudeConfig: draft.claudeConfig } : {}),
-      ...(draft.supervisorReview !== undefined ? { supervisorReview: draft.supervisorReview } : {}),
-      ...(draft.supervisorModel !== undefined ? { supervisorModel: draft.supervisorModel } : {}),
-      ...(draft.supervisorHumanChecks !== undefined ? { supervisorHumanChecks: draft.supervisorHumanChecks } : {}),
-      ...(draft.supervisorStopAt !== undefined ? { supervisorStopAt: draft.supervisorStopAt } : {}),
-      ...(draft.supervisorVerifyModel !== undefined ? { supervisorVerifyModel: draft.supervisorVerifyModel } : {}),
-      ...(draft.supervisorUnverified !== undefined ? { supervisorUnverified: draft.supervisorUnverified } : {}),
-      ...(draft.limits ? { limits: draft.limits } : {}),
-      ...(draft.unanswered ? { unanswered: draft.unanswered } : {}),
-      ...(draft.memoryTokens !== undefined ? { memoryTokens: draft.memoryTokens } : {}),
-      ...(draft.isolateBranches !== undefined ? { isolateBranches: draft.isolateBranches } : {}),
-      ...(draft.claudeAutoMemory !== undefined ? { claudeAutoMemory: draft.claudeAutoMemory } : {}),
-      ...(draft.projectMemoryTokens !== undefined ? { projectMemoryTokens: draft.projectMemoryTokens } : {}),
-      ...(draft.maxAgentsTotal !== undefined ? { maxAgentsTotal: draft.maxAgentsTotal } : {}),
-      ...(draft.onBudget !== undefined ? { onBudget: draft.onBudget } : {}),
-      ...(draft.burnRateUsdPerMin !== undefined ? { burnRateUsdPerMin: draft.burnRateUsdPerMin } : {}),
-    };
+    // El límite se escribe aparte: vacío, se quita.
+    const body = toSettings(draft);
+    delete body.defaultMaxTokens;
+    if (tokens.trim() !== '') body.defaultMaxTokens = Number(tokens);
     const res = await api.saveSettings(body);
     if (!res.ok) {
       setStatus(undefined);
@@ -290,6 +270,16 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
               ))}
             </select>
           </Row>
+          {/* Quién decide cuando se pulsa «Que decida un agente» [R106.3]. */}
+          <Row id="set-sup-delegate" label={t('settings.sup.delegate')} hint={t('settings.sup.delegate.hint')} error={errors['delegateModel']}>
+            <select id="set-sup-delegate" value={delegateModel(draft)} onChange={(e) => set({ delegateModel: e.target.value })}>
+              {MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </Row>
           {/* Lo que solo puede comprobar una persona: avisar o fallar [R65.4]. */}
           <Row id="set-sup-human" label={t('set.sup.human')} hint={t('set.sup.human.hint')} error={errors['supervisorHumanChecks']}>
             <select id="set-sup-human" value={supervisorHumanChecks(draft)} onChange={(e) => set({ supervisorHumanChecks: e.target.value as 'warn' | 'fail' })}>
@@ -326,6 +316,15 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
           </Row>
         </div>
       ),
+    },
+    {
+      id: 'developer',
+      group: 'general',
+      icon: FlaskConical,
+      label: t('settings.dev'),
+      summary: draft.developerMode ? t('settings.sum.dev.on', { model: modelName(observerModel(draft)) }) : t('settings.sum.dev.off'),
+      intro: t('settings.dev.intro'),
+      content: <DeveloperSection draft={draft} errors={errors} set={set} />,
     },
     {
       id: 'budget',

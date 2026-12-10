@@ -1,6 +1,8 @@
 import { type ReactNode, useState } from 'react';
 import { questionNeedsModal, questionPreview, t, type StepFacts } from '@orquestador/editor';
 import { Markdown } from '../common';
+import { DelegateBar } from './DelegateBar';
+import { AdviceBox } from './AdviceBox';
 import { QuestionModal, questionTitle, type QuestionItem } from './QuestionModal';
 
 export { QuestionModal } from './QuestionModal';
@@ -63,10 +65,16 @@ function Answer({ item, onAnswer, multiline = false }: { item: Item; onAnswer: (
  * Una pregunta de un paso. Las largas (confirmaciones, revisiones, textos largos) se ven en una línea y se responden
  * en un modal, que con `autoOpen` se abre solo la primera vez [R78.2]–[R78.4].
  */
-export function QuestionCard({ item, from, agent, context, facts, onOpenFile, onAnswer, children, autoOpen = false }: { item: Item; from: string; agent?: string | undefined; context?: string; facts?: StepFacts | undefined; onOpenFile?: ((path: string) => void) | undefined; onAnswer: (text: string) => void; children?: ReactNode; autoOpen?: boolean }) {
+export function QuestionCard({ item, from, agent, context, facts, onOpenFile, onAnswer, onDelegate, children, autoOpen = false }: { item: Item; from: string; agent?: string | undefined; context?: string; facts?: StepFacts | undefined; onOpenFile?: ((path: string) => void) | undefined; onAnswer: (text: string) => void; /** «Que decida un agente» [R106.1]. */ onDelegate?: ((cancel: boolean) => void) | undefined; children?: ReactNode; autoOpen?: boolean }) {
   const long = questionNeedsModal(item);
   const [open, setOpen] = useState(long && autoOpen);
   const title = titleOf(item, from);
+  const bar = (
+    <>
+      {item.advice && <AdviceBox advice={item.advice} />}
+      {item.delegate && onDelegate && <DelegateBar view={item.delegate} onDelegate={onDelegate} />}
+    </>
+  );
   const confirmLike = item.confirm !== undefined || item.review !== undefined;
   if (long) {
     return (
@@ -82,6 +90,7 @@ export function QuestionCard({ item, from, agent, context, facts, onOpenFile, on
           </button>
         </div>
         <p className="orq-inbox__preview">{questionPreview(item.text)}</p>
+        {bar}
         {open && (
           <QuestionModal
             item={item}
@@ -90,6 +99,7 @@ export function QuestionCard({ item, from, agent, context, facts, onOpenFile, on
             context={context}
             facts={facts}
             onOpenFile={onOpenFile}
+            onDelegate={onDelegate}
             onClose={() => setOpen(false)}
             onAnswer={(text) => {
               setOpen(false);
@@ -113,6 +123,7 @@ export function QuestionCard({ item, from, agent, context, facts, onOpenFile, on
         <Markdown text={item.text} />
       </div>
       <Answer item={item} onAnswer={onAnswer} />
+      {bar}
     </article>
   );
 }

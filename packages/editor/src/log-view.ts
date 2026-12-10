@@ -1,4 +1,5 @@
 import { pathKey, type Id, type RunEvent } from '@orquestador/core';
+import { t } from './i18n';
 
 export interface LogFilter {
   /** Solo eventos de los nodos que ejecutan este agente. */
@@ -57,7 +58,7 @@ export function summarizeEvent(e: RunEvent): string {
     case 'agent.question':
       return e.text;
     case 'agent.answer':
-      return e.text;
+      return e.by === 'delegate' ? `${t('delegate.by')}: ${e.text} — ${e.reason ?? ''}${e.evidence?.length ? ` (${e.evidence.join('; ')})` : ''}` : e.text;
     case 'route.decided':
       return `${e.fromNodeId} → ${e.chosen.join(', ')} (${e.reason})`;
     case 'transform.done':

@@ -1,4 +1,4 @@
-import type { Diagram, DiagramNode } from '../../diagrams';
+import { innerFrom, levelAt, type Diagram } from '../../diagrams';
 import type { Id } from '../../shared';
 import type { RunEvent } from '../events';
 import { renderMemory } from './memory-render';
@@ -7,15 +7,10 @@ import { memoryFromEvents, type RunMemory } from './run-memory';
 /** Versión del formato de `memory.json` [R72.20]. */
 export const MEMORY_FILE_VERSION = 1;
 
-/** Etiqueta de un paso buscándolo en el diagrama y en los cuerpos de sus bucles; si no, su id. */
-export function diagramLabelOf(diagram: Diagram | undefined): (nodeId: Id, path: readonly Id[]) => string {
-  const find = (d: Diagram | undefined, path: readonly Id[], id: Id): DiagramNode | undefined => {
-    if (!d) return undefined;
-    if (path.length === 0) return d.nodes.find((n) => n.id === id);
-    const container = d.nodes.find((n) => n.id === path[0]);
-    return find(container?.loop?.body, path.slice(1), id);
-  };
-  return (nodeId, path) => find(diagram, path, nodeId)?.label ?? nodeId;
+/** Etiqueta de un paso, también dentro de sus bucles y de los subdiagramas de `copies`; si no, su id [R104.3]. */
+export function diagramLabelOf(diagram: Diagram | undefined, copies: readonly Diagram[] = []): (nodeId: Id, path: readonly Id[]) => string {
+  const inner = innerFrom(copies);
+  return (nodeId, path) => (diagram && levelAt(diagram, path, inner)?.nodes.find((n) => n.id === nodeId)?.label) ?? nodeId;
 }
 
 /** `memory.json` y `memory.md` de una ejecución, sacados de sus eventos [R72.20]. */

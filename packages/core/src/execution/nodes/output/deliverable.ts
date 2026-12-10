@@ -1,6 +1,6 @@
 import { deliverableFileName, type DeliverableSpec, type DiagramNode } from '../../../diagrams';
 import type { Id, Payload } from '../../../shared';
-import { AgentError } from '../../adapter';
+import { AgentError, usageFields } from '../../adapter';
 import { collectLinks, DELIVERABLE_ATTEMPTS, deliverableContext, deliverableInstructions, deliverableMarkdown, itemTitle, linksMarkdown, type DeliverableItemResult, type DeliverableLinks } from '../../deliverable';
 import type { RunEvent } from '../../events';
 import { checkFormat } from '../../transform';
@@ -98,7 +98,7 @@ async function composeItem(
       if (step.signal.aborted) return 'cancelled';
       if (res.usage) {
         tokens += res.usage.inputTokens + res.usage.outputTokens;
-        step.emitter.emit({ type: 'agent.usage', nodeId: node.id, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens, ...(res.usage.costUsd !== undefined ? { costUsd: res.usage.costUsd } : {}) });
+        step.emitter.emit({ type: 'agent.usage', nodeId: node.id, ...usageFields(res.usage) });
         step.budget.add(res.usage.inputTokens, res.usage.outputTokens, res.usage.costUsd);
         if (step.signal.aborted) return 'cancelled';
       }

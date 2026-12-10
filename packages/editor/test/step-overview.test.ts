@@ -29,6 +29,6 @@ describe('SPEC-068 · resumen de un paso (editor)', () => {
 
   it('[R68.4] un paso que aún trabaja no tiene duración ni salida', () => {
     const o = stepOverview([ev({ type: 'node.started', nodeId: 'a' }, '2026-11-08T10:00:00.000Z')], 'a');
-    expect(o).toEqual({ tokens: 0, costUsd: 0, hasUsage: false });
+    expect(o).toEqual({ tokens: 0, cachedTokens: 0, costUsd: 0, hasUsage: false });
   });
 });

@@ -67,7 +67,7 @@ export interface RunSummary {
   finishedAt?: string;
   status: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
   reason?: string;
-  usage: { inputTokens: number; outputTokens: number; costUsd: number };
+  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** [R107.17] */ cachedTokens?: number };
   eventCount: number;
   order?: string;
   /** Nombre del diagrama al ejecutarse (R35.16). */
@@ -220,6 +220,8 @@ export interface RunsApi {
   /** Corrige una ejecución en otra nueva desde el paso elegido [R53.12]. */
   correctRun(req: { runId: string; text: string; nodeId: string; files?: string[]; attachments?: string[] }): Promise<ApiResult<{ runId: string }>>;
   answerRun(req: { runId: string; questionId: string; text: string }): Promise<ApiResult<boolean>>;
+  /** «Que decida un agente» esa pregunta del Supervisor, o dejarlo con `cancel` [R106.2]. */
+  delegateRun(req: { runId: string; questionId: string; cancel?: boolean }): Promise<ApiResult<boolean>>;
   /** Devuelve el historial desde `fromSeq` y empieza a enviar los eventos en vivo a `onRunEvents`. */
   subscribeRun(req: { runId: string; fromSeq: number }): Promise<ApiResult<RunEvent[]>>;
   unsubscribeRun(runId: string): Promise<ApiResult<null>>;
@@ -227,6 +229,8 @@ export interface RunsApi {
   pendingQuestions(runId: string): Promise<ApiResult<PendingQuestion[]>>;
   /** Diagrama tal como estaba al arrancar la ejecución; `null` si es anterior y no se guardó (R35.16). */
   runDiagram(runId: string): Promise<ApiResult<Diagram | null>>;
+  /** Copias de los subdiagramas que usó la ejecución; vacía si es anterior [R104.2]. */
+  runDiagrams(runId: string): Promise<ApiResult<Diagram[]>>;
   listOutput(runId: string): Promise<ApiResult<OutputFileInfo[]>>;
   readOutput(req: { runId: string; path: string }): Promise<ApiResult<{ text: string; truncated: boolean }>>;
   /** Un fichero que tocó la ejecución, con su copia previa; solo los que registró [R45.11]. */
@@ -268,7 +272,8 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       return undefined;
     case CHANNELS.startRun: {
       if (!isObject(payload)) throw bad('se esperaba un objeto');
-      exact(payload, ['diagramId', 'order', 'maxTokens', 'maxCostUsd', 'deliverable', 'files', 'attachments', 'whenBusy', 'unanswered', 'git']);
+      exact(payload, ['diagramId', 'order', 'maxTokens', 'maxCostUsd', 'deliverable', 'files', 'attachments', 'whenBusy', 'unanswered', 'git', 'observe']);
+      if (payload.observe !== undefined && typeof payload.observe !== 'boolean') throw bad('observe no válido');
       if (payload.git !== undefined && !readGitChoice(payload.git)) throw bad('git no válido');
       if (payload.unanswered !== undefined && !readUnanswered(payload.unanswered)) throw bad('unanswered no válido');
       if (payload.whenBusy !== undefined && payload.whenBusy !== 'parallel' && payload.whenBusy !== 'queue') throw bad('whenBusy no válido');
@@ -442,6 +447,14 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       str(payload.text, 'text', 20000);
       return payload;
     }
+    case CHANNELS.delegateRun: {
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['runId', 'questionId', 'cancel']);
+      if (!safeId(payload.runId)) throw bad('runId no válido');
+      str(payload.questionId, 'questionId', 200, 1);
+      if (payload.cancel !== undefined && typeof payload.cancel !== 'boolean') throw bad('cancel no válido');
+      return payload;
+    }
     case CHANNELS.subscribeRun: {
       if (!isObject(payload)) throw bad('se esperaba un objeto');
       exact(payload, ['runId', 'fromSeq']);
@@ -453,6 +466,7 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
     case CHANNELS.listBackups:
     case CHANNELS.pendingQuestions:
     case CHANNELS.runDiagram:
+    case CHANNELS.runDiagrams:
     case CHANNELS.listOutput:
       if (!safeId(payload)) throw bad('runId no válido');
       return payload;

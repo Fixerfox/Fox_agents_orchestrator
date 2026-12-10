@@ -1,10 +1,10 @@
 import { Clock3 } from 'lucide-react';
-import { type Diagram } from '@orquestador/core';
 import { type HistoryRow, type QueuedRunView, type RunSnapshot, type RunAction, t, defaultStep, runTimeline, transcriptItems, formatDuration } from '@orquestador/editor';
-import { nodeLabel, diagramLabel, statusLabel, money } from './runFormat';
+import type { RunLabeler } from './useRunData';
+import { diagramLabel, statusLabel, money } from './runFormat';
 
 /** En directo: una tarjeta por ejecución en curso [R35.5]. */
-export function LiveSection({ rows, queue = [], onUnqueue, main, diagrams, control, open }: { rows: HistoryRow[]; queue?: QueuedRunView[]; onUnqueue?: (id: string) => void; main: RunSnapshot; diagrams: Record<string, Diagram | null>; control: (runId: string, a: RunAction) => void; open: (runId: string) => void }) {
+export function LiveSection({ rows, queue = [], onUnqueue, main, labelOf, control, open }: { rows: HistoryRow[]; queue?: QueuedRunView[]; onUnqueue?: (id: string) => void; main: RunSnapshot; labelOf: RunLabeler; control: (runId: string, a: RunAction) => void; open: (runId: string) => void }) {
   return (
     <div className="orq-runs2__page">
       <header className="orq-runs2__head">
@@ -23,7 +23,7 @@ export function LiveSection({ rows, queue = [], onUnqueue, main, diagrams, contr
             if (followed) {
               const s = defaultStep(runTimeline(main.events, Date.now()).steps);
               if (s) {
-                step = nodeLabel(diagrams[r.diagramId] ?? undefined, s.nodeId, s.nodePath);
+                step = labelOf(r.runId, s.nodeId, s.nodePath);
                 const items = transcriptItems(main.events, s.nodeId, s.nodePath);
                 const last = [...items].reverse().find((i) => i.kind === 'text' || i.kind === 'question' || (i.kind === 'output' && i.text));
                 said = last && 'text' in last ? last.text : undefined;

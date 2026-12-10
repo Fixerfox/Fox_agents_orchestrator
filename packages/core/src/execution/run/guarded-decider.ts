@@ -80,6 +80,7 @@ export function guardDecider(decider: Decider, g: DecisionGuard, nodeId: Id, pat
     ...(blame ? { blame: (r) => blame(r) } : {}),
     ...(decider.supervise ? { supervise: (r, s) => decider.supervise!(r, s) } : {}),
     ...(decider.verifyRun ? { verifyRun: (r, s) => decider.verifyRun!(r, s) } : {}),
+    ...(decider.resolve ? { resolve: (r, s) => decider.resolve!(r, s) } : {}),
     ...(transform ? { transform: (r) => once(g, (s) => transform.call(decider, r, s)) } : {}),
   };
 }

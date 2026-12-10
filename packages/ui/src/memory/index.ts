@@ -5,6 +5,7 @@ import { memoryDiagrams } from './diagrams';
 import { memoryKnowledge } from './knowledge';
 import { memoryProject } from './project';
 import { memoryRuns } from './runs';
+import { memoryObservations } from './observations';
 import { memorySettings } from './settings';
 import { createMemoryState } from './state';
 import type { MemoryApi, MemoryApiOptions } from './types';
@@ -28,6 +29,7 @@ export function createMemoryApi(
     ...memoryProject(s, options),
     ...memoryDiagrams(s),
     ...memoryRuns(s, options),
+    ...memoryObservations(options),
     ...memoryKnowledge(s, options),
     ...memorySettings(s, options),
     ...memoryAssistant(s, options),

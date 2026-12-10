@@ -2,6 +2,7 @@ import type { Payload } from '../../shared';
 import type { RunEvent } from '../events';
 import { normalStepKey, type ReplayDecision } from '../replay-plan';
 import type { RunOptions } from '../run-types';
+import type { ReplayAnswer } from './question-broker';
 
 const byKey = <T>(rec: Readonly<Record<string, T>> | undefined): Map<string, T> => new Map(Object.entries(rec ?? {}).map(([k, v]) => [normalStepKey(k), v]));
 
@@ -13,7 +14,7 @@ export class ResumeCache {
   private readonly reusable: Map<string, Payload>;
   private readonly approved: Set<string>;
   private readonly decisions: Map<string, ReplayDecision[]>;
-  private readonly answers: Map<string, { question: string; answer: string }[]>;
+  private readonly answers: Map<string, ReplayAnswer[]>;
   private readonly interrupted: Map<string, { files: string[] }>;
   private readonly costs: Map<string, number>;
   /** Corrección pendiente de aplicar a su paso [R53.8]. */
@@ -66,7 +67,7 @@ export class ResumeCache {
   }
 
   /** Respuestas que dio la persona en ese paso y pasada [R74.5][R74.6]. */
-  takeAnswers(key: string): { question: string; answer: string }[] {
+  takeAnswers(key: string): ReplayAnswer[] {
     const k = normalStepKey(key);
     const out = this.answers.get(k) ?? [];
     this.answers.delete(k);

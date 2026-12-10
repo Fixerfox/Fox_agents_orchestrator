@@ -1,4 +1,6 @@
 import { pathKey, type RunEvent } from '@orquestador/core';
+import { newTokens } from './usage-text';
+
 /** Desde cuántos caracteres o líneas una pregunta se responde en un modal [R78.1]. */
 export const LONG_QUESTION_CHARS = 600;
 export const LONG_QUESTION_LINES = 8;
@@ -26,7 +28,9 @@ export function questionPreview(text: string, max = 160): string {
 /** Lo que hizo un paso según sus eventos, para decidir una confirmación con datos [R78.7]. */
 export interface StepFacts {
   files: { path: string; change: 'created' | 'modified' | 'command' }[];
+  /** Entrada nueva más salida [R107.16]. */
   tokens: number;
+  cachedTokens: number;
   costUsd: number;
   /** Desde que empezó su última pasada hasta su último evento. */
   durationMs: number;
@@ -40,6 +44,7 @@ export function stepFacts(events: readonly RunEvent[], nodeId: string, nodePath:
   const from = events.map((e, i) => (e.type === 'node.started' && mine(e) ? i : -1)).filter((i) => i >= 0).pop() ?? 0;
   const files = new Map<string, StepFacts['files'][number]['change']>();
   let tokens = 0;
+  let cachedTokens = 0;
   let costUsd = 0;
   let last = from;
   const alerts: string[] = [];
@@ -52,7 +57,8 @@ export function stepFacts(events: readonly RunEvent[], nodeId: string, nodePath:
       files.set(e.path, prev === 'created' || e.change === 'created' ? 'created' : e.via === 'command' ? 'command' : 'modified');
     }
     if (e.type === 'agent.usage' && !e.source) {
-      tokens += e.inputTokens + e.outputTokens;
+      tokens += newTokens(e);
+      cachedTokens += e.cachedTokens ?? 0;
       costUsd += e.costUsd ?? 0;
     }
     if (e.type === 'supervisor.alert' && e.severity === 'warning') alerts.push(e.detail);
@@ -63,5 +69,5 @@ export function stepFacts(events: readonly RunEvent[], nodeId: string, nodePath:
   };
   const t0 = at(from);
   const t1 = events[last] ? at(last) : t0;
-  return { files: [...files].map(([path, change]) => ({ path, change })).sort((a, b) => a.path.localeCompare(b.path)), tokens, costUsd, durationMs: Math.max(0, t1 - t0), alerts };
+  return { files: [...files].map(([path, change]) => ({ path, change })).sort((a, b) => a.path.localeCompare(b.path)), tokens, cachedTokens, costUsd, durationMs: Math.max(0, t1 - t0), alerts };
 }

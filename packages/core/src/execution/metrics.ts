@@ -20,7 +20,9 @@ export interface StepMetrics {
   queueMs: number;
   attempts: number;
   retries: { kind: string; message: string }[];
+  /** Entrada nueva más salida; lo releído de la caché va aparte [R107.16]. */
   tokens: number;
+  cachedTokens: number;
   costUsd: number;
 }
 
@@ -31,7 +33,9 @@ export interface Totals {
   workMs: number;
   waitMs: number;
   queueMs: number;
+  /** Entrada nueva más salida; lo releído de la caché va aparte [R107.16]. */
   tokens: number;
+  cachedTokens: number;
   costUsd: number;
 }
 
@@ -40,15 +44,16 @@ export interface RunMetrics {
   steps: StepMetrics[];
   total: Totals;
   byAgent: (Totals & { agentId: Id })[];
-  byModel: { model: string; tokens: number; costUsd: number }[];
+  byModel: { model: string; tokens: number; cachedTokens: number; costUsd: number }[];
   /** Lo del Supervisor, el juez y las decisiones, aparte [R77.17]. */
-  supervisor: { tokens: number; costUsd: number };
+  supervisor: { tokens: number; cachedTokens: number; costUsd: number };
 }
 
 /** Modelo sin elegir en el paso ni en la ficha: el de Ajustes. */
 export const DEFAULT_MODEL_LABEL = 'predeterminado';
 
-const empty = (): Totals => ({ steps: 0, attempts: 0, retries: 0, workMs: 0, waitMs: 0, queueMs: 0, tokens: 0, costUsd: 0 });
+const fresh = (e: { inputTokens: number; outputTokens: number; cachedTokens?: number }) => Math.max(0, e.inputTokens - (e.cachedTokens ?? 0)) + e.outputTokens;
+const empty = (): Totals => ({ steps: 0, attempts: 0, retries: 0, workMs: 0, waitMs: 0, queueMs: 0, tokens: 0, cachedTokens: 0, costUsd: 0 });
 const addTo = (t: Totals, s: StepMetrics) => {
   t.steps++;
   t.attempts += s.attempts;
@@ -57,6 +62,7 @@ const addTo = (t: Totals, s: StepMetrics) => {
   t.waitMs += s.waitMs;
   t.queueMs += s.queueMs;
   t.tokens += s.tokens;
+  t.cachedTokens += s.cachedTokens;
   t.costUsd += s.costUsd;
 };
 
@@ -74,7 +80,7 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
   const open = new Map<string, StepMetrics & { waiting: Map<string, number>; queuedAt?: number; globalAt?: number; globalMs: number }>();
   const passes = new Map<string, number>();
   const queuedBefore = new Map<string, number>();
-  const supervisor = { tokens: 0, costUsd: 0 };
+  const supervisor = { tokens: 0, cachedTokens: 0, costUsd: 0 };
   for (const e of events) {
     const t = at(e) - t0;
     const nodeId = 'nodeId' in e ? e.nodeId : undefined;
@@ -92,7 +98,7 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
         passes.set(base, pass);
         const q = queuedBefore.get(base);
         queuedBefore.delete(base);
-        open.set(base, { key: `${base}#${pass}`, nodeId, path: [...(e.nodePath ?? [])], pass, startMs: t, endMs: t, workMs: 0, waitMs: 0, queueMs: q !== undefined ? Math.max(0, t - q) : 0, attempts: 0, retries: [], tokens: 0, costUsd: 0, waiting: new Map(), globalMs: 0 });
+        open.set(base, { key: `${base}#${pass}`, nodeId, path: [...(e.nodePath ?? [])], pass, startMs: t, endMs: t, workMs: 0, waitMs: 0, queueMs: q !== undefined ? Math.max(0, t - q) : 0, attempts: 0, retries: [], tokens: 0, cachedTokens: 0, costUsd: 0, waiting: new Map(), globalMs: 0 });
         break;
       }
       case 'agent.request':
@@ -121,10 +127,12 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
         break;
       case 'agent.usage':
         if (e.source) {
-          supervisor.tokens += e.inputTokens + e.outputTokens;
+          supervisor.tokens += fresh(e);
+          supervisor.cachedTokens += e.cachedTokens ?? 0;
           supervisor.costUsd += e.costUsd ?? 0;
         } else if (s) {
-          s.tokens += e.inputTokens + e.outputTokens;
+          s.tokens += fresh(e);
+          s.cachedTokens += e.cachedTokens ?? 0;
           s.costUsd += e.costUsd ?? 0;
         }
         break;
@@ -144,15 +152,16 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
   steps.sort((a, b) => a.startMs - b.startMs);
   const total = empty();
   const agents = new Map<Id, Totals & { agentId: Id }>();
-  const models = new Map<string, { model: string; tokens: number; costUsd: number }>();
+  const models = new Map<string, { model: string; tokens: number; cachedTokens: number; costUsd: number }>();
   for (const s of steps) {
     addTo(total, s);
     if (s.agentId) {
       const a = agents.get(s.agentId) ?? { ...empty(), agentId: s.agentId };
       addTo(a, s);
       agents.set(s.agentId, a);
-      const m = models.get(s.model ?? DEFAULT_MODEL_LABEL) ?? { model: s.model ?? DEFAULT_MODEL_LABEL, tokens: 0, costUsd: 0 };
+      const m = models.get(s.model ?? DEFAULT_MODEL_LABEL) ?? { model: s.model ?? DEFAULT_MODEL_LABEL, tokens: 0, cachedTokens: 0, costUsd: 0 };
       m.tokens += s.tokens;
+      m.cachedTokens += s.cachedTokens;
       m.costUsd += s.costUsd;
       models.set(m.model, m);
     }
@@ -172,6 +181,6 @@ function close(s: StepMetrics & { waiting: Map<string, number>; globalAt?: numbe
   let waitMs = s.waitMs;
   for (const from of s.waiting.values()) waitMs += now - from;
   const globalMs = s.globalMs + (s.globalAt !== undefined ? now - s.globalAt : 0);
-  const out: StepMetrics = { key: s.key, nodeId: s.nodeId, path: s.path, pass: s.pass, ...(s.agentId ? { agentId: s.agentId } : {}), ...(s.model && s.agentId ? { model: s.model } : {}), ...(s.status ? { status: s.status } : {}), startMs: s.startMs, endMs: s.endMs, workMs: Math.max(0, s.endMs - s.startMs - waitMs - globalMs), waitMs, queueMs: s.queueMs + globalMs, attempts: s.attempts, retries: s.retries, tokens: s.tokens, costUsd: s.costUsd };
+  const out: StepMetrics = { key: s.key, nodeId: s.nodeId, path: s.path, pass: s.pass, ...(s.agentId ? { agentId: s.agentId } : {}), ...(s.model && s.agentId ? { model: s.model } : {}), ...(s.status ? { status: s.status } : {}), startMs: s.startMs, endMs: s.endMs, workMs: Math.max(0, s.endMs - s.startMs - waitMs - globalMs), waitMs, queueMs: s.queueMs + globalMs, attempts: s.attempts, retries: s.retries, tokens: s.tokens, cachedTokens: s.cachedTokens, costUsd: s.costUsd };
   return out;
 }

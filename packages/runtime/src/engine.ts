@@ -1,4 +1,4 @@
-import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type MediaStore, type RunOptions } from '@orquestador/core';
+import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, observerMax, observerModel, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type MediaStore, type RunOptions } from '@orquestador/core';
 import { createDemoParts } from './demo';
 import type { AppResources } from './resources';
 
@@ -81,6 +81,11 @@ export function createEngineOrchestrator(ctx: EngineContext, engines: readonly A
         if (!chosen.verifyRun) throw new AgentError('El motor activo no sabe comprobar el resultado');
         return chosen.verifyRun(r, s);
       },
+      resolve: (r, s) => {
+        const chosen = current().decider;
+        if (!chosen.resolve) throw new AgentError('el motor activo no sabe decidir por ti.');
+        return chosen.resolve(r, s);
+      },
       // Sin consulta al modelo, la regla fija [R76.9].
       proposeMemory: async (r, s) => {
         const chosen = current().decider;
@@ -92,9 +97,12 @@ export function createEngineOrchestrator(ctx: EngineContext, engines: readonly A
         return chosen.transform(r, s);
       },
     };
+    // El Observador no ocupa plaza: si el proveedor está ocupado, su consulta falla y se apunta [R105.19].
+    const watching = current().decider.observe;
+    const observe: Pick<Decider, 'observe'> = watching ? { observe: (r, s) => watching.call(current().decider, r, s) } : {};
     const out: Record<string, unknown> = {};
     for (const [k, f] of Object.entries(d)) out[k] = (r: unknown, s: AbortSignal) => lim(s, async () => (f as (r: unknown, s: AbortSignal) => Promise<unknown>)(r, s));
-    return out as unknown as Decider;
+    return { ...out, ...observe } as unknown as Decider;
   };
   // Un subdiagrama es otro diagrama del proyecto en su última versión guardada [R33.7], o la de la copia de la
   // ejecución [R52.1].
@@ -156,5 +164,7 @@ export function runDefaultsFrom(settings: AppSettings): RunOptions {
     retry: { maxAttempts: 3, baseDelayMs: 1000, jitter: true },
     ...(settings.limits ? { limits: { ...settings.limits } } : {}),
     ...(settings.unanswered ? { unanswered: { ...settings.unanswered } } : {}),
+    // El modo desarrollador queda fijo al lanzar [R105.2].
+    ...(settings.developerMode ? { observe: { model: observerModel(settings), maxConsults: observerMax(settings), ...(settings.orchestratorCode ? { codeFolder: settings.orchestratorCode } : {}) } } : {}),
   };
 }

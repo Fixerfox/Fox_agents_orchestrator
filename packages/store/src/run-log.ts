@@ -26,6 +26,9 @@ export const RUN_META_VERSION = 1;
 /** Copia del diagrama tal como estaba al arrancar la ejecución (R35.16). */
 export const RUN_DIAGRAM_FILE = 'diagram.json';
 
+/** Copias de los subdiagramas que usa la ejecución, a cualquier profundidad [R104.1]. */
+export const RUN_SUBDIAGRAMS_FILE = 'subdiagrams.json';
+
 /** Escribe `events.jsonl` de forma incremental (una línea por evento) y mantiene `meta.json`. */
 export class RunLogWriter {
   private fd: number | undefined;
@@ -41,7 +44,7 @@ export class RunLogWriter {
 
   private constructor(
     private readonly runDir: string,
-    init: { runId: string; diagramId: string; order?: string; diagram?: Diagram },
+    init: { runId: string; diagramId: string; order?: string; diagram?: Diagram; copies?: readonly Diagram[] },
   ) {
     mkdirSync(runDir, { recursive: true });
     this.fd = openSync(path.join(runDir, 'events.jsonl'), 'a');
@@ -57,17 +60,24 @@ export class RunLogWriter {
       ...(init.diagram ? { diagramName: init.diagram.name } : {}),
     };
     if (init.diagram) atomicWriteSync(path.join(runDir, RUN_DIAGRAM_FILE), `${JSON.stringify(init.diagram, null, 2)}\n`);
+    if (init.copies?.length) {
+      try {
+        atomicWriteSync(path.join(runDir, RUN_SUBDIAGRAMS_FILE), `${JSON.stringify({ schemaVersion: 1, diagrams: init.copies }, null, 2)}\n`);
+      } catch {
+        // Sin la copia se verán los pasos de dentro como lista; la ejecución sigue [R104.1].
+      }
+    }
     this.writeMeta();
   }
 
   static attach(
     bus: EventBus,
     runDir: string,
-    init: { diagramId: string; order?: string; diagram?: Diagram },
+    init: { diagramId: string; order?: string; diagram?: Diagram; copies?: readonly Diagram[] },
   ): RunLogWriter {
     const writer = new RunLogWriter(runDir, { runId: bus.runId, ...init });
     writer.bus = bus;
-    writer.labelOf = diagramLabelOf(init.diagram);
+    writer.labelOf = diagramLabelOf(init.diagram, init.copies);
     // fromSeq 1: también recoge lo emitido antes de engancharse.
     const off = bus.subscribe((e) => writer.onEvent(e), { fromSeq: 1 });
     if (writer.finalized) off();
@@ -113,6 +123,7 @@ export class RunLogWriter {
     if (e.type === 'agent.usage') {
       this.meta.usage.inputTokens += e.inputTokens;
       this.meta.usage.outputTokens += e.outputTokens;
+      if (e.cachedTokens) this.meta.usage.cachedTokens = (this.meta.usage.cachedTokens ?? 0) + e.cachedTokens;
       this.meta.usage.costUsd += e.costUsd ?? 0;
       // Se guarda al momento: si la aplicación se cierra a medias, el uso de lo hecho no se pierde (R35.15).
       this.writeMeta();
@@ -216,6 +227,16 @@ export async function readRunDiagram(runDir: string): Promise<Diagram | null> {
   }
 }
 
+/** Copias de los subdiagramas de una ejecución; vacía si es anterior o el archivo no se entiende [R104.2]. */
+export async function readRunSubdiagrams(runDir: string): Promise<Diagram[]> {
+  try {
+    const file = JSON.parse(await fs.readFile(path.join(runDir, RUN_SUBDIAGRAMS_FILE), 'utf8')) as { diagrams?: Diagram[] };
+    return Array.isArray(file.diagrams) ? file.diagrams : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function readRunMeta(runDir: string): Promise<RunMeta> {
   return JSON.parse(await fs.readFile(path.join(runDir, 'meta.json'), 'utf8')) as RunMeta;
 }
@@ -314,10 +335,10 @@ export async function acceptRun(runDir: string, acceptance: RunAcceptance, now: 
 export async function appendRunEvent(runDir: string, body: Record<string, unknown>, now: Date = new Date()): Promise<void> {
   const meta = await readRunMeta(runDir);
   await appendEvent(runDir, meta.runId, body, now.toISOString());
-  const usage = body['usage'] as { inputTokens?: number; outputTokens?: number; costUsd?: number } | undefined;
+  const usage = body['usage'] as { inputTokens?: number; outputTokens?: number; cachedTokens?: number; costUsd?: number } | undefined;
   const sha = body['type'] === 'run.git.ended' && typeof body['sha'] === 'string' ? (body['sha'] as string) : undefined;
   if (sha) meta.git = { ...meta.git, toSha: sha };
-  const next = { ...meta, eventCount: meta.eventCount + 1, ...(usage ? { usage: { inputTokens: meta.usage.inputTokens + (usage.inputTokens ?? 0), outputTokens: meta.usage.outputTokens + (usage.outputTokens ?? 0), costUsd: meta.usage.costUsd + (usage.costUsd ?? 0) } } : {}) };
+  const next = { ...meta, eventCount: meta.eventCount + 1, ...(usage ? { usage: { inputTokens: meta.usage.inputTokens + (usage.inputTokens ?? 0), outputTokens: meta.usage.outputTokens + (usage.outputTokens ?? 0), costUsd: meta.usage.costUsd + (usage.costUsd ?? 0), ...(meta.usage.cachedTokens || usage.cachedTokens ? { cachedTokens: (meta.usage.cachedTokens ?? 0) + (usage.cachedTokens ?? 0) } : {}) } } : {}) };
   atomicWriteSync(path.join(runDir, 'meta.json'), `${JSON.stringify(next, null, 2)}\n`);
 }
 
@@ -356,12 +377,14 @@ export function startLoggedRun(
   diagram: Diagram,
   order: string | Payload,
   options?: RunOptions,
+  copies?: readonly Diagram[],
 ): { handle: RunHandle; logged: Promise<RunResult> } {
   const handle = orch.start(diagram, order, options);
   const writer = RunLogWriter.attach(handle.bus, project.paths.runDir(handle.runId), {
     diagramId: diagram.id,
     order: typeof order === 'string' ? order : order.text,
     diagram,
+    ...(copies ? { copies } : {}),
   });
   const logged = handle.result.then(async (result) => {
     await writer.done;

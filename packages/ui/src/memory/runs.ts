@@ -14,6 +14,7 @@ import {
   gitActionProblem,
   reviewDraftProblem,
   suggestBranchName,
+  templateIds,
   type Diagram,
   type GitAction,
   type ReviewInfo,
@@ -39,6 +40,21 @@ function defaultOrchestrator(saved: Map<string, Diagram>): Orchestrator {
       return structuredClone(d);
     },
   });
+}
+
+/** Copias de los subdiagramas a los que llega un diagrama [R104.1]. */
+function copiesOf(d: Diagram, saved: ReadonlyMap<string, Diagram>): Diagram[] {
+  const out = new Map<string, Diagram>();
+  const add = (from: Diagram) => {
+    for (const id of templateIds(from)) {
+      const sub = saved.get(id);
+      if (!sub || out.has(id)) continue;
+      out.set(id, structuredClone(sub));
+      add(sub);
+    }
+  };
+  add(d);
+  return [...out.values()];
 }
 
 /** Ejecuciones: lanzar y controlar, cola, entrada, resultados, correcciones y copias. */
@@ -116,7 +132,7 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
   let attSeq = 0;
   const launch = (d: Diagram, order: string, opts: RunOptions, files: string[] = []): { runId: string } => {
     const handle = orchestrator.start(d, files.length > 0 ? { text: order, files } : order, opts);
-    const entry: RunEntry = { handle, events: [], diagramId: d.id, subscribed: false, order, diagram: structuredClone(d) };
+    const entry: RunEntry = { handle, events: [], diagramId: d.id, subscribed: false, order, diagram: structuredClone(d), copies: copiesOf(d, saved) };
     runs.set(handle.runId, entry);
     handle.bus.subscribe(
       (e) => {
@@ -382,6 +398,10 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
       const r = run(runId);
       return r ? ok(r.handle.answer(questionId, text)) : missing();
     },
+    async delegateRun({ runId, questionId, cancel }) {
+      const r = run(runId);
+      return r ? ok(cancel ? r.handle.cancelDelegate(questionId) : r.handle.delegate(questionId)) : missing();
+    },
     async subscribeRun({ runId, fromSeq }) {
       const r = run(runId);
       const past = options.pastRuns?.find((p) => p.summary.runId === runId);
@@ -440,6 +460,10 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
       if (r) return ok(structuredClone(r.diagram));
       const past = options.pastRuns?.find((p) => p.summary.runId === runId);
       return past ? ok(past.diagram ? structuredClone(past.diagram) : null) : missing();
+    },
+    async runDiagrams(runId) {
+      const copies = run(runId)?.copies ?? options.pastRuns?.find((p) => p.summary.runId === runId)?.copies;
+      return ok(structuredClone(copies ?? []));
     },
     async pendingQuestions(runId) {
       const r = run(runId);

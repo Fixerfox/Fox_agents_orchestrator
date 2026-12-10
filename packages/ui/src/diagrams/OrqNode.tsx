@@ -2,6 +2,7 @@ import { PrLink } from '../common';
 import { AgentAvatar, AskFirstMark, HandMark, type AgentLook } from '../common';
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
 import { useState, type ReactNode } from 'react';
+import { insideAria, NodeInside, type InsideView } from './NodeInside';
 import { AlertTriangle, Bot, Box, Boxes, Braces, Check, CircleDashed, CircleSlash, Eye, FileCode, FileText, GitBranch, GitCommitHorizontal, GitFork, GitMerge, GitPullRequest, Image as ImageIcon, Loader2, MessageCircleQuestion, Minus, Play, Repeat2, ShieldAlert, ShieldCheck, Square, Trash2, Upload, X } from 'lucide-react';
 import { t, type LiveNodeStatus, type LoopInfo, type MessageKey, type ReviewInfo } from '@orquestador/editor';
 
@@ -53,6 +54,11 @@ export interface OrqNodeData extends Record<string, unknown> {
   onAlerts?: () => void;
   /** «Ampliar»: la vista previa en grande [R54.2]. */
   onOpenFile?: (path: string) => void;
+  /** Cómo va por dentro, si es un subdiagrama en una ejecución [R104.5]. */
+  inside?: InsideView;
+  /** «Ver por dentro» [R104.7] y saltar a un paso de dentro [R104.6]. */
+  onEnter?: () => void;
+  onGoTo?: (key: string) => void;
   /** Vista previa pequeña de un archivo, en la tarjeta junto al nodo [R54.2]. */
   renderPreview?: (path: string) => ReactNode;
 }
@@ -96,7 +102,7 @@ export function OrqNode({ data, selected }: NodeProps<OrqFlowNode>) {
       ? t('node.aria.problems', { kind, name: data.label, count })
       : t('node.aria', { kind, name: data.label });
   const withStatus = data.runStatus ? t('node.aria.status', { base, status: t(`node.status.${data.runStatus}` as MessageKey) }) : base;
-  const aria = [withStatus, data.look?.askFirst ? t('askfirst.mark') : '', data.asking ? t('hand.mark') : ''].filter(Boolean).join(', ');
+  const aria = [withStatus, data.inside ? insideAria(data.inside) : '', data.look?.askFirst ? t('askfirst.mark') : '', data.asking ? t('hand.mark') : ''].filter(Boolean).join(', ');
   const Icon = data.human ? Eye : KIND_ICON[data.kind];
   const StatusIcon = data.runStatus ? STATUS_ICON[data.runStatus] : undefined;
   const fixed = data.kind === 'entry' || data.kind === 'output';
@@ -107,6 +113,12 @@ export function OrqNode({ data, selected }: NodeProps<OrqFlowNode>) {
       role="group"
       tabIndex={0}
       aria-label={aria}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || !data.onEnter || e.target !== e.currentTarget) return;
+        e.preventDefault();
+        e.stopPropagation();
+        data.onEnter();
+      }}
       title={count > 0 ? data.problems.join('\n') : data.kind === 'loop' ? t('node.enter') : undefined}
     >
       {data.kind !== 'entry' && <Handle type="target" position={Position.Left} />}
@@ -131,6 +143,7 @@ export function OrqNode({ data, selected }: NodeProps<OrqFlowNode>) {
               <span className="orq-state">
                 <StatusIcon size={12} strokeWidth={1.5} aria-hidden="true" />
                 {t(`node.status.${data.runStatus}` as MessageKey)}
+                {data.inside && !data.inside.reused && <span className="orq-inside__count">{t('inside.count', { done: data.inside.done, total: data.inside.total })}</span>}
               </span>
             ) : (
               data.sub
@@ -158,9 +171,12 @@ export function OrqNode({ data, selected }: NodeProps<OrqFlowNode>) {
             ))}
           </span>
         )}
+        {(data.inside || data.onEnter) && <NodeInside view={data.inside} onGoTo={data.onGoTo} onEnter={data.onEnter} />}
         {data.note && <span className="orq-node__note">{data.note}</span>}
         {data.waits && <span className="orq-node__waits">{data.waits}</span>}
+        {/* Los avisos de dentro ya tienen su marca; la del propio paso se ve en «Supervisor». */}
         {data.alerts &&
+          !data.inside?.alerts &&
           (data.onAlerts ? (
             <button
               type="button"

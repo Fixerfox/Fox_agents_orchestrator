@@ -37,3 +37,24 @@ function subtitle(n: Diagram['nodes'][number], agentNames: Readonly<Record<strin
   }
   return undefined;
 }
+
+const CARD_W = 224;
+/** Alto de la tarjeta de un subdiagrama con lo que pasa dentro, más un respiro [R104.5]. */
+const INSIDE_H = 140;
+
+/**
+ * Cuánto separar las filas para que las tarjetas con lo de dentro no se tapen. Depende solo del diagrama, así que nada
+ * se mueve mientras se ejecuta, y conserva la forma que le dio la persona [R104.5].
+ */
+export function rowStretch(level: Diagram): number {
+  let factor = 1;
+  for (const a of level.nodes) {
+    if (a.kind !== 'subdiagram' || !a.position) continue;
+    for (const b of level.nodes) {
+      if (b === a || !b.position || Math.abs(a.position.x - b.position.x) >= CARD_W) continue;
+      const gap = b.position.y - a.position.y;
+      if (gap > 0 && gap < INSIDE_H) factor = Math.max(factor, INSIDE_H / gap);
+    }
+  }
+  return Math.min(2, factor);
+}

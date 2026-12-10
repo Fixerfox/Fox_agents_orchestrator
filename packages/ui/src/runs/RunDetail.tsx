@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { ArrowLeft, Play, Pause, Square } from 'lucide-react';
 import { correctionTargets, type RunEvent } from '@orquestador/core';
-import { type HistoryRow, type RunAction, defaultStep, t, formatDuration, filesByStep, stepFacts, type ToolMediaView } from '@orquestador/editor';
+import { type HistoryRow, type RunAction, observerView, defaultStep, t, formatDuration, filesByStep, stepFacts, type ToolMediaView } from '@orquestador/editor';
 import { CorrectionDialog } from './CorrectionDialog';
 import { PreviewThumb, PreviewDialog } from './Preview';
 import { Gallery } from './Gallery';
@@ -11,7 +11,9 @@ import type { InboxItem } from './useRunsIndex';
 import { FileViewer } from './RunFiles';
 import { RunDoneBanner } from './RunDoneBanner';
 import { useRunData } from './useRunData';
-import { StoppedActions, RunCanvas } from './RunSummary';
+import { StoppedActions } from './RunSummary';
+import { RunCanvas, type StepFocus } from './RunCanvas';
+import { NowList } from './NowList';
 import { type RunsScreenProps } from './runsTypes';
 import { SECTIONS, crumbSection, statusLabel } from './runFormat';
 import { type Btab } from './RunTabs';
@@ -28,12 +30,13 @@ export function RunDetail(
     now: () => number;
     control: (runId: string, a: RunAction) => void;
     answer: (i: InboxItem, text: string) => void;
+    delegate: (i: Pick<InboxItem, 'runId' | 'questionId'>, cancel: boolean) => void;
   },
 ) {
   /** Sube tras «Dar por bueno» para volver a leer la ejecución [R65.8]. */
   const [version, setVersion] = useState(0);
   const [accepting, setAccepting] = useState(false);
-  const d = useRunData(p.api, p.runId, p.main, p.row, p.index.loaded, p.now, version);
+  const d = useRunData(p.api, p.runId, p.main, p.row, p.index.loaded, p.now, version, p.agentNames);
   const [picked, setPickedRaw] = useState<string | undefined>(p.nav.step);
   /** Panel del paso plegado a una franja; elegir otro paso lo despliega [R68.3]. */
   const [folded, setFolded] = useState(false);
@@ -41,8 +44,19 @@ export function RunDetail(
     setPickedRaw(k);
     setFolded(false);
   }, []);
+  /** Paso al que se ha pedido ir: el lienzo entra en su nivel [R104.9][R104.11]. */
+  const [focus, setFocus] = useState<StepFocus | undefined>(p.nav.step ? { key: p.nav.step, n: 0 } : undefined);
+  const goTo = useCallback(
+    (key: string) => {
+      setPicked(key);
+      setFocus((f) => ({ key, n: (f?.n ?? 0) + 1 }));
+    },
+    [setPicked],
+  );
   /** Modal de la ejecución y la pestaña con la que se abre: «Resumen» si ya terminó y «Cronograma» mientras corre [R44.5]. */
   const [modal, setModal] = useState<Btab>();
+  /** Último hallazgo grave del Observador que ya se ha visto [R105.18]. */
+  const [seenGrave, setSeenGrave] = useState<string>();
   /** Paso desde el que se abrió la pestaña «Supervisor» [R60.36][R60.40]. */
   const [alertStep, setAlertStep] = useState<string>();
   const openSupervisor = useCallback((key?: string) => {
@@ -79,8 +93,16 @@ export function RunDetail(
   };
   const answerHere = (questionId: string, text: string) => p.answer({ runId: p.runId, questionId, nodeId: '', nodePath: [], text: '' }, text);
 
+  const observer = observerView(d.events);
+  const delegateHere = (questionId: string, cancel: boolean) => p.delegate({ runId: p.runId, questionId }, cancel);
+  // Lo último que respondió un agente por la persona, para los lectores de pantalla [R106.17].
+  const decided = running ? [...d.events].reverse().find((e): e is Extract<RunEvent, { type: 'agent.answer' }> => e.type === 'agent.answer' && !e.reused) : undefined;
+
   return (
     <div className="orq-run">
+      <p className="orq-sr" role="status">
+        {decided?.by === 'delegate' && t('delegate.announce', { step: label(decided.nodeId, decided.nodePath ?? []), text: decided.text, reason: decided.reason ?? '' })}
+      </p>
       <header className="orq-run__head">
         <button type="button" className="orq-btn orq-btn--small" onClick={() => p.onNav({ section: backId })}>
           <ArrowLeft size={14} aria-hidden="true" />
@@ -113,7 +135,7 @@ export function RunDetail(
         <div className="orq-run__asks">
           {live.pending.map((q) => (
             <div key={q.questionId} className="orq-run__banner">
-              <QuestionCard item={q} from={label(q.nodeId, q.nodePath)} agent={agentOf(q.nodeId, q.nodePath)} facts={stepFacts(d.events, q.nodeId, q.nodePath)} onOpenFile={setViewing} autoOpen onAnswer={(text) => answerHere(q.questionId, text)} />
+              <QuestionCard item={q} from={label(q.nodeId, q.nodePath)} agent={agentOf(q.nodeId, q.nodePath)} facts={stepFacts(d.events, q.nodeId, q.nodePath)} onOpenFile={setViewing} autoOpen onAnswer={(text) => answerHere(q.questionId, text)} onDelegate={(cancel) => delegateHere(q.questionId, cancel)} />
             </div>
           ))}
         </div>
@@ -127,6 +149,22 @@ export function RunDetail(
       {running && live.budgetWarning && !live.budgetReached && (
         <p className="orq-run__note" role="status">
           {t('run.budgetWarning', { pct: Math.round((live.budgetWarning.used / live.budgetWarning.max) * 100) })}
+        </p>
+      )}
+      {observer?.grave && observer.grave.id !== seenGrave && (
+        // Un hallazgo nuevo de gravedad alta avisa; los demás solo suben el número de la pestaña [R105.18].
+        <p className="orq-run__note" role="alert">
+          <strong>{t('obs.grave')}</strong> {observer.grave.title}{' '}
+          <button
+            type="button"
+            className="orq-btn orq-btn--small"
+            onClick={() => {
+              setSeenGrave(observer.grave!.id);
+              setModal('observations');
+            }}
+          >
+            {t('obs.grave.see')}
+          </button>
         </p>
       )}
       {d.accepted && (
@@ -181,9 +219,10 @@ export function RunDetail(
       {diagram && d.old && <p className="orq-run__note" role="note">{t('runs.oldDiagram')}</p>}
       <div className="orq-run__body">
         <div className="orq-run__left">
+          {running && <NowList events={d.events} live={live} label={label} now={d.nowValue} onGoTo={goTo} />}
           <div className="orq-run__canvas">
             {diagram ? (
-              <RunCanvas diagram={diagram} live={live} events={d.events} agentNames={p.agentNames} label={label} onSupervisor={openSupervisor} onMemory={() => setModal('memory')} onSelect={setPicked} onOpenFile={openPreview} previewCard={previewCard} />
+              <RunCanvas diagram={diagram} inner={d.inner} progress={d.progress} focus={focus} onGoTo={goTo} live={live} events={d.events} agentNames={p.agentNames} label={label} onSupervisor={openSupervisor} onMemory={() => setModal('memory')} onSelect={setPicked} onOpenFile={openPreview} previewCard={previewCard} />
             ) : (
               <p className="orq-runs2__empty">{diagram === null ? t('runs.noDiagram') : t('runs.loading')}</p>
             )}
@@ -204,13 +243,13 @@ export function RunDetail(
           {step && folded ? (
             <FoldedStep events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} onUnfold={() => setFolded(false)} />
           ) : step ? (
-            <NodePanel key={[...step.nodePath, step.nodeId].join('/')} events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} labelOf={(id) => label(id, step.nodePath)} onAnswer={answerHere} closed={!running} onOpenFile={setViewing} onPreview={openPreview} renderThumb={previewCard} renderMedia={mediaCard} renderGallery={galleryOf} onFold={() => setFolded(true)} onMemory={() => setModal('memory')} memoryTitles={memoryTitles} onMemoryEntry={setMemoryEntry} />
+            <NodePanel key={[...step.nodePath, step.nodeId].join('/')} events={d.events} live={live} nodeId={step.nodeId} nodePath={step.nodePath} label={label(step.nodeId, step.nodePath)} labelOf={(id) => label(id, step.nodePath)} onAnswer={answerHere} onDelegate={delegateHere} closed={!running} onOpenFile={setViewing} onPreview={openPreview} renderThumb={previewCard} renderMedia={mediaCard} renderGallery={galleryOf} onFold={() => setFolded(true)} onMemory={() => setModal('memory')} memoryTitles={memoryTitles} onMemoryEntry={setMemoryEntry} />
           ) : (
             <p className="orq-hint">{t('runs.step.none')}</p>
           )}
         </aside>
       </div>
-      {modal && <RunModalView data={d} api={p.api} runId={p.runId} initialTab={modal} focusAlert={alertStep} onClose={() => setModal(undefined)} onPick={(k) => (setModal(undefined), setPicked(k))} onExport={p.onExport} />}
+      {modal && <RunModalView onAsk={p.onAskAssistant && ((text, title) => (setModal(undefined), p.onAskAssistant!(text, title)))} data={d} api={p.api} runId={p.runId} initialTab={modal} focusAlert={alertStep} onClose={() => setModal(undefined)} onPick={(k) => (setModal(undefined), goTo(k))} onExport={p.onExport} />}
       {previewing && (
         // Vista previa en grande: archivos del paso, comparar con la anterior, ver cambios y pedir corrección [R54.5].
         <PreviewDialog
