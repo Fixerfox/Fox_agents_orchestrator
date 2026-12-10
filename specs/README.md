@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [105](105-modo-desarrollador.md) | Modo desarrollador: un Observador (Sonnet) que mira cada ejecución entera, apunta fallos y mejoras con pruebas en un documento del proyecto y opina sobre las preguntas pendientes, sin escribir ni decidir nada | M21a | Borrador |
 | [104](104-subdiagramas-en-vivo.md) | Ver por dentro un subdiagrama mientras se ejecuta: avance y pasos activos en el nodo, entrar en él con migas de pan, lista «Ahora mismo» con los pasos activos de todos los niveles, y copia de los subdiagramas usados en cada ejecución | M20a | Borrador |
 | [100](100-imagenes-y-3d.md) | Imágenes y 3D en la ejecución: visor 3D (glb, gltf, obj, stl) con three.js bajo demanda, imágenes que devuelven las herramientas MCP en la transcripción, pestaña «Galería», pista a los agentes con MCP, y resumen visual en HTML hecho por un agente en la Salida | M19a–M19b | Parcial (M19a) |
 | [099](099-revisiones-remotas.md) | Control de versiones, GitHub y GitLab: PR y MR con estado y comprobaciones en «Versiones», «Abrir PR» desde el visor y el asistente, conexión con `gh`/`glab` o con un token cifrado que solo viaja al servidor de origin | M18d | Implementada |
