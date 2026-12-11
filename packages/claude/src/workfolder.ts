@@ -249,6 +249,35 @@ export function namesFolder(command: string, folder: string, platform: NodeJS.Pl
   return text.includes(folder.toLowerCase().replaceAll('\\', '/'));
 }
 
+/**
+ * Órdenes de un comando (separadas por `;`, `&&`, `||` o saltos de línea) y, en cada una, los tramos de su tubería,
+ * sin las redirecciones a `/dev/null` [R108.4].
+ */
+export function commandStatements(command: string): string[][] {
+  return command
+    .replace(/\s*\d?>\s*\/dev\/null|\s*2>&1/g, '')
+    .split(/&&|\|\||[;\n]/)
+    .map((s) => s.split('|').map((p) => p.trim()).filter((p) => p !== ''))
+    .filter((s) => s.length > 0);
+}
+
+/**
+ * ¿Solo lee un comando que nombra la carpeta original? Cada orden que la nombra tiene que ser de solo lectura en toda
+ * su tubería, y ninguna puede entrar en ella con `cd` o `pushd`; las que no la nombran trabajan en la rama. Con
+ * variables o sustituciones no se puede saber a qué apuntan: no [R108.4].
+ */
+export async function onlyReadsOriginal(command: string, original: string): Promise<boolean> {
+  if (/[$`%]/.test(command)) return false;
+  for (const parts of commandStatements(command)) {
+    if (!parts.some((p) => namesFolder(p, original))) continue;
+    for (const p of parts) {
+      if (/(^|[\s(])(cd|pushd)(\s|$)/.test(p)) return false;
+      if (!(await classifyCommand(p, original, original, { readOnly: true })).safe) return false;
+    }
+  }
+  return true;
+}
+
 export function withIsolation(original: string | undefined, note: WritePolicyDeps['note'], inner: (tool: string, input: Record<string, unknown>) => Promise<PermissionResult>, root: string): (tool: string, input: Record<string, unknown>) => Promise<PermissionResult> {
   if (original === undefined) return inner;
   return async (tool, input) => {
@@ -264,7 +293,7 @@ export function withIsolation(original: string | undefined, note: WritePolicyDep
         return deny(ISOLATED_GIT_DENY);
       }
       // Un comando que nombra la carpeta original y no solo lee también rompería el aislamiento.
-      if (namesFolder(command, original) && !(await classifyCommand(command, original, original, { readOnly: true })).safe) {
+      if (namesFolder(command, original) && !(await onlyReadsOriginal(command, original))) {
         note?.({ kind: 'denied', path: command, reason: 'carpeta original de una rama en paralelo' });
         return deny(ISOLATED_DENY);
       }

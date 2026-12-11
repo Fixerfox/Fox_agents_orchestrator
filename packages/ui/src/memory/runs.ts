@@ -5,6 +5,8 @@ import {
   Orchestrator,
   approvedReviews,
   canResume,
+  NOTHING_TO_RESUME,
+  nothingToResume,
   correctionPlan,
   correctionTargets,
   resumePlan,
@@ -178,6 +180,7 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
       const events = live?.events ?? past!.events;
       const d = live?.diagram ?? past?.diagram ?? saved.get(past!.summary.diagramId);
       if (!d) return fail('not-found', 'No existe ese diagrama');
+      if (nothingToResume(d, events)) return fail('bad-request', NOTHING_TO_RESUME);
       const entryInput = events.find((e): e is Extract<RunEvent, { type: 'node.started' }> => e.type === 'node.started' && e.nodeId === 'entry' && !e.nodePath?.length)?.input?.text ?? live?.order ?? past?.summary.order ?? '';
       const r = launch(d, entryInput, { reuse: { fromRunId: runId, outputs: resumePlan(d, events), approvedReviews: approvedReviews(d, events) } });
       resumedBy.set(runId, r.runId);

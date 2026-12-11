@@ -150,3 +150,46 @@ describe('SPEC-073 · espacios de las ramas', () => {
     expect(git('worktree', 'list').split('\n').filter(Boolean)).toHaveLength(1);
   });
 });
+
+describe('SPEC-108 · espacios rescatados', () => {
+  it('[R108.6] al abrir se guarda el registro junto al espacio y al cerrar se borra', async () => {
+    const m = mgr();
+    const { space } = await m.open({ regionId: 'f', label: 'Web' });
+    const rec = JSON.parse(await r(`${space.dir}.json`)) as { runDir: string; label: string; base: [string, unknown][] };
+    expect(rec.runDir).toBe(runDir);
+    expect(rec.label).toBe('Web');
+    expect(rec.base.map(([rel]) => rel).sort()).toEqual(['a.txt', 'api.ts']);
+    await m.close(space);
+    expect(await exists(`${space.dir}.json`)).toBe(false);
+  });
+
+  it('[R108.7] al arrancar, lo cambiado de un espacio abierto se guarda en su ejecución antes de borrarlo', async () => {
+    const m = mgr();
+    const { space } = await m.open({ regionId: 'f', label: 'Web' });
+    const idle = await m.open({ regionId: 'f', label: 'Api' });
+    await w(join(space.dir, 'scripts', 'lint.sh'), 'echo lint');
+    await w(join(space.dir, 'a.txt'), 'A2');
+    await fs.rm(join(space.dir, 'api.ts'));
+    expect(await cleanupBranchSpaces(spaces, [])).toBe(2);
+    expect(await exists(space.dir)).toBe(false);
+    expect(await fs.readdir(spaces)).toEqual([]);
+    expect(await r(join(runDir, 'rescued', space.id, 'scripts', 'lint.sh'))).toBe('echo lint');
+    expect(await r(join(runDir, 'rescued', space.id, 'a.txt'))).toBe('A2');
+    expect(JSON.parse(await r(join(runDir, 'rescued', `${space.id}.json`)))).toMatchObject({ spaceId: space.id, label: 'Web', changed: ['a.txt', 'scripts/lint.sh'], deleted: ['api.ts'] });
+    // Sin cambios no se guarda nada.
+    expect(await exists(join(runDir, 'rescued', `${idle.space.id}.json`))).toBe(false);
+  });
+
+  it('[R108.9] reabierto con lo rescatado, se fusiona como cambio de la rama', async () => {
+    const seedDir = join(root, 'rescatado');
+    await w(join(seedDir, 'scripts', 'lint.sh'), 'echo lint');
+    const m = mgr();
+    const { space } = await m.open({ regionId: 'f', label: 'Web', seed: { dir: seedDir, deleted: ['a.txt'] } });
+    expect(await r(join(space.dir, 'scripts', 'lint.sh'))).toBe('echo lint');
+    expect(await exists(join(space.dir, 'a.txt'))).toBe(false);
+    const res = await m.merge(space);
+    expect(res.merged.sort()).toEqual(['a.txt', 'scripts/lint.sh']);
+    expect(await r(join(work, 'scripts', 'lint.sh'))).toBe('echo lint');
+    expect(await exists(join(work, 'a.txt'))).toBe(false);
+  });
+});

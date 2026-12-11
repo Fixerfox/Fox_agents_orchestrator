@@ -1,4 +1,4 @@
-import type { DeliverableSpec, Diagram, LibraryReader, Payload, RunAcceptance, RunEvent, RunMeta, RunRepository } from '@orquestador/core';
+import type { DeliverableSpec, Diagram, LibraryReader, Payload, RescuedSpace, RunAcceptance, RunEvent, RunMeta, RunRepository } from '@orquestador/core';
 import { RunError } from './errors';
 import type { LiveRuns } from './run-types';
 
@@ -12,6 +12,8 @@ export interface PastRun {
   events: RunEvent[];
   order: string | Payload;
   deliverable?: DeliverableSpec;
+  /** Lo rescatado de sus ramas sin juntar, por id de espacio [R108.7]. */
+  rescued?: Record<string, RescuedSpace>;
 }
 
 /** Ejecuciones guardadas y de esta sesión: listar, suscribirse, linaje y terminadas [R56.16]. */
@@ -51,7 +53,8 @@ export class RunHistory {
     const entry = events.find((e): e is Extract<RunEvent, { type: 'node.started' }> => e.type === 'node.started' && e.nodeId === entryId && !e.nodePath?.length);
     // El entregable con el que arrancó, aunque se hubiera cambiado solo para ella [R46.11].
     const started = events.find((e): e is Extract<RunEvent, { type: 'run.started' }> => e.type === 'run.started');
-    return { meta, diagram, events, order: entry?.input ?? meta.order ?? '', ...(started?.deliverable ? { deliverable: started.deliverable } : {}) };
+    const rescued = (await this.runs.readRescued?.(runId).catch(() => ({}))) ?? {};
+    return { meta, diagram, events, order: entry?.input ?? meta.order ?? '', ...(started?.deliverable ? { deliverable: started.deliverable } : {}), ...(Object.keys(rescued).length > 0 ? { rescued } : {}) };
   }
 
   /** Da por buena una ejecución fallida; exige un motivo y que no esté en marcha [R65.6]. */

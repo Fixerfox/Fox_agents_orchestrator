@@ -48,6 +48,15 @@ export function trailBody(past: RunEvent): EventBody {
 export const RESUMABLE_STATUSES = ['interrupted', 'failed', 'cancelled'] as const;
 export const canResume = (status: string, resumedBy?: string): boolean => (RESUMABLE_STATUSES as readonly string[]).includes(status) && !resumedBy;
 
+/** Por qué no se reanuda una ejecución que llegó entera a la salida [R108.5]. */
+export const NOTHING_TO_RESUME = 'Todos sus pasos terminaron: reanudarla repetiría el mismo resultado sin cambiar nada. Usa «Pedir corrección» para decir qué hay que cambiar.';
+
+/** ¿Llegó la ejecución a su salida? Entonces reanudarla no rehace nada [R108.5]. */
+export function nothingToResume(diagram: Diagram, events: readonly RunEvent[]): boolean {
+  const outputs = new Set(diagram.nodes.filter((n) => n.kind === 'output').map((n) => n.id));
+  return events.some((e) => e.type === 'node.finished' && e.status === 'succeeded' && (e.nodePath?.length ?? 0) === 0 && outputs.has(e.nodeId));
+}
+
 /**
  * Revisiones humanas del nivel principal que la ejecución aprobó (por el usuario o reutilizando una aprobación
  * anterior): en la siguiente no vuelven a preguntar la primera vez [R53.9].
@@ -93,4 +102,25 @@ export function composeCorrectionInput(args: { input: Payload; previous: Payload
     `### Lo que hay que corregir\n\n${args.text}`,
   ].join('\n\n');
   return { text, files: [...new Set([...args.input.files, ...args.previous.files, ...(args.files ?? [])])] };
+}
+
+/** Tipos de paso que trabajan con lo que reciben y deben saber de la corrección: agentes y subdiagramas [R108.1]. */
+const NOTIFIED = new Set(['agent', 'subdiagram']);
+
+/** Pasos del nivel principal que dependen del corregido y reciben el aviso de la corrección [R108.1]. */
+export function correctionDownstream(diagram: Diagram, targetId: Id): Set<Id> {
+  const after = downstreamOf(forwardEdges(diagram), targetId);
+  return new Set([...after].filter((id) => NOTIFIED.has(diagram.nodes.find((n) => n.id === id)?.kind ?? '')));
+}
+
+/** Entrada de un paso que depende del corregido: su entrada y lo que pidió corregir el usuario [R108.2]. */
+export function composeCorrectionNote(args: { input: Payload; step: string; text: string }): Payload {
+  const text = [
+    args.input.text,
+    '---',
+    '## Corrección pedida por el usuario en un paso anterior',
+    `El usuario revisó una ejecución anterior y pidió corregir el paso «${args.step}». Lo que recibes ya viene corregido. Ten en cuenta el cambio: tu entrega tiene que ser coherente con él y no repetir lo que el usuario pidió quitar o cambiar.`,
+    `### Lo que pidió corregir\n\n${args.text}`,
+  ].join('\n\n');
+  return { text, files: args.input.files };
 }

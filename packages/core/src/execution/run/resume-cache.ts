@@ -1,4 +1,5 @@
 import type { Payload } from '../../shared';
+import type { RescuedSpace } from '../branch-spaces';
 import type { RunEvent } from '../events';
 import { normalStepKey, type ReplayDecision } from '../replay-plan';
 import type { RunOptions } from '../run-types';
@@ -17,12 +18,19 @@ export class ResumeCache {
   private readonly answers: Map<string, ReplayAnswer[]>;
   private readonly interrupted: Map<string, { files: string[] }>;
   private readonly costs: Map<string, number>;
+  private readonly rescued: Map<string, RescuedSpace>;
   /** Corrección pendiente de aplicar a su paso [R53.8]. */
   private correction: RunOptions['correction'];
+  /** La corrección ya aplicada: la reciben después los pasos que dependen del corregido [R108.1]. */
+  private applied: { nodeId: string; text: string } | undefined;
   readonly reuseFrom: string | undefined;
   private readonly trail: Map<string, readonly RunEvent[]>;
 
-  constructor(options: Pick<RunOptions, 'reuse' | 'correction'>) {
+  /** Pasos que dependen del corregido y aún no han recibido el aviso [R108.1]. */
+  private readonly downstream: Set<string>;
+
+  constructor(options: Pick<RunOptions, 'reuse' | 'correction'>, downstream: Iterable<string> = []) {
+    this.downstream = new Set(downstream);
     const r = options.reuse;
     this.reuseFrom = r?.fromRunId;
     this.reusable = byKey(r?.outputs);
@@ -32,6 +40,7 @@ export class ResumeCache {
     this.answers = byKey(r?.answers);
     this.interrupted = byKey(r?.interrupted);
     this.costs = byKey(r?.costs);
+    this.rescued = new Map(Object.entries(r?.rescued ?? {}));
     this.correction = options.correction;
   }
 
@@ -48,7 +57,14 @@ export class ResumeCache {
     if (this.correction?.nodeId !== nodeId) return undefined;
     const c = this.correction;
     this.correction = undefined;
+    this.applied = { nodeId: c.nodeId, text: c.text };
     return c;
+  }
+
+  /** El aviso de la corrección para un paso que depende del corregido, una vez y tras aplicarla [R108.1][R108.3]. */
+  takeCorrectionNote(nodeId: string): { nodeId: string; text: string } | undefined {
+    if (!this.applied || !this.downstream.delete(nodeId)) return undefined;
+    return this.applied;
   }
 
   takeReused(key: string): Payload | undefined {
@@ -79,6 +95,17 @@ export class ResumeCache {
     const k = normalStepKey(key);
     const out = this.interrupted.get(k);
     this.interrupted.delete(k);
+    return out;
+  }
+
+  /** Lo rescatado de una rama sin juntar, para reabrirla con ello [R108.9]. */
+  hasRescued(region: string): boolean {
+    return this.rescued.has(region);
+  }
+
+  takeRescued(region: string): RescuedSpace | undefined {
+    const out = this.rescued.get(region);
+    this.rescued.delete(region);
     return out;
   }
 

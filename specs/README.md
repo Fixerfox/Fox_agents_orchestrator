@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [108](108-calidad-de-ejecuciones.md) | Calidad de las ejecuciones: la corrección llega a los pasos que dependen del corregido, las ramas en paralelo leen sus skills y la carpeta original, no se reanuda lo que llegó a la salida y el trabajo de las ramas de una ejecución cortada se rescata y se reutiliza al reanudar | M21c | Implementada |
 | [106](106-que-decida-un-agente.md) | «Que decida un agente» en las preguntas del Supervisor: un agente Sonnet lee la memoria, el diagrama y lo que entregó el paso, decide y responde con su motivo, o devuelve la pregunta si no le toca | M21b | Implementada |
 | [105](105-modo-desarrollador.md) | Modo desarrollador: un Observador (Sonnet) que mira cada ejecución entera, apunta fallos y mejoras con pruebas en un documento del proyecto y opina sobre las preguntas pendientes, sin escribir ni decidir nada | M21a | Implementada |
 | [104](104-subdiagramas-en-vivo.md) | Ver por dentro un subdiagrama mientras se ejecuta: avance y pasos activos en el nodo, entrar en él con migas de pan, lista «Ahora mismo» con los pasos activos de todos los niveles, y copia de los subdiagramas usados en cada ejecución | M20a | Implementada |

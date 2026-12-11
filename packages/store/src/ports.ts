@@ -4,6 +4,7 @@ import type { ProjectStore } from './project';
 import { MAX_INPUT_FILES } from './project-files';
 import { findConflict, findPreview, snapshotStep } from './previews';
 import { findMedia } from './media';
+import { readRescued } from './rescued';
 import { acceptRun, addFeedback, appendRunEvent, appendSupervisorCase, dismissInterruptedRun, listRuns, markCorrectedBy, markResumedBy, readRunDiagram, readRunLog, readRunSubdiagrams, startLoggedRun } from './run-log';
 
 /** El proyecto como `RunRepository` [R56.5]. */
@@ -16,6 +17,7 @@ export function runRepositoryOf(store: ProjectStore): RunRepository {
     readEvents: async (runId) => (await readRunLog(dir(runId))).events,
     readDiagram: (runId) => readRunDiagram(dir(runId)),
     readSubdiagrams: (runId) => readRunSubdiagrams(dir(runId)),
+    readRescued: (runId) => readRescued(dir(runId)),
     markResumedBy: (runId, by) => markResumedBy(dir(runId), by),
     markCorrectedBy: (runId, by) => markCorrectedBy(dir(runId), by),
     dismissInterrupted: (runId) => dismissInterruptedRun(dir(runId)),
