@@ -1,9 +1,9 @@
-# SPEC-109 · Ahorro de tokens en el motor: medir, continuar la sesión, dar los cambios y quitar lo que sobra
+# SPEC-109 · Ahorro de tokens: medir, continuar la sesión, dar los cambios, quitar lo que sobra, aprovechar la caché y no dividir lo que cabe en una sesión
 
-**Estado:** Propuesta · **Hito:** M21d · **Paquetes:** `core`, `claude`, `editor`, `ui` · **Rama:** `feature/109-ahorro-de-tokens`
+**Estado:** En curso · **Hito:** M21d · **Paquetes:** `core`, `claude`, `editor`, `ui` · **Rama:** `feature/109-ahorro-de-tokens`
 
 ## Propósito
-Gastar menos cuota en cada ejecución sin perder calidad, cambiando el motor y no los diagramas.
+Gastar menos cuota en cada ejecución sin perder calidad. La mayor parte se consigue cambiando el motor. El bloque G cambia cómo propone diagramas el asistente.
 
 Datos de partida, de una ejecución real de 6 agentes sobre un repositorio de plantillas CI/CD:
 - **Entrada:** 2,98 M tokens. El 88 % (2,63 M) se leyó de la caché; lo nuevo fueron 0,35 M. Salida: 0,06 M.
@@ -16,6 +16,11 @@ De ahí salen las palancas del motor:
 2. El paso siguiente recibe solo los nombres de los archivos y gasta turnos en orientarse (`ls`, `find`, leer archivos enteros).
 3. Las definiciones de herramientas van en cada turno, también las de MCP que duplican las propias. Además, lo que escribe un MCP de archivos no entra en el diff que revisa el Supervisor, y eso da falsas alarmas.
 4. La escritura en caché, la parte cara (1,25× la entrada), se suma a la «entrada» y no se ve por separado. Sin ese dato no se puede comprobar ningún ahorro.
+
+Mediciones del 12/12 con tareas pequeñas (anotadas en el borrador de la tarea rápida):
+- El mismo paso costó 0,115 $ con la caché fría y 0,073 $ con la caché templada: un 36 % menos.
+- En tareas que un agente resuelve de una pasada, el diagrama con varios pasos costó entre un 53 % y un 186 % más, sin mejorar la calidad.
+- El reparto en paralelo fue 1,8 veces más rápido y un 58 % más caro.
 
 ## Decisiones (12/12/2026)
 1. **Qué hacer en cada repetición de un paso.**
@@ -30,8 +35,16 @@ De ahí salen las palancas del motor:
    - *Primera:* quitarlos siempre.
    - *Revisión:* alguien puede necesitarlos de verdad, por ejemplo para escribir fuera de la carpeta con permisos propios.
    - *Segunda (elegida):* por defecto no se cargan sus herramientas duplicadas y la ficha del agente lo avisa. Se pueden mantener con una opción. Y lo que escriban dentro de la carpeta se registra igual que con Edit y Write.
-4. **Prompt propio en vez del de Claude Code.** Queda fuera: ahorraría por turno, pero se perdería calidad en el trabajo de los agentes.
-5. **Orden de trabajo.** Primero medir (A). Luego el registro de lo que escriben los MCP (R109.14), porque corrige un fallo. Después continuar la sesión (B), los cambios para el paso siguiente (C), las herramientas (D), las salidas largas (E) y el orden del prompt (F). Cada bloque se comprueba con una ejecución real y las cifras de A.
+4. **Cuándo repartir en varios agentes.**
+   - *Primera:* que el asistente reparta por especialidades, como hasta ahora.
+   - *Revisión:* en tareas de una pasada, repartir cuesta entre un 53 % y un 186 % más sin mejorar la calidad. Cada agente vuelve a cargar su contexto y a leer lo que hicieron los demás.
+   - *Segunda (elegida):* un solo agente por defecto. Se reparte solo con un motivo de la lista de R109.21, y la propuesta dice cuál.
+5. **Escalonar las ramas en paralelo.**
+   - *Primera:* arrancarlas siempre a la vez.
+   - *Revisión:* si arrancan a la vez con el mismo prefijo, todas escriben caché, que es la parte cara. Esperar a la primera retrasa unos segundos.
+   - *Segunda (elegida):* la primera rama arranca y las demás esperan a su primera respuesta, con un máximo de 10 segundos. Solo se hace si las ramas comparten prefijo, comprobado con los datos del bloque A: si no lo comparten, esperar no ahorra nada.
+6. **Prompt propio en vez del de Claude Code.** Queda fuera: ahorraría por turno, pero se perdería calidad en el trabajo de los agentes.
+7. **Orden de trabajo.** Primero medir (A). Luego el registro de lo que escriben los MCP (R109.14), porque corrige un fallo. Después un solo agente por defecto (G), que es lo que más ahorra y no toca el motor. Siguen continuar la sesión (B), los cambios para el paso siguiente (C), las herramientas (D), las salidas largas (E) y la caché (F). Cada bloque se comprueba con una ejecución real y las cifras de A.
 
 ## Requisitos
 
@@ -91,8 +104,31 @@ De ahí salen las palancas del motor:
   4. Lo de la ejecución y la carpeta: resumen de la carpeta, git, entregable y división.
 
   Se comprueba con R109.1: el segundo agente de una misma ejecución que arranca antes de que caduque la caché tiene lecturas de caché en su primer turno.
+- **R109.17** [M21d] El mensaje del usuario también va de lo estable a lo que cambia:
+  1. La tarea del paso y la petición original.
+  2. Su sitio en el flujo y el bucle.
+  3. La entrada recibida (la salida del paso anterior), los cambios de C y las respuestas.
+  4. La memoria de la ejecución y el intento anterior, al final.
+
+  Cambia R72.18: la memoria sigue en el mensaje del usuario y nunca en el prompt de sistema, pero va al final en vez de antes de la tarea.
+- **R109.18** [M21d] Escalonar las ramas en paralelo: si al empezar varias ramas a la vez sus prompts comparten prefijo (mismas herramientas y mismo prompt de sistema hasta lo del agente), la primera arranca sola y las demás esperan a su primera respuesta, con un máximo de 10 segundos. Esperar no gasta hueco de concurrencia de las que esperan ni cuenta para su tiempo máximo.
+- **R109.19** [M21d] El modelo no cambia sin motivo:
+  - Los reintentos y las continuaciones mantienen el modelo del intento anterior.
+  - El motor nunca cambia de modelo por su cuenta sin un evento que lo diga.
+  - El editor avisa cuando dos pasos seguidos del mismo agente usan modelos distintos, porque no comparten caché.
+
+### G · No dividir lo que cabe en una sesión
+- **R109.20** [M21d] El asistente, al crear un diagrama o al proponer la tarea rápida cuando exista, propone **un solo agente** por defecto. Sus instrucciones lo dicen y lo explican con las mediciones (entre un 53 % y un 186 % más de gasto sin mejor calidad).
+- **R109.21** [M21d] Solo reparte en varios pasos con uno de estos motivos, y dice cuál:
+  - Hay partes independientes que se pueden hacer en paralelo.
+  - Hacen falta permisos, herramientas o modelos distintos.
+  - Hace falta una revisión independiente que el usuario ha pedido.
+  - La tarea no cabe en una sesión: muchos archivos o pasos largos.
+- **R109.22** [M21d] Al proponer más de un agente, el asistente dice cuántos turnos extra supone repartir frente a hacerlo con uno solo, como estimación. La persona puede pedir «hazlo con un solo agente».
 
 ## Fuera de alcance
 - Sustituir el prompt de Claude Code por uno propio (decisión 4).
 - Cambios en el Supervisor (2 % del gasto) y en el texto que se pasa entre pasos (pequeño).
-- Cambiar diagramas o fichas de agentes de los proyectos.
+- Cambiar diagramas o fichas de agentes que ya existen en los proyectos.
+- Enseñar el gasto en dinero y qué cuenta el límite de tokens. Eso va en su propia spec, ahora un borrador que hay que renumerar porque el 105 ya está ocupado; ese borrador contradice la decisión 4 de la SPEC-107.
+- Reutilizar pasos entre ejecuciones nuevas («ejecutar reutilizando lo que no cambió»): queda para otra spec.
