@@ -1,4 +1,4 @@
-import { type AgentAdapter, AgentError, type AgentRequest, type AgentStreamEvent, type BlameCandidate, type Decider, type RouteCandidate, type TransformRequest, simulateTransform } from '../execution';
+import { type AgentAdapter, AgentError, type AgentRequest, type AgentStreamEvent, type BlameCandidate, type Decider, type PartialReason, type RouteCandidate, type TransformRequest, simulateTransform } from '../execution';
 import { type Id, KNOWLEDGE_KIND_OF, KNOWLEDGE_LIST_KEYS, type Payload } from '../shared';
 
 export interface MockAgentScript {
@@ -9,6 +9,10 @@ export interface MockAgentScript {
   tools?: { tool: string; input?: unknown; ok?: boolean; output?: string }[];
   usage?: { inputTokens: number; outputTokens: number; cachedTokens?: number; costUsd?: number };
   files?: string[];
+  /** Archivos que simula crear [R31.12]. */
+  created?: string[];
+  /** Archivos que simula cambiar con un comando o un MCP: su diff no está entero [R110.1]. */
+  partial?: { path: string; reason: PartialReason }[];
   /** Acciones que simula que le frenaron [R60.16]. */
   blocked?: string[];
   /** Lo que simula hacer en las ramas [R58.11]. */
@@ -107,6 +111,8 @@ export class MockAgent implements AgentAdapter {
       for (const r of required) yield { type: 'knowledge', ...r, via: 'inline', required: true };
       if (script.usage) yield { type: 'usage', ...script.usage };
       for (const path of script.files ?? []) yield { type: 'file', path };
+      for (const path of script.created ?? []) yield { type: 'file', path, change: 'created' };
+      for (const p of script.partial ?? []) yield { type: 'file_partial', ...p };
       for (const b of script.branches ?? []) yield { type: 'branch', ...b };
       for (const detail of script.blocked ?? []) yield { type: 'blocked', detail };
       for (const a of script.gitActions ?? []) yield { type: 'git_action', ...a };
@@ -144,6 +150,8 @@ export interface MockDeciderConfig {
   supervise?: NonNullable<Decider['supervise']>;
   judgeReview?: NonNullable<Decider['judgeReview']>;
   verifyRun?: NonNullable<Decider['verifyRun']>;
+  /** Sin esto, la revisión no se confirma leyendo [R110.4]. */
+  confirm?: NonNullable<Decider['confirm']>;
   resolve?: NonNullable<Decider['resolve']>;
   observe?: NonNullable<Decider['observe']>;
 }
@@ -179,6 +187,10 @@ export class MockDecider implements Decider {
 
   get verifyRun(): Decider['verifyRun'] {
     return this.config.verifyRun;
+  }
+
+  get confirm(): Decider['confirm'] {
+    return this.config.confirm;
   }
 
   get observe(): Decider['observe'] {

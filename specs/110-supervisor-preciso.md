@@ -1,6 +1,6 @@
 # SPEC-110 · Supervisor preciso: diff incompleto, confirmar antes de alarmar, fuera de alcance con peso y el contexto que le falta
 
-**Estado:** Propuesta · **Hito:** M21e · **Paquetes:** `core`, `claude`, `apps/desktop`, `editor`, `ui` · **Rama:** `feature/110-supervisor-preciso`
+**Estado:** Implementada · **Hito:** M21e · **Paquetes:** `core`, `claude`, `apps/desktop`, `editor`, `ui` · **Rama:** `feature/110-supervisor-preciso`
 
 ## Propósito
 Que el Supervisor solo pare o avise cuando hay un problema de verdad. Revisadas las alertas de 8 ejecuciones de un mismo diagrama (plantillas de CI/CD, 11-12/12/2026), acierta en lo grave y falla en los detalles:
@@ -47,8 +47,11 @@ Lo que no cambia: las comprobaciones deterministas (R75.4), el verificador opcio
   - con un máximo de 8 turnos;
   - y con la lista de problemas que hay que confirmar.
 
-  Se mantienen solo los problemas que confirma con un archivo y una línea leídos. Los demás pasan a «sin verificar», y la gravedad se recalcula con lo confirmado.
+  Se mantienen solo los problemas que confirma con un archivo y una línea leídos. Los que desmiente leyendo se descartan, y los demás pasan a «sin verificar». La gravedad se recalcula con lo confirmado: si no queda ninguno, el paso no se para ni avisa.
 - **R110.5** [M21e] La comprobación final de la ejecución (`verifyRun`) hace lo mismo antes de dar «no cumple»: confirma leyendo cada cosa que dice que falta, por ejemplo que un script que se llama no existe.
+  - Si todo queda desmentido, la ejecución cumple.
+  - Si se confirma algo, el motivo cita lo confirmado con su archivo y línea.
+  - Si no se pudo comprobar nada, el «no cumple» se mantiene, marcado «sin confirmar»: es la última red y no se relaja sin pruebas.
 - **R110.6** [M21e] La confirmación es gasto del Supervisor (`source: 'supervisor'`). Si falla o se corta, el veredicto se queda como el de hoy, marcado «sin confirmar».
 - **R110.7** [M21e] La alerta y la pregunta enseñan qué se confirmó, con su archivo y línea, y qué quedó sin verificar.
 
@@ -60,6 +63,8 @@ Lo que no cambia: las comprobaciones deterministas (R75.4), el verificador opcio
 - **R110.9** [M21e] El aviso `out-of-scope` solo sale en estos casos:
   - Toca archivos que otro paso declaró (R60.16) o creó antes en la ejecución. Gravedad `warning`.
   - Añade algo con peso que nadie pidió: un componente, una dependencia o un paso nuevo del flujo. Gravedad `info`.
+
+  Un motor que no dice los archivos ni el peso sigue avisando como antes.
 
 ### D · El contexto que le falta
 - **R110.10** [M21e] Si el paso trabajó en un espacio aislado, la revisión lo dice. Es lo normal en las ramas en paralelo: lo suyo se junta después con lo de las demás, y no es un problema.

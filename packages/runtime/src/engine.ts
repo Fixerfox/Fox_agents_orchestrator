@@ -1,4 +1,4 @@
-import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, observerMax, observerModel, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type MediaStore, type RunOptions } from '@orquestador/core';
+import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, observerMax, observerModel, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type ConfirmRequest, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type MediaStore, type RunOptions } from '@orquestador/core';
 import { createDemoParts } from './demo';
 import type { AppResources } from './resources';
 
@@ -81,6 +81,8 @@ export function createEngineOrchestrator(ctx: EngineContext, engines: readonly A
         if (!chosen.verifyRun) throw new AgentError('El motor activo no sabe comprobar el resultado');
         return chosen.verifyRun(r, s);
       },
+      // Solo si el motor sabe confirmar leyendo: si no, la revisión se queda como estaba [R110.6].
+      ...(current().decider.confirm ? { confirm: (r: ConfirmRequest, s: AbortSignal) => current().decider.confirm!(r, s) } : {}),
       resolve: (r, s) => {
         const chosen = current().decider;
         if (!chosen.resolve) throw new AgentError('el motor activo no sabe decidir por ti.');

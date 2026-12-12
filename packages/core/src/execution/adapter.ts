@@ -18,6 +18,8 @@ export interface ReportedUsage {
 }
 /** Cómo se cambió: con un comando, sin pasar por las herramientas de edición ni dejar copia [R55.3]. */
 export type FileVia = 'command';
+/** Por qué el diff de un archivo no está entero: lo cambió un comando o un MCP [R110.1]. */
+export type PartialReason = 'command' | 'mcp';
 
 export type AgentStreamEvent =
   | { type: 'token'; text: string }
@@ -37,6 +39,8 @@ export type AgentStreamEvent =
   | { type: 'session'; sessionId: string; resumed?: boolean }
   /** Archivo creado o modificado por el agente [R31.12]; `change` es opcional para adaptadores que no lo saben. */
   | { type: 'file'; path: string; change?: FileChange; /** Lo cambió un comando (sin copia) [R55.3]. */ via?: FileVia; /** Otro paso ejecutaba un comando a la vez en la misma carpeta: puede ser suyo [R107.6]. */ uncertain?: boolean }
+  /** Un comando o un MCP cambió este archivo en el paso: su diff no está entero [R110.1]. */
+  | { type: 'file_partial'; path: string; reason: PartialReason }
   | { type: 'result'; text: string; files?: string[] }
   /** Un elemento de conocimiento se ha entregado o usado en este intento [R36.13]. */
   | { type: 'knowledge'; kind: KnowledgeKind; id: Id; via: KnowledgeVia; required: boolean }
@@ -90,6 +94,10 @@ export interface ReviewEvidence {
   uncertain?: string[];
   /** Hallazgos del verificador, si lo hubo [R75.15]. */
   verification?: { met: boolean; findings: VerifyFinding[] };
+  /** Archivos con el diff incompleto y por qué [R110.1][R110.2]. */
+  partial?: { path: string; reason: PartialReason }[];
+  /** El paso trabajó en un espacio aislado de su rama [R110.10]. */
+  isolated?: boolean;
 }
 
 export interface SupervisorReview {
@@ -100,6 +108,8 @@ export interface SupervisorReview {
   falseAlarms?: string[];
   /** Evidencia de lo hecho [R75.7]. */
   evidence?: ReviewEvidence;
+  /** Lo que hicieron los pasos anteriores, según sus notas [R110.11]. */
+  previous?: string[];
   /** Lo que pidió la persona: es el criterio [R62.2]. */
   order?: string;
   /** Para qué sirve el agente según su ficha [R62.2]. */
@@ -122,8 +132,32 @@ export interface SupervisorVerdict {
   problems?: { text: string; evidence: string }[];
   summary: string;
   outOfScope?: string;
+  /** Archivos de lo que salió de lo pedido y si tiene peso (componente, dependencia, paso nuevo) [R110.9]. */
+  outOfScopeFiles?: string[];
+  outOfScopeHeavy?: boolean;
+  /** Lo que no pudo comprobar con lo que ve: no cuenta para la gravedad [R110.3]. */
+  unverified?: string[];
   /** Lo que el paso decidió por su cuenta, solo si lo dice o lo hace explícitamente [R72.10]. */
   decided?: string[];
+  usage?: TransformUsage;
+}
+
+/** Lo que hay que confirmar leyendo archivos antes de alarmar [R110.4][R110.5]. */
+export interface ConfirmRequest {
+  /** Paso revisado, o «la ejecución» en la comprobación final. */
+  step: string;
+  claims: { text: string; evidence: string }[];
+  /** Lo que entregó el paso, por si el problema está en sus palabras. */
+  output?: string;
+  /** Carpeta en la que mirar: la del paso o su espacio aislado; sin ella, la de trabajo. */
+  dir?: string;
+}
+
+/** Cada afirmación, confirmada o desmentida con un archivo y línea, o sin verificar [R110.4]. */
+export interface ConfirmVerdict {
+  confirmed: { text: string; where: string }[];
+  refuted: { text: string; where: string }[];
+  unverified: string[];
   usage?: TransformUsage;
 }
 
@@ -364,6 +398,8 @@ export interface Decider {
   supervise?(request: SupervisorReview, signal: AbortSignal): Promise<SupervisorVerdict>;
   /** ¿El resultado cumple lo que pidió la persona? [R62.9] */
   verifyRun?(request: RunVerification, signal: AbortSignal): Promise<RunVerdict>;
+  /** Confirma leyendo archivos lo que la revisión da por grave. Opcional [R110.4]. */
+  confirm?(request: ConfirmRequest, signal: AbortSignal): Promise<ConfirmVerdict>;
   /** Decide una pregunta del Supervisor porque la persona lo pide, con los archivos en solo lectura. Opcional [R106.4]. */
   resolve?(request: DelegateRequest, signal: AbortSignal): Promise<DelegateVerdict>;
   /** Revisa una ejecución con el proyecto en solo lectura y devuelve hallazgos. Opcional [R105.6]. */

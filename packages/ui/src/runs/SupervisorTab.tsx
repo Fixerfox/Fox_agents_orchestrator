@@ -117,6 +117,8 @@ export function SupervisorPanel({ watch, alerts, focus, onPick, onFeedback, stat
             <ShieldAlert size={16} aria-hidden="true" />
             <strong>{ruleTitle(a.rule)}</strong>
             {a.gravity && <span className={`orq-tag orq-gravity is-${a.gravity}`}>{t(`sup.gravity.${a.gravity}` as MessageKey)}</span>}
+            {/* Si se comprobó leyendo antes de avisar [R110.7]. */}
+            {a.confirmed !== undefined && <span className="orq-tag">{t(a.confirmed ? 'sup.confirmed' : 'sup.unconfirmed')}</span>}
             <span className="orq-hint">{[a.label, clock(a.at)].filter(Boolean).join(' · ')}</span>
           </summary>
           <p>{a.detail}</p>
