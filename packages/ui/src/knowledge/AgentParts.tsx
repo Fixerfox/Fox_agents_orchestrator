@@ -136,6 +136,15 @@ export function AgentCanPart({ draft, set, projectLevel }: Pick<AgentDraftProps,
           <input type="checkbox" role="switch" checked={draft.askFirst === true} onChange={(e) => set(e.target.checked ? { askFirst: true } : { askFirst: undefined })} />
         </label>
         <p className="orq-hint">{t(draft.askFirst ? 'agent.askFirst.on' : 'agent.askFirst.off')}</p>
+        {(draft.mcpIds?.length ?? 0) > 0 && (
+          <>
+            <label className="orq-switch">
+              <span className="orq-switch__label">{t('agent.keepFileMcp')}</span>
+              <input type="checkbox" role="switch" checked={draft.keepFileMcp === true} onChange={(e) => set(e.target.checked ? { keepFileMcp: true } : { keepFileMcp: undefined })} />
+            </label>
+            <p className="orq-hint">{t(draft.keepFileMcp ? 'agent.keepFileMcp.on' : 'agent.keepFileMcp.off')}</p>
+          </>
+        )}
       </section>
       <section className="orq-editor__side-sec" aria-label={t('agent.permissions')}>
         <h3>{t('agent.permissions')}</h3>

@@ -1,5 +1,6 @@
 import type { Id, Payload } from '../shared';
 import type { RescuedSpace } from './branch-spaces';
+import type { SessionRecord } from './sessions';
 import type { RunEvent } from './events';
 import { pathKey } from './replay';
 import { signatureOf, type ReplayAnswer } from './run/question-broker';
@@ -29,6 +30,8 @@ export interface ReplayPlan {
   costs: Record<string, number>;
   /** Ramas sin juntar cuyo espacio se rescató, por `ruta|región|pasos`: se reabren con lo rescatado [R108.9]. */
   rescued: Record<string, RescuedSpace>;
+  /** Última sesión de cada paso cortado, para continuarla [R109.7]. */
+  sessions: Record<string, SessionRecord>;
 }
 
 const TRAIL = new Set<RunEvent['type']>(['git.branch', 'git.action', 'file.produced', 'supervisor.note', 'supervisor.alert', 'memory.note']);
@@ -69,7 +72,7 @@ const WORK = new Set<RunEvent['type']>(['agent.request', 'transform.done', 'subd
  */
 export function replayPlan(events: readonly RunEvent[], rescued: Readonly<Record<string, RescuedSpace>> = {}): ReplayPlan {
   const keys = stepKeysOf(events);
-  const plan: ReplayPlan = { outputs: {}, trail: {}, decisions: {}, answers: {}, approvedReviews: [], interrupted: {}, costs: {}, rescued: {} };
+  const plan: ReplayPlan = { outputs: {}, trail: {}, decisions: {}, answers: {}, approvedReviews: [], interrupted: {}, costs: {}, rescued: {}, sessions: {} };
   const work = new Set<string>();
   const started = new Map<string, number>();
   const finished = new Map<string, number>();
@@ -148,6 +151,8 @@ export function replayPlan(events: readonly RunEvent[], rescued: Readonly<Record
     if ((finished.has(key) && ended.get(key) !== 'cancelled') || !work.has(key)) continue;
     const files = [...new Set(events.filter((e) => e.type === 'file.produced' && e.seq > seq && keys.get(e.seq) === key).map((e) => (e as Extract<RunEvent, { type: 'file.produced' }>).path))];
     plan.interrupted[key] = { files };
+    const s = [...events].reverse().find((e): e is Extract<RunEvent, { type: 'agent.session' }> => e.type === 'agent.session' && e.seq > seq && keys.get(e.seq) === key);
+    if (s) plan.sessions[key] = { sessionId: s.sessionId, ...(s.spaceId ? { spaceId: s.spaceId } : {}), ...(s.model ? { model: s.model } : {}), chain: 0 };
   }
   return plan;
 }

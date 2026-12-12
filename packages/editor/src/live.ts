@@ -57,7 +57,7 @@ export interface LiveView {
   reviews: Record<string, ReviewInfo>;
   /** Revisiones que acabaron por ⏱ Agotado, con su ruta [R34.18]. */
   exhausted: { nodeId: Id; nodePath: Id[] }[];
-  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** Leídos de la caché, ya incluidos en la entrada [R83.5]. */ cachedTokens?: number };
+  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** Leídos de la caché, ya incluidos en la entrada [R83.5]. */ cachedTokens?: number; /** Escritos en caché [R109.1]. */ cacheWriteTokens?: number };
   /** Lo mismo por paso, para sumar lo de dentro de un subdiagrama [R104.4]. */
   stepUsage?: Record<string, LiveView['usage']>;
   /** Pasos que no se ejecutaron: al reanudar se reutilizó lo de antes [R104.13]. */
@@ -232,6 +232,7 @@ export function deriveLive(events: readonly RunEvent[]): LiveView {
           u.outputTokens += e.outputTokens;
           u.costUsd += e.costUsd ?? 0;
           if (e.cachedTokens) u.cachedTokens = (u.cachedTokens ?? 0) + e.cachedTokens;
+          if (e.cacheWriteTokens) u.cacheWriteTokens = (u.cacheWriteTokens ?? 0) + e.cacheWriteTokens;
         }
         break;
       case 'node.reused':

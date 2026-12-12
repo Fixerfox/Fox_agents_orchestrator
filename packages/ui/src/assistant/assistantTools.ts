@@ -71,6 +71,7 @@ export async function storeAssistantSecret(host: AssistantHost, args: Record<str
 /** «Pregunta antes de actuar», icono y tono que pide el asistente [R39.2][R39.8]. */
 const lookOf = (args: Record<string, unknown>): Partial<AgentDefinition> => ({
   ...(args['askFirst'] === true ? { askFirst: true } : {}),
+  ...(args['keepFileMcp'] === true ? { keepFileMcp: true } : {}),
   ...(typeof args['icon'] === 'string' && args['icon'] ? { icon: args['icon'] as AgentDefinition['icon'] } : {}),
   ...(typeof args['tone'] === 'string' && args['tone'] ? { tone: args['tone'] as AgentDefinition['tone'] } : {}),
 });
@@ -241,6 +242,7 @@ export async function runAssistantTool(host: AssistantHost, name: string, args: 
         for (const k of ['skillIds', 'contextIds', 'mcpIds'] as const) if (strs(args[k])) next[k] = strs(args[k])!;
         Object.assign(next, lookOf(args));
         if (args['askFirst'] === false) delete next.askFirst;
+        if (args['keepFileMcp'] === false) delete next.keepFileMcp;
         must(await api.saveAgent(next));
         host.refresh();
         return { ok: true, summary: t('as.tool.updatedAgent', { name: next.name }), result: { id: next.id }, undo: async () => (must(await api.saveAgent(before)), host.refresh()) };

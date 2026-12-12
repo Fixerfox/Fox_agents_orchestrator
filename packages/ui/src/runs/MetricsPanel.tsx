@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react';
-import { runMetrics, type RunEvent } from '@orquestador/core';
-import { cachedHint, formatDuration, metricsCsv, t, tokensText } from '@orquestador/editor';
+import { contextPerTurn, runMetrics, type RunEvent } from '@orquestador/core';
+import { cacheLine, cachedHint, formatDuration, metricsCsv, t, tokensText } from '@orquestador/editor';
 import { downloadText } from '../common';
 import { money } from './runFormat';
 
@@ -20,6 +20,7 @@ export function MetricsPanel({ events, label, runId, agentName = (id) => id }: {
       <p className="orq-hint">
         {t('metrics.totals', { duration: secs(m.durationMs), work: secs(m.total.workMs), wait: secs(m.total.waitMs), queue: secs(m.total.queueMs), retries: m.total.retries })}
       </p>
+      {cacheLine(m.total) && <p className="orq-hint">{cacheLine(m.total)}</p>}
       <section aria-label={t('metrics.timeline')}>
         <h3>{t('metrics.timeline')}</h3>
         <ul className="orq-metrics__gantt">
@@ -54,6 +55,7 @@ export function MetricsPanel({ events, label, runId, agentName = (id) => id }: {
               <th className="is-num">{t('metrics.work')}</th>
               <th className="is-num">{t('metrics.wait')}</th>
               <th className="is-num">{t('runs.col.tokens')}</th>
+              <th className="is-num">{t('metrics.col.turns')}</th>
               <th className="is-num">{t('runs.col.cost')}</th>
             </tr>
           </thead>
@@ -68,6 +70,9 @@ export function MetricsPanel({ events, label, runId, agentName = (id) => id }: {
                 <td className="orq-mono is-num" title={cachedHint(a.cachedTokens)}>
                   {a.tokens.toLocaleString('es-ES')}
                 </td>
+                <td className="orq-mono is-num" title={a.turns > 0 ? t('metrics.perTurn', { n: contextPerTurn(a).toLocaleString('es-ES') }) : undefined}>
+                  {a.turns}
+                </td>
                 <td className="orq-mono is-num">{money(a.costUsd)}</td>
               </tr>
             ))}
@@ -77,6 +82,7 @@ export function MetricsPanel({ events, label, runId, agentName = (id) => id }: {
               <td className="orq-mono is-num" title={cachedHint(m.supervisor.cachedTokens)}>
                 {m.supervisor.tokens.toLocaleString('es-ES')}
               </td>
+              <td />
               <td className="orq-mono is-num">{money(m.supervisor.costUsd)}</td>
             </tr>
           </tbody>

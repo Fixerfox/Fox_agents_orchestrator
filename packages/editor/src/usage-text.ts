@@ -5,6 +5,8 @@ export interface TokenUsage {
   outputTokens: number;
   /** De la entrada, lo releído de la caché; falta en las ejecuciones de antes [R107.17]. */
   cachedTokens?: number;
+  /** De la entrada nueva, lo escrito en caché [R109.1]. */
+  cacheWriteTokens?: number;
 }
 
 /** Tokens de forma compacta: hasta 9.999 tal cual; después «433 k» o «1,2 M» [R83.6]. */
@@ -20,14 +22,14 @@ export function formatTokens(n: number): string {
  */
 export const newTokens = (u: TokenUsage): number => Math.max(0, u.inputTokens - (u.cachedTokens ?? 0)) + u.outputTokens;
 
-/** «7,1 M tokens · 53,7 M releídos de caché» a partir de las dos cifras [R107.15]. */
-export function tokensText(fresh: number, cached = 0): string {
-  const main = t('usage.tokens', { n: formatTokens(fresh) });
+/** «7,1 M tokens (2 M escritos en caché) · 53,7 M releídos de caché» [R107.15][R109.2]. */
+export function tokensText(fresh: number, cached = 0, written = 0): string {
+  const main = written > 0 ? `${t('usage.tokens', { n: formatTokens(fresh) })} ${t('usage.written', { n: formatTokens(written) })}` : t('usage.tokens', { n: formatTokens(fresh) });
   return cached > 0 ? `${main} · ${t('usage.cached', { n: formatTokens(cached) })}` : main;
 }
 
-/** Lo nuevo primero y lo releído de la caché aparte, porque cuesta mucho menos [R83.6][R107.15]. */
-export const usageText = (u: TokenUsage): string => tokensText(newTokens(u), u.cachedTokens);
+/** Lo nuevo primero, con lo escrito en caché, y lo releído aparte, porque cuesta mucho menos [R83.6][R107.15][R109.2]. */
+export const usageText = (u: TokenUsage): string => tokensText(newTokens(u), u.cachedTokens, u.cacheWriteTokens);
 
 /** Pista para una cifra suelta en una tabla, o nada si no hubo caché [R107.16]. */
 export const cachedHint = (cached: number | undefined): string | undefined => (cached ? t('usage.cached.more', { n: formatTokens(cached) }) : undefined);

@@ -43,7 +43,7 @@ async function profileOf(library: LibraryReader, id: Id, extra: KnowledgeExtra |
  */
 export function createEngineOrchestrator(ctx: EngineContext, engines: readonly AgentEngine[]): Orchestrator {
   const demo = createDemoParts();
-  const pick = (): Pick<AgentEngine, 'adapter' | 'decider'> => engines.find((e) => e.id === ctx.settings().engine) ?? demo;
+  const pick = (): Pick<AgentEngine, 'adapter' | 'decider' | 'sharedCache'> => engines.find((e) => e.id === ctx.settings().engine) ?? demo;
   /** Decisiones de un motor, con las opcionales que falten resueltas como siempre. */
   const deciderOf = (current: () => Pick<AgentEngine, 'adapter' | 'decider'>): Decider => {
     const conditions: Decider['conditions'] = (r, s) => {
@@ -115,7 +115,7 @@ export function createEngineOrchestrator(ctx: EngineContext, engines: readonly A
     // Cada ejecución fija el suyo al arrancar: cambiar Ajustes vale para las siguientes [R63.13].
     forRun: () => {
       const chosen = pick();
-      return { getAdapter: () => chosen.adapter, decider: deciderOf(() => chosen), review: () => chosen.decider.supervise !== undefined };
+      return { getAdapter: () => chosen.adapter, decider: deciderOf(() => chosen), review: () => chosen.decider.supervise !== undefined, ...(chosen.sharedCache ? { sharedCache: true } : {}) };
     },
     supervisor,
     ...(ctx.media ? { media: ctx.media } : {}),

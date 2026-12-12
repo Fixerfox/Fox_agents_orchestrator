@@ -9,6 +9,12 @@ export type AuthMode = 'claude-code' | 'api-key';
 export type Engine = 'simulated' | 'claude';
 
 /** Ajustes globales de la app [R23.1]. Nunca incluyen secretos. */
+/** Tope de la salida de los comandos que llega al modelo [R109.15]. */
+export const DEFAULT_OUTPUT_CHARS = 15_000;
+export const OUTPUT_CHARS_MIN = 2_000;
+export const OUTPUT_CHARS_MAX = 100_000;
+const isOutputChars = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= OUTPUT_CHARS_MIN && (v as number) <= OUTPUT_CHARS_MAX;
+
 export interface AppSettings {
   schemaVersion: number;
   authMode: AuthMode;
@@ -16,6 +22,8 @@ export interface AppSettings {
   defaultModel: string;
   maxParallel: number;
   defaultMaxTokens?: number;
+  /** Tope de la salida de un comando que llega al modelo, en caracteres; sin valor, 15.000 [R109.15]. */
+  commandOutputChars?: number;
   /** Permisos de los agentes del proyecto [R47.8]; sin valor, «sin preguntar nunca» [R51.1]. */
   permissions?: ProjectPermission;
   /**
@@ -143,6 +151,7 @@ export function validateSettings(s: unknown): FieldProblem[] {
   if (!(Number.isInteger(s.maxParallel) && (s.maxParallel as number) >= 1 && (s.maxParallel as number) <= LIMITS.maxParallel)) {
     out.push({ field: 'maxParallel', message: `Los agentes en paralelo van de 1 a ${LIMITS.maxParallel}` });
   }
+  if (s.commandOutputChars !== undefined && !isOutputChars(s.commandOutputChars)) out.push({ field: 'commandOutputChars', message: `El tope de la salida de los comandos va de ${OUTPUT_CHARS_MIN} a ${OUTPUT_CHARS_MAX} caracteres` });
   if (s.defaultMaxTokens !== undefined && !(Number.isInteger(s.defaultMaxTokens) && (s.defaultMaxTokens as number) > 0)) {
     out.push({ field: 'defaultMaxTokens', message: 'El límite de tokens debe ser un número entero mayor que cero' });
   }
@@ -181,6 +190,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
   if (known(raw.defaultModel)) out.defaultModel = raw.defaultModel as string;
   if (Number.isInteger(raw.maxParallel) && (raw.maxParallel as number) >= 1 && (raw.maxParallel as number) <= LIMITS.maxParallel) out.maxParallel = raw.maxParallel as number;
   if (Number.isInteger(raw.defaultMaxTokens) && (raw.defaultMaxTokens as number) > 0) out.defaultMaxTokens = raw.defaultMaxTokens as number;
+  if (isOutputChars(raw.commandOutputChars)) out.commandOutputChars = raw.commandOutputChars;
   if (typeof raw.supervisorReview === 'boolean') out.supervisorReview = raw.supervisorReview;
   if (typeof raw.isolateBranches === 'boolean') out.isolateBranches = raw.isolateBranches;
   if (typeof raw.claudeAutoMemory === 'boolean') out.claudeAutoMemory = raw.claudeAutoMemory;

@@ -23,8 +23,20 @@ export interface StepMetrics {
   /** Entrada nueva más salida; lo releído de la caché va aparte [R107.16]. */
   tokens: number;
   cachedTokens: number;
+  /** Lo escrito en caché [R109.1]. */
+  cacheWriteTokens: number;
+  /** Todo lo enviado al modelo, sumando cada turno [R109.2]. */
+  sentTokens: number;
+  /** Turnos de sus intentos [R109.2]. */
+  turns: number;
+  /** Intentos que continuaron la sesión del anterior y repeticiones que empezaron de cero [R109.3]. */
+  continued: number;
+  restarted: { reason: string }[];
   costUsd: number;
 }
+
+/** Contexto medio que se envía en cada turno: lo enviado entre los turnos [R109.2]. */
+export const contextPerTurn = (m: { sentTokens: number; turns: number }): number => (m.turns > 0 ? Math.round(m.sentTokens / m.turns) : 0);
 
 export interface Totals {
   steps: number;
@@ -36,6 +48,11 @@ export interface Totals {
   /** Entrada nueva más salida; lo releído de la caché va aparte [R107.16]. */
   tokens: number;
   cachedTokens: number;
+  cacheWriteTokens: number;
+  sentTokens: number;
+  turns: number;
+  continued: number;
+  restarted: number;
   costUsd: number;
 }
 
@@ -53,7 +70,7 @@ export interface RunMetrics {
 export const DEFAULT_MODEL_LABEL = 'predeterminado';
 
 const fresh = (e: { inputTokens: number; outputTokens: number; cachedTokens?: number }) => Math.max(0, e.inputTokens - (e.cachedTokens ?? 0)) + e.outputTokens;
-const empty = (): Totals => ({ steps: 0, attempts: 0, retries: 0, workMs: 0, waitMs: 0, queueMs: 0, tokens: 0, cachedTokens: 0, costUsd: 0 });
+const empty = (): Totals => ({ steps: 0, attempts: 0, retries: 0, workMs: 0, waitMs: 0, queueMs: 0, tokens: 0, cachedTokens: 0, cacheWriteTokens: 0, sentTokens: 0, turns: 0, continued: 0, restarted: 0, costUsd: 0 });
 const addTo = (t: Totals, s: StepMetrics) => {
   t.steps++;
   t.attempts += s.attempts;
@@ -63,6 +80,11 @@ const addTo = (t: Totals, s: StepMetrics) => {
   t.queueMs += s.queueMs;
   t.tokens += s.tokens;
   t.cachedTokens += s.cachedTokens;
+  t.cacheWriteTokens += s.cacheWriteTokens;
+  t.sentTokens += s.sentTokens;
+  t.turns += s.turns;
+  t.continued += s.continued;
+  t.restarted += s.restarted.length;
   t.costUsd += s.costUsd;
 };
 
@@ -98,12 +120,14 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
         passes.set(base, pass);
         const q = queuedBefore.get(base);
         queuedBefore.delete(base);
-        open.set(base, { key: `${base}#${pass}`, nodeId, path: [...(e.nodePath ?? [])], pass, startMs: t, endMs: t, workMs: 0, waitMs: 0, queueMs: q !== undefined ? Math.max(0, t - q) : 0, attempts: 0, retries: [], tokens: 0, cachedTokens: 0, costUsd: 0, waiting: new Map(), globalMs: 0 });
+        open.set(base, { key: `${base}#${pass}`, nodeId, path: [...(e.nodePath ?? [])], pass, startMs: t, endMs: t, workMs: 0, waitMs: 0, queueMs: q !== undefined ? Math.max(0, t - q) : 0, attempts: 0, retries: [], tokens: 0, cachedTokens: 0, cacheWriteTokens: 0, sentTokens: 0, turns: 0, continued: 0, restarted: [], costUsd: 0, waiting: new Map(), globalMs: 0 });
         break;
       }
       case 'agent.request':
         if (!s) break;
         if (e.kind === undefined) s.attempts++;
+        if (e.continued) s.continued++;
+        if (e.freshReason) s.restarted.push({ reason: e.freshReason });
         s.agentId ??= e.agentId;
         s.model ??= e.model ?? e.snapshot?.model ?? DEFAULT_MODEL_LABEL;
         if (s.globalAt !== undefined) {
@@ -133,6 +157,9 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
         } else if (s) {
           s.tokens += fresh(e);
           s.cachedTokens += e.cachedTokens ?? 0;
+          s.cacheWriteTokens += e.cacheWriteTokens ?? 0;
+          s.sentTokens += e.inputTokens;
+          s.turns += e.turns ?? 0;
           s.costUsd += e.costUsd ?? 0;
         }
         break;
@@ -181,6 +208,6 @@ function close(s: StepMetrics & { waiting: Map<string, number>; globalAt?: numbe
   let waitMs = s.waitMs;
   for (const from of s.waiting.values()) waitMs += now - from;
   const globalMs = s.globalMs + (s.globalAt !== undefined ? now - s.globalAt : 0);
-  const out: StepMetrics = { key: s.key, nodeId: s.nodeId, path: s.path, pass: s.pass, ...(s.agentId ? { agentId: s.agentId } : {}), ...(s.model && s.agentId ? { model: s.model } : {}), ...(s.status ? { status: s.status } : {}), startMs: s.startMs, endMs: s.endMs, workMs: Math.max(0, s.endMs - s.startMs - waitMs - globalMs), waitMs, queueMs: s.queueMs + globalMs, attempts: s.attempts, retries: s.retries, tokens: s.tokens, cachedTokens: s.cachedTokens, costUsd: s.costUsd };
+  const out: StepMetrics = { key: s.key, nodeId: s.nodeId, path: s.path, pass: s.pass, ...(s.agentId ? { agentId: s.agentId } : {}), ...(s.model && s.agentId ? { model: s.model } : {}), ...(s.status ? { status: s.status } : {}), startMs: s.startMs, endMs: s.endMs, workMs: Math.max(0, s.endMs - s.startMs - waitMs - globalMs), waitMs, queueMs: s.queueMs + globalMs, attempts: s.attempts, retries: s.retries, tokens: s.tokens, cachedTokens: s.cachedTokens, cacheWriteTokens: s.cacheWriteTokens, sentTokens: s.sentTokens, turns: s.turns, continued: s.continued, restarted: s.restarted, costUsd: s.costUsd };
   return out;
 }

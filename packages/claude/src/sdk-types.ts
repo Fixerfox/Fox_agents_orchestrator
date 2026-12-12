@@ -2,12 +2,16 @@
 export interface SdkMessage {
   type: string;
   subtype?: string;
-  message?: { content?: unknown };
+  message?: { id?: string; content?: unknown; /** Uso de esa llamada al modelo [R109.6]. */ usage?: { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number } };
+  /** Sesión del SDK; llega en el mensaje `system`/`init` [R109.4]. */
+  session_id?: string;
   error?: string;
   result?: string;
   is_error?: boolean;
   errors?: string[];
   total_cost_usd?: number;
+  /** Turnos del resultado [R109.2]. */
+  num_turns?: number;
   usage?: { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number };
   /** Mensaje `system`/`init`: herramientas y estado de los servidores MCP [R30.5]. */
   tools?: string[];
@@ -57,6 +61,8 @@ export interface ClaudeQueryOptions {
   env?: Record<string, string | undefined>;
   settingSources?: string[];
   persistSession?: boolean;
+  /** Sesión que se continúa [R109.5]. */
+  resume?: string;
   mcpServers?: Record<string, SdkMcpServer>;
   /** Ganchos del SDK; el asistente usa `PreToolUse` para no leer secretos [R29.8]. */
   hooks?: Partial<Record<'PreToolUse', { matcher?: string; hooks: PreToolUseHook[]; timeout?: number }[]>>;

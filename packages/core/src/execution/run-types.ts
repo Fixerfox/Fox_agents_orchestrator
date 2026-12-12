@@ -2,6 +2,7 @@ import type { RunEvent } from './events';
 import type { RetryConfig } from './run/retry-policy';
 import type { ReplayDecision } from './replay-plan';
 import type { RescuedSpace } from './branch-spaces';
+import type { SessionRecord } from './sessions';
 import type { DeliverableSpec } from '../diagrams';
 import type { RunGit } from './git-guard';
 import type { ObserveOptions } from './observer/types';
@@ -62,6 +63,8 @@ export interface RunOptions {
     costs?: Record<string, number>;
     /** Ramas sin juntar rescatadas, por `ruta|región|pasos`: se reabren con lo rescatado [R108.9]. */
     rescued?: Record<string, RescuedSpace>;
+    /** Última sesión de cada paso cortado, para continuarla [R109.7]. */
+    sessions?: Record<string, SessionRecord>;
   };
   /** Corregir: el paso del nivel principal que recibe la corrección y su entrega anterior [R53.8]. */
   correction?: {

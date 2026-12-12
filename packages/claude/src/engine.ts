@@ -8,6 +8,8 @@ import type { QueryFn } from './sdk-types';
 export function createClaudeEngine(env: ClaudeEnvironment, query: QueryFn): AgentEngine {
   return {
     id: 'claude',
+    // Las ramas que empiezan a la vez se escalonan para compartir la caché [R109.18].
+    sharedCache: true,
     adapter: new ClaudeAdapter(env, query),
     decider: new ClaudeDecider({ query, projectRoot: env.projectRoot, settings: env.settings, apiKey: env.apiKey, ...(env.workFolder ? { workFolder: () => env.workFolder!() } : {}), ...(env.appDataDir ? { appDataDir: env.appDataDir } : {}) }),
   };

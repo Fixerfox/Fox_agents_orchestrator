@@ -47,14 +47,14 @@ const fail = async (p: Promise<unknown>): Promise<AgentError> => {
 const run = (e: ClaudeEnvironment, q: QueryFn, r = req(), signal = new AbortController().signal) => collect(new ClaudeAdapter(e, q).run(r, signal));
 
 describe('SPEC-027 · adaptador de Claude', () => {
-  it('[R27.2][R22.10][R50.1][R50.3] el prompt de Claude Code lleva nombre, descripción, instrucciones; usa el modelo y los turnos del agente, la entrada del nodo y la configuración de Claude Code', async () => {
+  it('[R27.2][R22.10][R50.1][R50.3][R109.4] el prompt de Claude Code lleva nombre, descripción, instrucciones; usa el modelo y los turnos del agente, la entrada del nodo y la configuración de Claude Code', async () => {
     const { query, seen } = fake([ok()]);
     await run(env({}, {}, { maxTurns: 7 }), query, req({ previousAnswers: [{ question: '¿Estilo?', answer: 'Pixel art' }] }));
     const system = promptText(seen.options!.systemPrompt);
     expect(system).toContain('Pintor');
     expect(system).toContain('Dibuja');
     expect(system).toContain('Usa píxel art');
-    expect(seen.options).toMatchObject({ model: 'claude-opus-5-5', maxTurns: 7, cwd: '/proy', persistSession: false, settingSources: ['user', 'project', 'local'], strictMcpConfig: true });
+    expect(seen.options).toMatchObject({ model: 'claude-opus-5-5', maxTurns: 7, cwd: '/proy', persistSession: true, settingSources: ['user', 'project', 'local'], strictMcpConfig: true });
     expect(seen.options!.systemPrompt).toMatchObject({ type: 'preset', preset: 'claude_code' });
     expect(seen.prompt).toContain('Dibuja un héroe');
     expect(seen.prompt).toContain('boceto.png');
@@ -393,12 +393,13 @@ describe('SPEC-033 · conocimiento añadido en el adaptador', () => {
 });
 
 describe('SPEC-080 · su sitio en el flujo en el prompt', () => {
-  it('[R80.9] va en el mensaje del usuario, después de la memoria y antes de la tarea; el prompt de sistema no cambia', async () => {
+  it('[R80.9][R109.17] va en el mensaje del usuario, después de la tarea y antes de la entrada y la memoria; el prompt de sistema no cambia', async () => {
     const { buildUserPrompt } = await import('../src/prompt');
     const flow = '## Tu sitio en el flujo\n\nDespués de ti, tu salida la recibe:\n- La salida final de la ejecución.';
     const text = buildUserPrompt({ text: 'x', files: [] }, [], 'Pinta', [], undefined, '- Plan: hecho', undefined, flow);
-    expect(text.indexOf('## Memoria de la ejecución')).toBeLessThan(text.indexOf('## Tu sitio en el flujo'));
-    expect(text.indexOf('## Tu sitio en el flujo')).toBeLessThan(text.indexOf('Tu tarea en este paso:'));
+    expect(text.indexOf('Tu tarea en este paso:')).toBeLessThan(text.indexOf('## Tu sitio en el flujo'));
+    expect(text.indexOf('## Tu sitio en el flujo')).toBeLessThan(text.indexOf('Entrada recibida:'));
+    expect(text.indexOf('Entrada recibida:')).toBeLessThan(text.indexOf('## Memoria de la ejecución'));
     const systems: unknown[] = [];
     for (const f of [flow, undefined]) {
       const seen = { calls: 0 } as { options?: ClaudeQueryOptions; prompt?: string; calls: number };

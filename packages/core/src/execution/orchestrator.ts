@@ -20,6 +20,7 @@ import { QuestionBroker, unansweredPolicy, type PendingQuestion } from './run/qu
 import { realTimers } from './run/timers';
 import { ResumeCache } from './run/resume-cache';
 import { RetryPolicy } from './run/retry-policy';
+import { WarmGate } from './run/warm-gate';
 import { DECISION_TIMEOUT_MS, guardDecider } from './run/guarded-decider';
 import { RunAbort } from './run/run-abort';
 import { RunEmitter } from './run/run-emitter';
@@ -97,6 +98,7 @@ export class Orchestrator {
       ...(spaces ? { spaces } : {}),
       ...(this.deps.loopContext ? { loops: new Map() } : {}),
       ...(this.deps.checks?.runner ? { checkRunner: this.deps.checks.runner } : {}),
+      ...(this.deps.checks?.evidence ? { evidence: this.deps.checks.evidence } : {}),
       ...(this.deps.projectMemory ? { projectMemory: (agentId: Id) => this.deps.projectMemory!(runId, { diagramId: diagram.id, agentId }).catch(() => undefined) } : {}),
       ...(this.deps.checks?.agentChecks ? { agentChecks: (agentId: Id) => this.deps.checks!.agentChecks!(agentId, runId) } : {}),
       ...(this.deps.canWrite ? { canWrite: async (agentId: Id) => this.deps.canWrite!(agentId, runId) } : {}),
@@ -111,6 +113,8 @@ export class Orchestrator {
       decider: engine.decider,
       getAdapter: (agentId) => engine.getAdapter(agentId),
       labels,
+      sessions: new Map(),
+      ...('sharedCache' in engine && engine.sharedCache ? { warm: new WarmGate() } : {}),
       ...(this.deps.describeAgent ? { describeAgent: (agentId: Id) => this.deps.describeAgent!(agentId) } : {}),
       ...(this.deps.agentProfile ? { agentProfile: (agentId: Id, extra: KnowledgeExtra | undefined, run: Id) => this.deps.agentProfile!(agentId, extra, run) } : {}),
       ...(this.deps.resolveTemplate ? { resolveTemplate: (id: Id, version: number | 'latest', run?: Id) => this.deps.resolveTemplate!(id, version, run) } : {}),

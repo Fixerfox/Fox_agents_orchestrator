@@ -10,7 +10,7 @@ export interface RunMeta {
   finishedAt?: string;
   status: RunStatus | 'interrupted';
   reason?: string;
-  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** De la entrada, lo releído de la caché; falta en las ejecuciones de antes [R107.17]. */ cachedTokens?: number };
+  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** De la entrada, lo releído de la caché; falta en las ejecuciones de antes [R107.17]. */ cachedTokens?: number; /** Lo escrito en caché [R109.1]. */ cacheWriteTokens?: number };
   eventCount: number;
   /** Extracto de la orden, sin secretos. */
   order?: string;

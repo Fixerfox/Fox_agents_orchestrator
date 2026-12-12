@@ -8,7 +8,7 @@ export interface ObserverView {
   consults: number;
   max: number;
   /** Lo suyo, aparte de lo de la ejecución. */
-  usage: Required<TokenUsage>;
+  usage: Required<Omit<TokenUsage, 'cacheWriteTokens'>>;
   /** La última consulta que no se hizo, si después no hubo ninguna buena. */
   skipped?: { reason: ObserverSkip; detail?: string };
   /** El último hallazgo nuevo de gravedad alta [R105.18]. */

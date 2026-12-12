@@ -1,4 +1,4 @@
-import { AgentError, type AgentStreamEvent } from '@orquestador/core';
+import { AgentError, type AgentStreamEvent, type ReportedUsage } from '@orquestador/core';
 import { explainAssistantError, explainResult, scrub } from './errors';
 import type { SdkMessage } from './sdk-types';
 
@@ -37,6 +37,8 @@ function textOf(content: unknown): string {
 /** Traduce mensajes del SDK en eventos del orquestador, recordando qué herramienta es cada resultado [R27.5][R27.6]. */
 export class MessageMapper {
   private readonly tools = new Map<string, string>();
+  /** Contexto de la última llamada al modelo [R109.6]. */
+  private lastContext = 0;
   constructor(
     private readonly secret?: string,
     /** Presupuesto del intento, para decirlo si se pasa [R77.9]. */
@@ -46,12 +48,29 @@ export class MessageMapper {
   /** El uso de un resultado, aunque sea un error: lo gastado cuenta igual [R77.9]. */
   usageOf(msg: SdkMessage): AgentStreamEvent[] {
     if (msg.type !== 'result' || !msg.usage) return [];
-    return [usageEvent(msg)];
+    return [this.usage(msg)];
   }
 
+  /** Se continúa una sesión anterior: el evento `session` lo dice [R109.4]. */
+  resumed = false;
+  /** Lo que el SDK ya dio de la sesión que se continúa [R109.23]. */
+  previous: ReportedUsage | undefined;
+  /** Entrada de cada llamada de esta tanda, una vez por mensaje [R109.23]. */
+  private readonly calls = new Map<string, number>();
+
   map(msg: SdkMessage): AgentStreamEvent[] {
+    // La sesión del SDK, para poder continuarla en el siguiente intento [R109.4].
+    if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string' && msg.session_id) {
+      return [{ type: 'session', sessionId: msg.session_id, ...(this.resumed ? { resumed: true } : {}) }];
+    }
     if (msg.type === 'assistant') {
       if (msg.error) throw explainAssistantError(msg.error);
+      // Lo que ocupa el contexto en esta llamada: decide si conviene continuar la sesión [R109.6].
+      const u = msg.message?.usage;
+      if (u) {
+        this.lastContext = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+        this.calls.set(msg.message?.id ?? `#${this.calls.size}`, this.lastContext);
+      }
       const out: AgentStreamEvent[] = [];
       for (const b of asBlocks(msg.message?.content)) {
         if (b.type === 'text' && b.text) out.push({ type: 'token', text: scrub(b.text, this.secret) });
@@ -84,23 +103,74 @@ export class MessageMapper {
       if (msg.is_error || (msg.subtype && msg.subtype !== 'success')) throw explainResult(msg.subtype, msg.errors, msg.result, this.secret, this.maxBudgetUsd);
       if (typeof msg.result !== 'string') throw new AgentError('Claude terminó sin devolver un resultado.', false);
       const out: AgentStreamEvent[] = [];
-      if (msg.usage) out.push(usageEvent(msg));
+      if (msg.usage) out.push(this.usage(msg));
       out.push({ type: 'result', text: scrub(msg.result, this.secret) });
       return out;
     }
     return [];
   }
+
+  /**
+   * El uso del resultado. Al continuar una sesión, si su total vuelve a incluir lo ya contado (el de esta tanda se
+   * parece más a «total − lo anterior» que al total), se resta: así el presupuesto no cuenta dos veces [R109.23].
+   */
+  private usage(msg: SdkMessage): AgentStreamEvent {
+    const ev = usageEvent(msg, this.lastContext) as Extract<AgentStreamEvent, { type: 'usage' }>;
+    const p = this.previous;
+    // Sin restar, el evento ya es el total tal como lo dio el SDK.
+    if (!p || !cumulative(ev.inputTokens, p.inputTokens, [...this.calls.values()].reduce((a, b) => a + b, 0))) return ev;
+    const reported = reportedOf(ev);
+    const minus = (a: number | undefined, b: number | undefined) => Math.max(0, (a ?? 0) - (b ?? 0));
+    const cached = minus(ev.cachedTokens, p.cachedTokens);
+    const written = minus(ev.cacheWriteTokens, p.cacheWriteTokens);
+    const turns = minus(ev.turns, p.turns);
+    return {
+      type: 'usage',
+      reported,
+      ...(ev.lastContextTokens ? { lastContextTokens: ev.lastContextTokens } : {}),
+      inputTokens: minus(ev.inputTokens, p.inputTokens),
+      outputTokens: minus(ev.outputTokens, p.outputTokens),
+      ...(cached > 0 ? { cachedTokens: cached } : {}),
+      ...(written > 0 ? { cacheWriteTokens: written } : {}),
+      ...(turns > 0 ? { turns } : {}),
+      ...(ev.costUsd !== undefined ? { costUsd: minus(ev.costUsd, p.costUsd) } : {}),
+    };
+  }
+}
+
+/** Los totales de un evento de uso, tal como los dio el SDK [R109.23]. */
+export const reportedOf = (ev: Extract<AgentStreamEvent, { type: 'usage' }>): ReportedUsage => ({
+  inputTokens: ev.inputTokens,
+  outputTokens: ev.outputTokens,
+  ...(ev.cachedTokens ? { cachedTokens: ev.cachedTokens } : {}),
+  ...(ev.cacheWriteTokens ? { cacheWriteTokens: ev.cacheWriteTokens } : {}),
+  ...(ev.turns ? { turns: ev.turns } : {}),
+  ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}),
+});
+
+/**
+ * ¿El total del resultado incluye lo de la sesión anterior? Se compara con la entrada de las llamadas de esta tanda.
+ * Sin esa medida no se resta nada: contar de más para antes, contar de menos deja gastar de más [R109.23].
+ */
+export function cumulative(total: number, previous: number, thisRound: number): boolean {
+  if (thisRound <= 0 || previous <= 0 || total < previous) return false;
+  return Math.abs(total - previous - thisRound) < Math.abs(total - thisRound);
 }
 
 /** Uso de un resultado: la entrada es todo lo que lee Claude, también lo escrito y leído de la caché [R83.1][R83.2]. */
-function usageEvent(msg: SdkMessage): AgentStreamEvent {
+function usageEvent(msg: SdkMessage, lastContext = 0): AgentStreamEvent {
   const u = msg.usage ?? {};
   const cached = u.cache_read_input_tokens ?? 0;
+  const written = u.cache_creation_input_tokens ?? 0;
   return {
     type: 'usage',
-    inputTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + cached,
+    inputTokens: (u.input_tokens ?? 0) + written + cached,
     outputTokens: u.output_tokens ?? 0,
     ...(cached > 0 ? { cachedTokens: cached } : {}),
+    // Lo escrito en caché aparte: es la parte cara de la entrada [R109.1].
+    ...(written > 0 ? { cacheWriteTokens: written } : {}),
+    ...(typeof msg.num_turns === 'number' && msg.num_turns > 0 ? { turns: msg.num_turns } : {}),
+    ...(lastContext > 0 ? { lastContextTokens: lastContext } : {}),
     ...(typeof msg.total_cost_usd === 'number' ? { costUsd: msg.total_cost_usd } : {}),
   };
 }

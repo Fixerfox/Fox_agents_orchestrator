@@ -8,6 +8,7 @@ export * from './transform';
 export * from './deliverable';
 export * from './replay';
 export * from './resume';
+export * from './sessions';
 export * from './git-guard';
 export * from './git-view';
 export * from './git-review';
@@ -43,6 +44,6 @@ export { CHECK_DETAIL_CHARS, CHECK_RUN, CHECK_SKIP, UNAPPROVED, checkApprovalQue
 export { VERIFY_HEADING, parseVerification, verifyTask } from './run/verifier';
 export { EVIDENCE_DIFF_CHARS } from './run/supervisor';
 export { MAX_PROPOSALS, MEMORY_LOOKBACK_RUNS, applyProposal, markUsed, memorySignals, ruleProposals, withoutDiscarded, type MemoryProposal, type MemorySignal } from './memory-proposals';
-export { DEFAULT_MODEL_LABEL, runMetrics, type RunMetrics, type StepMetrics, type Totals } from './metrics';
+export { DEFAULT_MODEL_LABEL, contextPerTurn, runMetrics, type RunMetrics, type StepMetrics, type Totals } from './metrics';
 export { BUDGET_BRAKE, BUDGET_GO_ON, BUDGET_QUESTION, BUDGET_RAISE, BUDGET_SPENT, BUDGET_STOP, BUDGET_WARN } from './run/budget-tracker';
 export { TOKEN_GROUP_CHARS, TOKEN_GROUP_MS } from './run/run-emitter';

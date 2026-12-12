@@ -124,6 +124,7 @@ export class RunLogWriter {
       this.meta.usage.inputTokens += e.inputTokens;
       this.meta.usage.outputTokens += e.outputTokens;
       if (e.cachedTokens) this.meta.usage.cachedTokens = (this.meta.usage.cachedTokens ?? 0) + e.cachedTokens;
+      if (e.cacheWriteTokens) this.meta.usage.cacheWriteTokens = (this.meta.usage.cacheWriteTokens ?? 0) + e.cacheWriteTokens;
       this.meta.usage.costUsd += e.costUsd ?? 0;
       // Se guarda al momento: si la aplicación se cierra a medias, el uso de lo hecho no se pierde (R35.15).
       this.writeMeta();

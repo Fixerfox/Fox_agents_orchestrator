@@ -12,10 +12,14 @@ import type { Outcome, StepContext } from './handler';
 import { SharedSlot, pauseHold } from './agent-resources';
 import type { MemoryStats } from '../memory/memory-render';
 import { splitNote, NOTE_MAX } from '../memory/notes';
+import { pathKey } from '../replay';
+import { sessionPlan, type RepeatCause, type SessionRecord } from '../sessions';
 
 /** Lo que dura todos los intentos de un paso. */
 export interface AgentTurn {
   slot: Slot;
+  /** Avisa de la primera respuesta del modelo a las ramas que esperan la caché [R109.18]. */
+  warmed?: () => void;
   answered: AnsweredQuestion[];
   missing: KnowledgeRef[];
   /** Intentos ya hechos, para seguir contando al repetir por el reparto [R59.8]. */
@@ -39,6 +43,9 @@ export interface AgentTurn {
   replay?: { question: string; answer: string }[];
   /** Memoria del proyecto del paso, fija durante el paso [R76.14]. */
   projectMemory?: { text: string; ids: string[]; scopes?: string[] };
+  /** Sesión del último intento y lo que hay que decirle si se repite [R109.4][R109.5]. */
+  session?: SessionRecord;
+  followUp?: { cause: RepeatCause; text: string };
 }
 
 /** Traza vacía de un intento [R71.7]. */
@@ -97,6 +104,15 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
     ...(own && Object.keys(own).length > 0 ? { node: own } : {}),
   };
   turn.trace = newTrace(step.emitter.history().length + 1);
+  // Una repetición continúa la sesión anterior si su contexto sigue sirviendo [R109.5][R109.6].
+  const model = node.model ?? snapshot?.model;
+  const follow = turn.followUp;
+  turn.followUp = undefined;
+  // Un agente que no puede escribir es un revisor: juzga con ojos limpios [R109.5].
+  const independent = follow && node.agentId && step.canWrite ? !(await step.canWrite(node.agentId).catch(() => true)) : false;
+  const plan = follow ? sessionPlan(turn.session, { cause: follow.cause, ...(step.space ? { spaceId: step.space.id } : {}), ...(model ? { model } : {}), ...(independent ? { independent } : {}) }) : undefined;
+  const resume = plan && 'resume' in plan ? { sessionId: plan.resume, message: follow!.text, ...(turn.session?.reported ? { reported: turn.session.reported } : {}) } : undefined;
+  const chain = resume ? (turn.session?.chain ?? 0) + 1 : 0;
   step.emitter.emit(
     {
       type: 'agent.request',
@@ -104,6 +120,7 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
       agentId,
       attempt,
       input,
+      ...(resume ? { continued: true } : plan && 'fresh' in plan ? { freshReason: plan.fresh } : {}),
       ...(task ? { task } : {}),
       ...(node.model ? { model: node.model } : {}),
       ...(node.confirm ? { confirm: true } : {}),
@@ -179,7 +196,7 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
     );
   // En pausa, el paso queda retenido antes de su siguiente herramienta o al acabar su turno [R77.12][R77.13].
   const hold = pauseHold(step, node.id, path, watchdog);
-  const request = { nodeId: node.id, agentId, runId: step.emitter.runId, input, ...(task ? { task } : {}), ...(node.model ? { model: node.model } : {}), ...(node.confirm ? { confirm: true } : {}), ...(split ? { split } : {}), ...(git ? { git } : {}), ...(turn.memory ? { memory: turn.memory } : {}), ...(loop ? { loop } : {}), ...(turn.flow ? { flow: turn.flow } : {}), ...(turn.scope ? { scope: turn.scope } : {}), ...(deliverable ? { deliverable } : {}), ...(hasExtra ? { extra } : {}), ...(missing.length > 0 ? { missing } : {}), attempt, ask, previousAnswers: [...answered], ...(turn.previous ? { previousAttempt: turn.previous } : {}), ...(step.space ? { workspace: { dir: step.space.dir } } : {}), ...(turn.projectMemory ? { projectMemory: turn.projectMemory } : {}), ...(limits.maxCostUsd !== undefined ? { maxCostUsd: limits.maxCostUsd } : {}), whilePaused: (tool: string) => hold(tool) };
+  const request = { nodeId: node.id, agentId, runId: step.emitter.runId, input, ...(task ? { task } : {}), ...(node.model ? { model: node.model } : {}), ...(node.confirm ? { confirm: true } : {}), ...(split ? { split } : {}), ...(git ? { git } : {}), ...(turn.memory ? { memory: turn.memory } : {}), ...(loop ? { loop } : {}), ...(turn.flow ? { flow: turn.flow } : {}), ...(turn.scope ? { scope: turn.scope } : {}), ...(deliverable ? { deliverable } : {}), ...(hasExtra ? { extra } : {}), ...(missing.length > 0 ? { missing } : {}), attempt, ask, previousAnswers: [...answered], ...(turn.previous ? { previousAttempt: turn.previous } : {}), ...(step.space ? { workspace: { dir: step.space.dir } } : {}), ...(resume ? { resume } : {}), ...(turn.projectMemory ? { projectMemory: turn.projectMemory } : {}), ...(limits.maxCostUsd !== undefined ? { maxCostUsd: limits.maxCostUsd } : {}), whilePaused: (tool: string) => hold(tool) };
 
   // Misma acción seguida sin cambiar archivos [R70.10][R70.11].
   let lastSig = '';
@@ -209,6 +226,11 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
       if (next.done) break;
       const ev = next.value;
       if (timedOut) throw timeoutError();
+      // Con la primera respuesta del modelo la caché ya está llena: las ramas que esperaban pueden empezar [R109.18].
+      if (turn.warmed && (ev.type === 'token' || ev.type === 'tool_call' || ev.type === 'usage' || ev.type === 'result')) {
+        turn.warmed();
+        turn.warmed = undefined;
+      }
       if (ev.type === 'tool_call') watchdog.activity('tool_call', ev.tool);
       else if (ev.type === 'tool_result') watchdog.activity('tool_result', ev.tool);
       else watchdog.activity('other');
@@ -243,9 +265,20 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
           step.emitter.emit({ type: 'knowledge.unmet', nodeId: node.id, attempt, kind: ev.kind, id: ev.id }, path);
           break;
         case 'usage':
-          step.emitter.emit({ type: 'agent.usage', nodeId: node.id, inputTokens: ev.inputTokens, outputTokens: ev.outputTokens, ...(ev.cachedTokens ? { cachedTokens: ev.cachedTokens } : {}), ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}) }, path);
+          step.emitter.emit({ type: 'agent.usage', nodeId: node.id, inputTokens: ev.inputTokens, outputTokens: ev.outputTokens, ...(ev.cachedTokens ? { cachedTokens: ev.cachedTokens } : {}), ...(ev.cacheWriteTokens ? { cacheWriteTokens: ev.cacheWriteTokens } : {}), ...(ev.turns ? { turns: ev.turns } : {}), ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}) }, path);
           step.budget.add(ev.inputTokens, ev.outputTokens, ev.costUsd);
+          if (turn.session && ev.lastContextTokens) turn.session.lastContext = ev.lastContextTokens;
+          // Sin `reported`, el evento ya es el total del SDK [R109.23].
+          if (turn.session) turn.session.reported = ev.reported ?? { inputTokens: ev.inputTokens, outputTokens: ev.outputTokens, ...(ev.cachedTokens ? { cachedTokens: ev.cachedTokens } : {}), ...(ev.cacheWriteTokens ? { cacheWriteTokens: ev.cacheWriteTokens } : {}), ...(ev.turns ? { turns: ev.turns } : {}), ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}) };
           break;
+        case 'session': {
+          // La sesión del intento, para continuarla si se repite [R109.4]; si no se pudo continuar, cuenta de cero.
+          const resumed = ev.resumed === true && resume !== undefined;
+          turn.session = { sessionId: ev.sessionId, ...(step.space ? { spaceId: step.space.id } : {}), ...(model ? { model } : {}), chain: resumed ? chain : 0 };
+          step.sessions?.set(pathKey(path, node.id), turn.session);
+          step.emitter.emit({ type: 'agent.session', nodeId: node.id, sessionId: ev.sessionId, ...(model ? { model } : {}), ...(step.space ? { spaceId: step.space.id } : {}), ...(resumed ? { resumed: true } : {}) }, path);
+          break;
+        }
         case 'file':
           // Un archivo creado y luego retocado sigue contando como creado [R31.12].
           {

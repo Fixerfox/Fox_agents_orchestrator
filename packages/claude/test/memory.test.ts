@@ -35,13 +35,15 @@ describe('SPEC-072 · la memoria en el motor de Claude', () => {
     expect((await promptsOf('Resumen de los pasos:\n- a: x')).system).toContain(NOTE_RULE);
   });
 
-  it('[R72.18] la memoria va en el mensaje del usuario, antes de la tarea, y el prompt de sistema no cambia', async () => {
+  it('[R72.18][R109.17] la memoria va en el mensaje del usuario, al final, y el prompt de sistema no cambia', async () => {
     const one = await promptsOf('Resumen de los pasos:\n- a: uno', 'Solo el cielo');
     const two = await promptsOf('Decisiones de la persona:\n- b preguntó «¿x?» → «y»\n\nResumen de los pasos:\n- b: dos', 'Solo el cielo');
     expect(one.system).toBe(two.system);
     expect(one.system).not.toContain('<memoria>');
     expect(one.user).toContain('<memoria>\nResumen de los pasos:\n- a: uno\n</memoria>');
-    expect(one.user.indexOf('</memoria>')).toBeLessThan(one.user.indexOf('Solo el cielo'));
+    expect(one.user.indexOf('Solo el cielo')).toBeLessThan(one.user.indexOf('<memoria>'));
+    expect(one.user.indexOf('Pinta el cielo')).toBeLessThan(one.user.indexOf('<memoria>'));
+    expect(one.user.trimEnd().endsWith('</memoria>')).toBe(true);
   });
 
   it('[R72.10] la revisión pide y lee lo que el paso decidió: hasta 3, de 160 caracteres', async () => {

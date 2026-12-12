@@ -6,6 +6,16 @@ import type { ObserverReport, ObserverRequest } from './observer/types';
 import type { MemoryProposal, MemorySignal } from './memory-proposals';
 
 export type FileChange = 'created' | 'modified';
+
+/** Totales de uso de una sesión tal como los da el SDK [R109.23]. */
+export interface ReportedUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens?: number;
+  cacheWriteTokens?: number;
+  turns?: number;
+  costUsd?: number;
+}
 /** Cómo se cambió: con un comando, sin pasar por las herramientas de edición ni dejar copia [R55.3]. */
 export type FileVia = 'command';
 
@@ -22,7 +32,9 @@ export type AgentStreamEvent =
   /** Acción frenada antes de ocurrir [R60.16]. */
   | { type: 'blocked'; detail: string }
   /** `cachedTokens`: lo leído de la caché, ya incluido en `inputTokens` [R83.2]. */
-  | { type: 'usage'; inputTokens: number; outputTokens: number; cachedTokens?: number; costUsd?: number }
+  | { type: 'usage'; inputTokens: number; outputTokens: number; cachedTokens?: number; /** Escrito en caché, ya incluido en `inputTokens` [R109.1]. */ cacheWriteTokens?: number; /** Turnos del intento [R109.2]. */ turns?: number; /** Contexto del último turno [R109.6]. */ lastContextTokens?: number; costUsd?: number; /** Totales tal como los dio el SDK, antes de restar lo ya contado de la sesión [R109.23]. */ reported?: ReportedUsage }
+  /** Sesión del motor en la que trabaja el intento; `resumed`: continúa la anterior [R109.4]. */
+  | { type: 'session'; sessionId: string; resumed?: boolean }
   /** Archivo creado o modificado por el agente [R31.12]; `change` es opcional para adaptadores que no lo saben. */
   | { type: 'file'; path: string; change?: FileChange; /** Lo cambió un comando (sin copia) [R55.3]. */ via?: FileVia; /** Otro paso ejecutaba un comando a la vez en la misma carpeta: puede ser suyo [R107.6]. */ uncertain?: boolean }
   | { type: 'result'; text: string; files?: string[] }
@@ -238,6 +250,8 @@ export interface AgentRequest {
   previousAttempt?: PreviousAttempt;
   /** Espacio aislado de la rama en paralelo: carpeta de trabajo y raíz de escritura del paso [R73.8]. */
   workspace?: { dir: string };
+  /** Continuar la sesión anterior enviando solo `message`; si no se puede, el motor arranca de cero con todo [R109.5]. */
+  resume?: { sessionId: string; message: string; /** Lo que el SDK ya dio de esa sesión: si su total lo vuelve a incluir, se resta [R109.23]. */ reported?: ReportedUsage };
   /** Verificador: puede ejecutar comandos pero no editar archivos [R75.14]. */
   verify?: boolean;
   /** Memoria del proyecto del paso: el texto del prompt, qué entradas lleva y de qué ámbitos [R76.14][R76.15]. */
