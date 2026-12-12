@@ -64,7 +64,12 @@ export interface RunMetrics {
   byModel: { model: string; tokens: number; cachedTokens: number; costUsd: number }[];
   /** Lo del Supervisor, el juez y las decisiones, aparte [R77.17]. */
   supervisor: { tokens: number; cachedTokens: number; costUsd: number };
+  /** Avisos de las revisiones: cuántos hubo, cuántos se confirmaron leyendo y cuántos marcó la persona como falsos [R110.12]. */
+  reviews: { alerts: number; confirmed: number; falseAlarms: number };
 }
+
+/** Reglas de los avisos que salen de una revisión con IA [R110.12]. */
+export const REVIEW_RULES: readonly string[] = ['ai-review', 'requirements-unmet', 'out-of-scope'];
 
 /** Modelo sin elegir en el paso ni en la ficha: el de Ajustes. */
 export const DEFAULT_MODEL_LABEL = 'predeterminado';
@@ -103,7 +108,15 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
   const passes = new Map<string, number>();
   const queuedBefore = new Map<string, number>();
   const supervisor = { tokens: 0, cachedTokens: 0, costUsd: 0 };
+  const reviews = { alerts: 0, confirmed: 0, falseAlarms: 0 };
+  const reviewed = new Set<number>();
   for (const e of events) {
+    if (e.type === 'supervisor.alert' && REVIEW_RULES.includes(e.rule)) {
+      reviewed.add(e.seq);
+      reviews.alerts++;
+      if (e.confirmed) reviews.confirmed++;
+    }
+    if (e.type === 'supervisor.feedback' && e.verdict === 'false-alarm' && reviewed.has(e.alertSeq)) reviews.falseAlarms++;
     const t = at(e) - t0;
     const nodeId = 'nodeId' in e ? e.nodeId : undefined;
     if (nodeId === undefined) continue;
@@ -200,6 +213,7 @@ export function runMetrics(events: readonly RunEvent[]): RunMetrics {
     byAgent: [...agents.values()].sort((a, b) => b.costUsd - a.costUsd || b.workMs - a.workMs),
     byModel: [...models.values()].sort((a, b) => b.costUsd - a.costUsd),
     supervisor,
+    reviews,
   };
 }
 

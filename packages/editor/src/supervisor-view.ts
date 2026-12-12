@@ -37,6 +37,9 @@ export interface SupervisorAlertItem {
   /** Gravedad de la revisión con IA y la evidencia que cita [R75.10][R75.25]. */
   gravity?: string;
   evidence?: string[];
+  /** Se confirmó leyendo archivos (`false`: no se pudo) y puntos sin verificar [R110.7]. */
+  confirmed?: boolean;
+  unverified?: number;
   /** Lo que dijo la persona del aviso [R75.21]. */
   feedback?: 'false-alarm' | 'confirmed';
 }
@@ -49,7 +52,7 @@ export function supervisorAlerts(events: readonly RunEvent[], labelOf: (id: Id, 
     const path = e.nodePath ?? [];
     const step = e.nodeId === undefined ? { label: '' } : { key: pathKey(path, e.nodeId), label: labelOf(e.nodeId, path) };
     const feedback = said.get(e.seq);
-    return [{ ...step, rule: e.rule, detail: e.detail, at: e.ts, seq: e.seq, ...(e.gravity ? { gravity: e.gravity } : {}), ...(e.evidence ? { evidence: e.evidence } : {}), ...(feedback ? { feedback } : {}) }];
+    return [{ ...step, rule: e.rule, detail: e.detail, at: e.ts, seq: e.seq, ...(e.gravity ? { gravity: e.gravity } : {}), ...(e.evidence ? { evidence: e.evidence } : {}), ...(e.confirmed !== undefined ? { confirmed: e.confirmed } : {}), ...(e.unverified ? { unverified: e.unverified } : {}), ...(feedback ? { feedback } : {}) }];
   });
 }
 

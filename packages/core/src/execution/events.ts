@@ -1,6 +1,6 @@
 import type { DeliverableSpec, TransformFormat } from '../diagrams';
 import { type Id, type KnowledgeExtra, type KnowledgeKind, type Payload, type Severity, redactSecrets } from '../shared';
-import type { AgentErrorKind, AgentSnapshot, AnsweredQuestion, ConflictQuestion, VerifyFinding, FileChange, FileVia, KnowledgeVia, PreviousAttempt, QuestionKind, ReviewQuestion } from './adapter';
+import type { AgentErrorKind, AgentSnapshot, AnsweredQuestion, ConflictQuestion, VerifyFinding, FileChange, FileVia, KnowledgeVia, PartialReason, PreviousAttempt, QuestionKind, ReviewQuestion } from './adapter';
 import type { DelegateOutcome, DelegateSignature } from './delegation';
 import type { FindingSeverity, FindingType, ObserverAdvice, ObserverSkip } from './observer/types';
 import type { DeliverableItemResult, DeliverableLinks } from './deliverable';
@@ -157,12 +157,14 @@ export type EventBody =
     }
   /** Archivo escrito por el paso; `change` dice si es nuevo o modificado (los adaptadores que no lo saben lo omiten) [R45.2]. */
   | { type: 'file.produced'; nodeId: Id; path: string; change?: FileChange; /** [R55.3] */ via?: FileVia; /** No se sabe si es de este paso o de otro que trabajaba a la vez [R107.6]. */ uncertain?: boolean; /** Viene de un paso reutilizado [R41.9]. */ reused?: boolean }
+  /** Un comando o un MCP cambió este archivo del paso: su diff no está entero [R110.1]. */
+  | { type: 'file.partial'; nodeId: Id; path: string; reason: PartialReason }
   /** El paso creó una rama de git o actuó en ella [R58.1]. */
   | { type: 'git.branch'; nodeId: Id; branch: string; via: 'head' | 'command' | 'mcp' | 'ran'; created?: boolean }
   /** El paso hizo esto en una rama [R58.11]. */
   | { type: 'git.action'; nodeId: Id; branch: string; action: 'commit' | 'push' | 'pr' | 'merge' | 'delete' | 'switch'; /** PR o merge request [R58.14]. */ url?: string }
   /** El Supervisor detecta algo o frena una acción [R60.1]. */
-  | { type: 'supervisor.alert'; nodeId?: Id; rule: string; severity: 'info' | 'warning'; detail: string; /** Gravedad de la revisión con IA y su evidencia [R75.10][R75.25]. */ gravity?: Severity; evidence?: string[] }
+  | { type: 'supervisor.alert'; nodeId?: Id; rule: string; severity: 'info' | 'warning'; detail: string; /** Gravedad de la revisión con IA y su evidencia [R75.10][R75.25]. */ gravity?: Severity; evidence?: string[]; /** La pasada de confirmación lo comprobó leyendo archivos (`false`: no se pudo) [R110.6][R110.12]. */ confirmed?: boolean; /** Puntos que quedaron sin verificar [R110.12]. */ unverified?: number }
   /** Si el resultado final cumple lo pedido [R62.9]. */
   | { type: 'supervisor.verified'; met: boolean; detail: string; /** Lo que queda para una persona [R65.3]. */ forPerson?: string }
   /** Entrada de la memoria de la ejecución [R60.18]. */

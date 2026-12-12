@@ -21,6 +21,7 @@ export function MetricsPanel({ events, label, runId, agentName = (id) => id }: {
         {t('metrics.totals', { duration: secs(m.durationMs), work: secs(m.total.workMs), wait: secs(m.total.waitMs), queue: secs(m.total.queueMs), retries: m.total.retries })}
       </p>
       {cacheLine(m.total) && <p className="orq-hint">{cacheLine(m.total)}</p>}
+      {m.reviews.alerts > 0 && <p className="orq-hint">{t('metrics.reviews', m.reviews)}</p>}
       <section aria-label={t('metrics.timeline')}>
         <h3>{t('metrics.timeline')}</h3>
         <ul className="orq-metrics__gantt">

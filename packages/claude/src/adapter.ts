@@ -2,7 +2,7 @@ import { BranchTracker } from './git-branch';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AgentError, effectivePermission, loadsClaudeConfig, mergeExtra, type FileChange, type AgentAdapter, type AgentRequest, type AgentStreamEvent, type AgentDefinition, type AppSettings, type ContextDefinition, type SkillDefinition } from '@orquestador/core';
+import { AgentError, effectivePermission, loadsClaudeConfig, mergeExtra, type FileChange, type PartialReason, type AgentAdapter, type AgentRequest, type AgentStreamEvent, type AgentDefinition, type AppSettings, type ContextDefinition, type SkillDefinition } from '@orquestador/core';
 import { baseOptions } from './connection';
 import { explainThrown } from './errors';
 import { MessageMapper } from './mapper';
@@ -105,6 +105,8 @@ export class ClaudeAdapter implements AgentAdapter {
     // Archivos que la política dejó crear o modificar; pasan a la salida del nodo [R31.12].
     const touched = new Map<string, FileChange>();
     const sent = new Set<string>();
+    /** Archivos que ya se marcaron con el diff incompleto [R110.1]. */
+    const partial = new Set<string>();
     // Lo que cambian los comandos (un script que genera páginas, un build…) también se registra [R55.1].
     const watch = new CommandWatch(root, undefined, this.journal);
     // Qué rama de git crea o toca el agente [R58.2]; desde un espacio aislado, nada [R73.10].
@@ -232,7 +234,7 @@ export class ClaudeAdapter implements AgentAdapter {
             }
             finished = true;
             yield* touchedFiles(root, touched, sent, true);
-            yield* commandFiles(await watch.closing('final'), touched, sent);
+            yield* commandFiles(await watch.closing('final'), touched, sent, partial);
             yield* branches.finished();
           }
           yield ev;
@@ -241,8 +243,8 @@ export class ClaudeAdapter implements AgentAdapter {
             yield* branches.settled(ev.tool, ev.ok, ev.output);
             for (const detail of blocked.splice(0)) yield { type: 'blocked', detail };
             yield* touchedFiles(root, touched, sent, false);
-            if (ev.tool === 'Bash' || isMcpWrite(ev.tool)) yield* commandFiles(await watch.closing('done', ev.id), touched, sent);
-            else if (ev.tool === 'Agent' || ev.tool === 'Task') yield* commandFiles(await watch.closing('flush'), touched, sent);
+            if (ev.tool === 'Bash' || isMcpWrite(ev.tool)) yield* commandFiles(await watch.closing('done', ev.id), touched, sent, partial, ev.tool === 'Bash' ? 'command' : 'mcp');
+            else if (ev.tool === 'Agent' || ev.tool === 'Task') yield* commandFiles(await watch.closing('flush'), touched, sent, partial);
           }
         }
         // Con el resultado, el paso ha terminado: no se espera a lo que quede en segundo plano [R92.5].
@@ -252,7 +254,7 @@ export class ClaudeAdapter implements AgentAdapter {
     } catch (e) {
       // Lo que ya escribió queda registrado también si el intento falla [R45.2].
       yield* touchedFiles(root, touched, sent, true);
-      yield* commandFiles(await watch.closing('final').catch(() => []), touched, sent);
+      yield* commandFiles(await watch.closing('final').catch(() => []), touched, sent, partial);
       yield* branches.finished();
       if (signal.aborted) return;
       throw explainThrown(e, apiKey);
@@ -292,13 +294,18 @@ async function* touchedFiles(root: string, touched: Map<string, FileChange>, sen
 
 /**
  * Eventos `file` de lo que ha cambiado un comando [R55.3]. Lo que ya salió o va a salir por la política de escritura
- * no se repite: allí está la copia y el tipo exacto.
+ * no se repite: allí está la copia y el tipo exacto. Pero su diff ya no está entero: se marca una vez, con el motivo,
+ * aunque tenga copia [R110.1]. Lo que puede ser de otro paso no se marca [R107.6].
  */
-function* commandFiles(changes: readonly CommandChange[], touched: ReadonlyMap<string, FileChange>, sent: Set<string>): Iterable<AgentStreamEvent> {
+export function* commandFiles(changes: readonly CommandChange[], touched: ReadonlyMap<string, FileChange>, sent: Set<string>, partial: Set<string>, reason: PartialReason = 'command'): Iterable<AgentStreamEvent> {
   for (const { path: rel, change, uncertain } of changes) {
-    if (sent.has(rel) || touched.has(rel)) continue;
-    sent.add(rel);
-    yield { type: 'file', path: rel, change, via: 'command', ...(uncertain ? { uncertain } : {}) };
+    if (!sent.has(rel) && !touched.has(rel)) {
+      sent.add(rel);
+      yield { type: 'file', path: rel, change, via: 'command', ...(uncertain ? { uncertain } : {}) };
+    }
+    if (uncertain || partial.has(rel)) continue;
+    partial.add(rel);
+    yield { type: 'file_partial', path: rel, reason };
   }
 }
 

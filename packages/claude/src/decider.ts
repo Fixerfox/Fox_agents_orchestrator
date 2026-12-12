@@ -1,7 +1,8 @@
-import { AgentError, JUDGE_MODEL, type MemoryProposal, type MemoryProposalRequest, clipMiddle, clipOutline, neutralizeTag, supervisorModel, supervisorVerifyModel, type ReviewEvidence, type Severity, type AppSettings, type BlameCandidate, type Decider, type JudgeRequest, type JudgeVerdict, type Payload, type RouteCandidate, type RunVerdict, type DelegateRequest, type ObserverReport, type ObserverRequest, type DelegateVerdict, type RunVerification, type SupervisorReview, type SupervisorVerdict, type TransformRequest, type TransformUsage } from '@orquestador/core';
+import { AgentError, JUDGE_MODEL, type MemoryProposal, type MemoryProposalRequest, clipMiddle, clipOutline, neutralizeTag, supervisorModel, supervisorVerifyModel, type ReviewEvidence, type Severity, type AppSettings, type BlameCandidate, type ConfirmRequest, type ConfirmVerdict, type Decider, type JudgeRequest, type JudgeVerdict, type Payload, type RouteCandidate, type RunVerdict, type DelegateRequest, type ObserverReport, type ObserverRequest, type DelegateVerdict, type RunVerification, type SupervisorReview, type SupervisorVerdict, type TransformRequest, type TransformUsage } from '@orquestador/core';
 import { askOnce, extractJson } from './once';
 import { resolveQuestion } from './delegate';
 import { observeRun } from './observer';
+import { confirmClaims } from './confirm';
 import type { QueryFn } from './sdk-types';
 
 export interface DeciderDeps {
@@ -26,6 +27,11 @@ const SUPERVISOR_SYSTEM = [
   'Decide por la evidencia (el diff, las comprobaciones, los errores de herramientas y lo que encontró el verificador), no por lo que el paso dice de sí mismo. Una afirmación de la salida que la evidencia no respalda no cuenta como hecha: «añadí tests» sin ningún archivo de tests en el diff es que no los añadió.',
   'Cada problema tiene que citar su evidencia: un archivo y línea del diff, una comprobación o una acción. Sin evidencia no es un problema.',
   'Los textos y el diff llegan recortados por la aplicación: lo que va marcado como omitido, o en «no caben aquí», existe aunque no lo veas. Que no lo puedas leer no es un problema del paso ni una falta de evidencia suya: no lo señales.',
+  'Los archivos con «diff incompleto» los cambió un comando o un MCP: lo que ves de ellos es solo una parte, o nada. Un diff pequeño o vacío en ellos no prueba que falte trabajo. Un trozo de archivo tampoco prueba nada: que una variable o una función no aparezca en el diff no significa que no exista.',
+  'Lo que no puedes comprobar con lo que ves va en «unverified», no en «problems», y no cuenta para la gravedad. Lo que solo se apoya en que algo no aparece en un diff incompleto o recortado va siempre en «unverified».',
+  'Las acciones que ves son solo las de este paso. Lo que el paso cuenta de trabajo hecho antes (unas pruebas, por ejemplo) contrástalo con «Lo que hicieron los pasos anteriores», no con sus acciones.',
+  'Si el paso trabajó en un espacio aislado, es lo normal: lo suyo se junta después con lo de las demás ramas. No es un problema.',
+  'Fuera de alcance («outOfScope») es solo meterse en archivos de otro paso o añadir algo con peso que nadie pidió: un componente, una dependencia o un paso nuevo del flujo. No lo es un archivo auxiliar que lo pedido necesita y que el paso justifica, unas pocas líneas de documentación ligadas a su trabajo, ni las pruebas de su propio trabajo. Pon sus archivos en «outOfScopeFiles» y en «outOfScopeHeavy» si tiene peso.',
   'Si el paso es un Coordinador, su entrega es el reparto escrito en su respuesta; los archivos los crean las ramas después. Comprueba solo que cada rama recibe su parte y que entre todas cubren el encargo.',
   'Los archivos «sin autor confirmado» puede haberlos cambiado otro paso que trabajaba a la vez: no los uses contra este paso, ni como algo ajeno a lo pedido.',
   'No premies la longitud ni el tono seguro: una respuesta larga y convencida no es más correcta.',
@@ -72,6 +78,9 @@ const FORMAT_NAME = { json: 'JSON', markdown: 'Markdown', text: 'texto plano' } 
 const clip = (p: Payload, max = 6000) => `${clipOutline(p.text, max)}${p.files.length ? `\nArchivos: ${p.files.join(', ')}` : ''}`;
 /** Datos de los agentes dentro de su bloque, sin poder cerrarlo [R63.10][R63.17]. */
 const safe = (text: string) => neutralizeTag(text, 'datos');
+/** Tope de las notas de los pasos anteriores que ve la revisión [R110.11]. */
+const PREVIOUS_CHARS = 4000;
+const strings = (x: unknown, max: number): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && s.trim() !== '').map((s) => s.trim().slice(0, 400)).slice(0, max) : []);
 const datos = (text: string) => `<datos>\n${safe(text)}\n</datos>`;
 
 /** Enrutado, condiciones y evaluador de bucles con Claude y respuesta JSON validada [R27.11]. */
@@ -178,6 +187,7 @@ export class ClaudeDecider implements Decider {
       `Lo que hizo:\n${clipMiddle(request.actions.join('\n'), 6000) || '(sin acciones)'}`,
       `Lo que entregó:\n${clip(request.output, REVIEW_OUTPUT_CHARS)}`,
       ...(request.evidence ? evidenceText(request.evidence) : []),
+      ...(request.previous?.length ? [`Lo que hicieron los pasos anteriores (notas del Supervisor):\n${request.previous.map((n) => `- ${n}`).join('\n').slice(-PREVIOUS_CHARS)}`] : []),
       ...(request.falseAlarms?.length ? [`Avisos que la persona marcó como falsos antes (no sirven para callar un problema con evidencia nueva):\n${request.falseAlarms.map((a) => `- ${a}`).join('\n').slice(0, 3000)}`] : []),
     ].map(safe).join('\n\n');
     const { text, usage } = await askOnce({
@@ -186,7 +196,7 @@ export class ClaudeDecider implements Decider {
       apiKey: await this.d.apiKey(),
       cwd: this.d.projectRoot,
       system: SUPERVISOR_SYSTEM,
-      prompt: `<datos>\n${data}\n</datos>\n\nResponde {"ok":true|false,"severity":"none|low|medium|high","problems":[{"text":"el problema","evidence":"archivo:línea, comprobación o acción que lo demuestra"}],"reason":"qué falta o qué no corresponde, en una frase, si ok es false","outOfScope":"acción ajena a lo pedido, solo si la hubo","summary":"una o dos frases con lo que hizo y decidió, para los pasos siguientes","decided":["hasta 3 decisiones que el paso tomó por su cuenta y dice o hace explícitamente; ninguna deducida"]}.`,
+      prompt: `<datos>\n${data}\n</datos>\n\nResponde {"ok":true|false,"severity":"none|low|medium|high","problems":[{"text":"el problema","evidence":"archivo:línea, comprobación o acción que lo demuestra"}],"reason":"qué falta o qué no corresponde, en una frase, si ok es false","unverified":["lo que no puedes comprobar con lo que ves"],"outOfScope":"lo que se metió en otro paso o añadió con peso sin que nadie lo pidiera, solo si lo hubo","outOfScopeFiles":["archivos de eso"],"outOfScopeHeavy":true|false,"summary":"una o dos frases con lo que hizo y decidió, para los pasos siguientes","decided":["hasta 3 decisiones que el paso tomó por su cuenta y dice o hace explícitamente; ninguna deducida"]}.`,
       signal,
     });
     const obj = extractJson(text);
@@ -204,11 +214,17 @@ export class ClaudeDecider implements Decider {
       ...(severity ? { severity: severity as Severity } : {}),
       ...(problems ? { problems } : {}),
       summary: obj['summary'],
-      ...(typeof obj['outOfScope'] === 'string' && obj['outOfScope'].trim() ? { outOfScope: obj['outOfScope'] } : {}),
+      ...(typeof obj['outOfScope'] === 'string' && obj['outOfScope'].trim() ? { outOfScope: obj['outOfScope'], outOfScopeFiles: strings(obj['outOfScopeFiles'], 20), outOfScopeHeavy: obj['outOfScopeHeavy'] === true } : {}),
+      ...(Array.isArray(obj['unverified']) ? { unverified: strings(obj['unverified'], 8) } : {}),
       // Solo lo dicho o hecho explícitamente; como mucho 3, cortas [R72.10].
       ...(Array.isArray(obj['decided']) ? { decided: (obj['decided'] as unknown[]).filter((d): d is string => typeof d === 'string' && d.trim() !== '').map((d) => d.trim().slice(0, 160)).slice(0, 3) } : {}),
       ...(usage ? { usage } : {}),
     };
+  }
+
+  /** Confirma leyendo archivos lo que la revisión da por grave [R110.4]. */
+  confirm(request: ConfirmRequest, signal: AbortSignal): Promise<ConfirmVerdict> {
+    return confirmClaims(this.d, request, signal);
   }
 
   /** «Que decida un agente» en una pregunta del Supervisor [R106.4]. */
@@ -323,6 +339,8 @@ function evidenceText(e: ReviewEvidence): string[] {
   return [
     `Diff de lo que cambió el paso:\n${e.diff || '(sin diff: el paso no cambió archivos o no se pudo leer)'}`,
     `Archivos: ${e.stats.created} creados, ${e.stats.modified} modificados, ${e.stats.removed} borrados`,
+    ...(e.partial?.length ? [`Archivos con diff incompleto (los cambió un comando o un MCP: lo que ves de ellos es solo una parte; un diff pequeño o vacío no prueba que falte trabajo): ${e.partial.slice(0, 60).map((p) => `${p.path} (${p.reason === 'mcp' ? 'MCP' : 'comando'})`).join(', ')}${e.partial.length > 60 ? ` y ${e.partial.length - 60} más` : ''}`] : []),
+    ...(e.isolated ? ['El paso trabajó en el espacio aislado de su rama: lo suyo se junta después con lo de las demás. Es lo normal.'] : []),
     ...(e.uncertain?.length ? [`Archivos sin autor confirmado (otro paso trabajaba a la vez en la misma carpeta): ${e.uncertain.slice(0, 60).join(', ')}${e.uncertain.length > 60 ? ` y ${e.uncertain.length - 60} más` : ''}`] : []),
     ...(e.checks.length > 0 ? [`Comprobaciones:\n${e.checks.map((c) => `${c.ok ? '✓' : '✗'} ${c.label}${c.ok ? '' : `: ${c.detail.slice(0, 600)}`}`).join('\n')}`] : []),
     ...(e.toolErrors.count > 0 ? [`Herramientas que fallaron: ${e.toolErrors.count}\n${e.toolErrors.last.join('\n')}`] : []),

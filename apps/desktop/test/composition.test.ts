@@ -192,9 +192,12 @@ describe('SPEC-056 · composición de la aplicación', () => {
       if (e.type === 'agent.question') queueMicrotask(() => handle.answer(e.questionId, 'Seguir igualmente'));
     });
     const { events } = await handle.result;
-    const reviews = calls.filter((c) => c.system.includes('Eres el Supervisor'));
+    // Lo grave se confirma leyendo antes de avisar [R110.4]: aquí la confirmación no se entiende y queda sin confirmar.
+    const confirms = calls.filter((c) => c.system.includes('Antes de molestar a la persona'));
+    const reviews = calls.filter((c) => c.system.includes('Eres el Supervisor') && !confirms.includes(c));
     // Una por paso y la comprobación del resultado final [R62.9].
     expect(reviews).toHaveLength(3);
+    expect(confirms).toHaveLength(2);
     expect(events.find((e) => e.type === 'supervisor.verified')).toMatchObject({ met: true });
     expect(reviews[0]!.model).toBe('claude-haiku-5-5');
     expect(events.find((e) => e.type === 'supervisor.alert')).toMatchObject({ nodeId: 'p', rule: 'ai-review', detail: 'No hizo el plan' });
