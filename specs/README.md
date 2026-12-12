@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [110](110-supervisor-preciso.md) | Supervisor preciso: marcar el diff incompleto (comandos y MCP), confirmar leyendo antes de dar un aviso grave, fuera de alcance solo con peso y el contexto de aislamiento y pasos anteriores | M21e | Propuesta |
 | [109](109-ahorro-de-tokens.md) | Ahorro de tokens: medir la escritura en caché y los turnos, continuar la sesión en los reintentos que lo permiten, dar al paso siguiente lo que cambió, quitar herramientas duplicadas o de escritura que sobran, recortar salidas largas, ordenar el prompt y escalonar las ramas para compartir caché, y un solo agente por defecto en el asistente | M21d | Implementada |
 | [108](108-calidad-de-ejecuciones.md) | Calidad de las ejecuciones: la corrección llega a los pasos que dependen del corregido, las ramas en paralelo leen sus skills y la carpeta original, no se reanuda lo que llegó a la salida y el trabajo de las ramas de una ejecución cortada se rescata y se reutiliza al reanudar | M21c | Implementada |
 | [106](106-que-decida-un-agente.md) | «Que decida un agente» en las preguntas del Supervisor: un agente Sonnet lee la memoria, el diagrama y lo que entregó el paso, decide y responde con su motivo, o devuelve la pregunta si no le toca | M21b | Implementada |
