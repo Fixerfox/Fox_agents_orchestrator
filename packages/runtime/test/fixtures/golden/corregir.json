@@ -383,7 +383,7 @@
         "type": "node.started",
         "nodeId": "c",
         "input": {
-          "text": "tareas completas",
+          "text": "tareas completas\n\n---\n\n## Corrección pedida por el usuario en un paso anterior\n\nEl usuario revisó una ejecución anterior y pidió corregir el paso «b». Lo que recibes ya viene corregido. Ten en cuenta el cambio: tu entrega tiene que ser coherente con él y no repetir lo que el usuario pidió quitar o cambiar.\n\n### Lo que pidió corregir\n\nfaltan tareas",
           "files": []
         },
         "runId": "run-1"
@@ -394,7 +394,7 @@
         "agentId": "c",
         "attempt": 1,
         "input": {
-          "text": "tareas completas",
+          "text": "tareas completas\n\n---\n\n## Corrección pedida por el usuario en un paso anterior\n\nEl usuario revisó una ejecución anterior y pidió corregir el paso «b». Lo que recibes ya viene corregido. Ten en cuenta el cambio: tu entrega tiene que ser coherente con él y no repetir lo que el usuario pidió quitar o cambiar.\n\n### Lo que pidió corregir\n\nfaltan tareas",
           "files": []
         },
         "runId": "run-1"

@@ -4,6 +4,7 @@ import type { Id } from '../../shared';
 import type { RunServices } from '../nodes/handler';
 import { errorMessage } from '../nodes/handler';
 import { pathKey } from '../replay';
+import { regionKey } from '../replay-plan';
 import type { NodeStatus } from '../run-types';
 import { runMergeAgent } from './merge-agent';
 
@@ -100,10 +101,12 @@ export class LevelIsolation {
         return dest;
       }
       try {
-        const { space, strategy, warning } = await this.run.spaces!.open({ regionId: b.region.id, label: this.label(b.branch.entry), ...(dest ? { parent: dest } : {}) });
+        // Al reanudar, una rama rescatada se reabre con lo que tenía [R108.9].
+        const seed = this.run.cache.takeRescued(regionKey(this.path, b.region.id, [...b.nodes]));
+        const { space, strategy, warning } = await this.run.spaces!.open({ regionId: b.region.id, label: this.label(b.branch.entry), ...(dest ? { parent: dest } : {}), ...(seed ? { seed } : {}) });
         b.space = space;
         b.state = 'open';
-        this.run.emitter.emit({ type: 'workspace.opened', regionId: b.region.id, branchNodeIds: [...b.nodes], strategy, ...(warning ? { warning } : {}) }, this.path);
+        this.run.emitter.emit({ type: 'workspace.opened', regionId: b.region.id, branchNodeIds: [...b.nodes], strategy, spaceId: space.id, ...(seed ? { rescued: true } : {}), ...(warning ? { warning } : {}) }, this.path);
         return space;
       } catch (err) {
         // Sin espacio, la rama trabaja en la carpeta como antes, y se avisa.
@@ -113,6 +116,16 @@ export class LevelIsolation {
       }
     })();
     return b.opening;
+  }
+
+  /** Un paso reutilizado de una rama rescatada reabre su espacio igual: lo rescatado tiene que juntarse [R108.9]. */
+  async reopenRescued(nodeId: Id): Promise<void> {
+    for (let b = this.innermost(nodeId); b; b = b.parent) {
+      if (b.state === 'none' && this.run.cache.hasRescued(regionKey(this.path, b.region.id, [...b.nodes]))) {
+        await this.ensure(b);
+        return;
+      }
+    }
   }
 
   /** El espacio en el que trabaja un paso: el de su rama más interior o el del nivel [R73.2][R73.3]. */

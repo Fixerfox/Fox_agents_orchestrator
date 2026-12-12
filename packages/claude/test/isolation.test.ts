@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultSettings, newAgent, type AgentQuestion, type AgentStreamEvent, type AppSettings } from '@orquestador/core';
-import { ClaudeAdapter, DENY, ISOLATED_DENY, ISOLATED_GIT_DENY, namesFolder, promptText, writesGit, type ClaudeEnvironment, type ClaudeQueryOptions, type QueryFn, type SdkMessage } from '../src';
+import { ClaudeAdapter, commandStatements, DENY, ISOLATED_DENY, ISOLATED_GIT_DENY, namesFolder, onlyReadsOriginal, promptText, writesGit, type ClaudeEnvironment, type ClaudeQueryOptions, type QueryFn, type SdkMessage } from '../src';
 
 let dir: string;
 let work: string;
@@ -72,6 +72,13 @@ describe('SPEC-073 · el agente en una rama aislada', () => {
     expect(namesFolder('cp a /home/Juego/x', '/home/juego', 'linux')).toBe(false);
     expect(namesFolder('cp a /home/juego/x', '/home/juego', 'linux')).toBe(true);
   });
+
+  it('[R108.10] en Windows, también la ruta de Git Bash: /c/…', () => {
+    expect(namesFolder('cd "/c/Users/Ana/Juego/.orquestador" && ls', 'C:\\Users\\Ana\\Juego', 'win32')).toBe(true);
+    expect(namesFolder('cp a /C/users/ana/juego/x.ts', 'C:\\Users\\Ana\\Juego', 'win32')).toBe(true);
+    expect(namesFolder('cp a /d/Users/Ana/Juego/x.ts', 'C:\\Users\\Ana\\Juego', 'win32')).toBe(false);
+    expect(namesFolder('ls /c/Users/Ana/Juego', '/c/Users/Ana/Juego', 'linux')).toBe(true);
+  });
   it('[R73.9] git que escribe se deniega con el motivo; el que lee, no', async () => {
     await runIn(async (o) => {
       expect(await o.canUseTool!('Bash', { command: 'git commit -m "x"' }, { toolUseID: 't1' })).toEqual({ behavior: 'deny', message: ISOLATED_GIT_DENY });
@@ -94,5 +101,31 @@ describe('SPEC-073 · el agente en una rama aislada', () => {
       expect(await o.canUseTool!('Bash', { command: 'git commit -m x' }, { toolUseID: 't1' })).toMatchObject({ behavior: 'allow' });
     }, { permissions: 'full' }, false);
     expect(seen.options!.cwd).toBe(work);
+  });
+});
+
+describe('SPEC-108 · una rama en paralelo lee la carpeta original', () => {
+  it('[R108.4] lee por tramos: listar, leer skills y tuberías que solo leen', async () => {
+    const P = work.split(sep).join('/');
+    for (const c of [
+      `pwd; ls -R . | head -30; ls ${P}; which helm kubectl`,
+      `find . -type f -not -path './.git/*' | sort; ls ${P}/.orquestador/skills/ci/referencias 2>/dev/null`,
+      `cat "${P}/.orquestador/skills/k8s/SKILL.md"`,
+      `grep -n Ingress ${P}/charts/values.yaml 2>&1 | head -5`,
+    ]) expect(await onlyReadsOriginal(c, P), c).toBe(true);
+  });
+
+  it('[R108.4] escribir, entrar con cd, tuberías que borran y variables siguen sin poder', async () => {
+    const P = work.split(sep).join('/');
+    for (const c of [`rm ${P}/a`, `find ${P} -name x | xargs rm`, `cd ${P} && ls`, `ls; pushd ${P}`, `cat ${P}/a > b.txt`, `D=${P}; rm $D/x`, `ls \`echo ${P}\``, `cat ${P}/a | tee ${P}/b`]) expect(await onlyReadsOriginal(c, P), c).toBe(false);
+    expect(commandStatements(`a 2>/dev/null; b | c && d || e\nf`)).toEqual([['a'], ['b', 'c'], ['d'], ['e'], ['f']]);
+  });
+
+  it('[R108.4] el agente lee las skills de la carpeta original sin preguntar y sigue sin poder escribir allí', async () => {
+    const orig = work.split(sep).join('/');
+    await runIn(async (o) => {
+      expect(await o.canUseTool!('Bash', { command: `ls ${orig}/.orquestador/skills/k8s/referencias 2>/dev/null; cat ${orig}/.orquestador/skills/k8s/SKILL.md` }, { toolUseID: 't1' })).toMatchObject({ behavior: 'allow' });
+      expect(await o.canUseTool!('Bash', { command: `ls; rm ${orig}/a.txt` }, { toolUseID: 't2' })).toEqual({ behavior: 'deny', message: ISOLATED_DENY });
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { canResume, correctionPlan, correctionTargets, redoneSteps, replayPlan, reusedTrail, type Orchestrator, type RunOptions, type RunRepository } from '@orquestador/core';
+import { canResume, correctionPlan, NOTHING_TO_RESUME, nothingToResume, correctionTargets, redoneSteps, replayPlan, reusedTrail, type Orchestrator, type RunOptions, type RunRepository } from '@orquestador/core';
 import { RunError } from './errors';
 import type { RunHistory, PastRun } from './run-history';
 import type { RunLauncher } from './run-launcher';
@@ -26,14 +26,16 @@ export class RunCorrections {
     if (!canResume(meta.status, meta.resumedBy)) {
       throw new RunError('bad-request', meta.resumedBy ? 'Esta ejecución ya se reanudó: reanuda la nueva.' : 'Solo se reanuda una ejecución interrumpida, fallida o cancelada.');
     }
-    const { diagram, events, order, deliverable } = await this.history.past(runId);
+    const { diagram, events, order, deliverable, rescued } = await this.history.past(runId);
+    // Si llegó a la salida, reanudar repetiría lo mismo: se corrige [R108.5].
+    if (nothingToResume(diagram, events)) throw new RunError('bad-request', NOTHING_TO_RESUME);
     // Se reutiliza por clave de paso en cualquier nivel: salidas, decisiones y respuestas [R74.2][R74.3].
-    const plan = replayPlan(events);
+    const plan = replayPlan(events, rescued);
     const git = await this.launcher.currentGit();
     const options: RunOptions = {
       ...this.launcher.defaults(),
       ...(git ? { git } : {}),
-      reuse: { fromRunId: runId, outputs: plan.outputs, approvedReviews: plan.approvedReviews, trail: plan.trail, decisions: plan.decisions, answers: plan.answers, interrupted: plan.interrupted, costs: plan.costs },
+      reuse: { fromRunId: runId, outputs: plan.outputs, approvedReviews: plan.approvedReviews, trail: plan.trail, decisions: plan.decisions, answers: plan.answers, interrupted: plan.interrupted, costs: plan.costs, ...(Object.keys(plan.rescued).length > 0 ? { rescued: plan.rescued } : {}) },
       ...(deliverable ? { deliverable } : {}),
     };
     // Reanudar hace una copia nueva de la biblioteca [R52.1].

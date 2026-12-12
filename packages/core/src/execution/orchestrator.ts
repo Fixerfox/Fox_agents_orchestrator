@@ -11,7 +11,7 @@ import { trailBody } from './resume';
 import { errorMessage, type DiagramOutcome, type Outcome, type ReviewLevel, type RunServices, type StepContext } from './nodes/handler';
 import { defaultNodeRegistry, type NodeRegistry } from './nodes/registry';
 import { composeRoundInput } from './review';
-import { composeCorrectionInput } from './resume';
+import { composeCorrectionInput, composeCorrectionNote, correctionDownstream } from './resume';
 import { BudgetTracker } from './run/budget-tracker';
 import { ConcurrencyLimiter } from './run/concurrency-limiter';
 import { PauseGate } from './run/pause-gate';
@@ -107,7 +107,7 @@ export class Orchestrator {
       questions,
       delegate,
       retry: new RetryPolicy(options.retry, this.deps.sleep, this.deps.random),
-      cache: new ResumeCache(options),
+      cache: new ResumeCache(options, options.correction ? correctionDownstream(diagram, options.correction.nodeId) : []),
       decider: engine.decider,
       getAdapter: (agentId) => engine.getAdapter(agentId),
       labels,
@@ -387,6 +387,7 @@ async function executeDiagram(run: RunServices, nodes: NodeRegistry, diagram: Di
         else emitter.emit(body, past.nodePath ?? []);
       }
       run.supervisor?.reused(node.id, reused);
+      if (iso) await iso.reopenRescued(node.id);
       return { status: 'succeeded', output: reused };
     }
     const space = iso ? await iso.spaceFor(node.id) : levelSpace;
@@ -401,6 +402,9 @@ async function executeDiagram(run: RunServices, nodes: NodeRegistry, diagram: Di
       nodeInput = composeCorrectionInput({ input: nodeInput, previous: fix.previous, text: fix.text, ...(fix.files ? { files: fix.files } : {}) });
       emitter.emit({ type: 'correction.applied', nodeId: node.id, fromRunId: fix.fromRunId, text: fix.text }, path);
     }
+    // Lo que depende del paso corregido sabe qué se pidió corregir [R108.1].
+    const note = path.length === 0 && !fix ? run.cache.takeCorrectionNote(node.id) : undefined;
+    if (note) nodeInput = composeCorrectionNote({ input: nodeInput, step: diagram.nodes.find((n) => n.id === note.nodeId)?.label ?? note.nodeId, text: note.text });
     if (!firstInput.has(node.id)) firstInput.set(node.id, nodeInput);
     for (const r of returns.values()) {
       if (r.targetId === node.id && !original.has(r.reviewId)) original.set(r.reviewId, nodeInput);

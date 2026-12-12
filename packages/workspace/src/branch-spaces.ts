@@ -4,13 +4,22 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { BranchSpaces, ConflictChoice, SpaceMerge, SpaceRef } from '@orquestador/core';
+import type { BranchSpaces, ConflictChoice, RescuedSpace, SpaceMerge, SpaceRef } from '@orquestador/core';
 import { DEFAULT_IGNORE, copyFileTo, copyFiles, manifestOf, readIfExists, totalSize, type Manifest } from './files';
 
 const run = promisify(execFile);
 const sha1 = (b: Buffer) => createHash('sha1').update(b).digest('hex');
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'rama';
 const MARKER = /^(<{7}|>{7})( |$)/m;
+
+/** Registro de un espacio abierto, junto a él y fuera de él: de qué ejecución es y su foto base [R108.6]. */
+interface SpaceRecord {
+  runDir: string;
+  label: string;
+  ignore: string[];
+  base: [string, { hash: string; size: number }][];
+}
+const recordOf = (dir: string): string => `${dir}.json`;
 
 export interface BranchSpacesOptions {
   /** Carpeta de trabajo de los agentes (R31.1): de aquí parte cada rama y aquí se fusiona [R73.4]. */
@@ -106,7 +115,7 @@ export class BranchSpaceManager implements BranchSpaces {
     }
   }
 
-  async open(o: { regionId: string; label: string; parent?: SpaceRef }): Promise<{ space: SpaceRef; strategy: 'git' | 'copy'; warning?: string }> {
+  async open(o: { regionId: string; label: string; parent?: SpaceRef; seed?: RescuedSpace }): Promise<{ space: SpaceRef; strategy: 'git' | 'copy'; warning?: string }> {
     const source = o.parent?.dir ?? (await this.work());
     const id = `${String(++this.seq).padStart(3, '0')}-${safeName(o.label)}-${randomBytes(3).toString('hex')}`;
     const dir = join(this.spacesRoot, id);
@@ -129,6 +138,10 @@ export class BranchSpaceManager implements BranchSpaces {
     }
     const space: Open = { id, dir, label: o.label, git, base: await manifestOf(dir, this.ignore) };
     this.open_.set(id, space);
+    // Lo rescatado va encima de la base: cuenta como cambio de la rama y se fusiona al juntarla [R108.9].
+    if (o.seed) await applySeed(dir, o.seed);
+    const record: SpaceRecord = { runDir: this.o.runDir, label: o.label, ignore: this.ignore, base: [...space.base] };
+    await fs.writeFile(recordOf(dir), JSON.stringify(record)).catch(() => undefined);
     return { space: { id, dir }, strategy: git ? 'git' : 'copy', ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}) };
   }
 
@@ -295,6 +308,7 @@ export class BranchSpaceManager implements BranchSpaces {
     if (!ws) return;
     this.open_.delete(ref.id);
     await removeSpace(ws.dir, ws.git ? await this.work() : undefined);
+    await fs.rm(recordOf(ws.dir), { force: true });
   }
 
   async closeAll(): Promise<void> {
@@ -307,6 +321,29 @@ export class BranchSpaceManager implements BranchSpaces {
 function lockedText(files: string[]): string {
   const more = files.length > 3 ? ` y ${files.length - 3} más` : '';
   return files.length === 1 ? `No se ha copiado «${files[0]}» porque otro programa lo tiene bloqueado.` : `No se han copiado ${files.slice(0, 3).map((f) => `«${f}»`).join(', ')}${more} porque otro programa los tiene bloqueados.`;
+}
+
+/** Pone lo rescatado encima de un espacio recién abierto [R108.9]. */
+async function applySeed(dir: string, seed: RescuedSpace): Promise<void> {
+  const files = await manifestOf(seed.dir, []).catch(() => new Map() as Manifest);
+  await copyFiles(seed.dir, dir, files.keys());
+  for (const rel of seed.deleted) await fs.rm(join(dir, ...rel.split('/')), { force: true });
+}
+
+/**
+ * Guarda lo cambiado de un espacio que quedó abierto: los archivos en `<ejecución>/rescued/<espacio>/` y la lista en
+ * `rescued/<espacio>.json` [R108.7]. Sin registro o sin cambios, no guarda nada.
+ */
+async function rescueSpace(dir: string, id: string): Promise<void> {
+  const record = JSON.parse(await fs.readFile(recordOf(dir), 'utf8')) as SpaceRecord;
+  const base = new Map(record.base);
+  const now = await manifestOf(dir, record.ignore, () => undefined);
+  const changed = [...now].filter(([rel, f]) => base.get(rel)?.hash !== f.hash).map(([rel]) => rel).sort();
+  const deleted = [...base.keys()].filter((rel) => !now.has(rel)).sort();
+  if (changed.length === 0 && deleted.length === 0) return;
+  const into = join(record.runDir, 'rescued');
+  await copyFiles(dir, join(into, id), changed, () => undefined);
+  await fs.writeFile(join(into, `${id}.json`), JSON.stringify({ spaceId: id, label: record.label, changed, deleted, at: new Date().toISOString() }, null, 2));
 }
 
 async function removeSpace(dir: string, repo: string | undefined): Promise<void> {
@@ -331,7 +368,11 @@ export async function cleanupBranchSpaces(spacesRoot: string, workRoots: readonl
   } catch {
     /* no hay */
   }
-  for (const name of names) await fs.rm(join(spacesRoot, name), { recursive: true, force: true });
+  for (const name of names) {
+    // Antes de borrarlo, lo que la rama había hecho se guarda en su ejecución [R108.7].
+    if (!name.endsWith('.json')) await rescueSpace(join(spacesRoot, name), name).catch(() => undefined);
+    await fs.rm(join(spacesRoot, name), { recursive: true, force: true });
+  }
   for (const root of workRoots) {
     try {
       await run('git', ['-C', root, 'worktree', 'prune']);
@@ -339,5 +380,5 @@ export async function cleanupBranchSpaces(spacesRoot: string, workRoots: readonl
       /* no es un repositorio */
     }
   }
-  return names.length;
+  return names.filter((n) => !n.endsWith('.json')).length;
 }

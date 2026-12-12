@@ -36,7 +36,7 @@ interface EventBase { runId: Id; seq: number; ts: string; type: string; nodePath
 | `supervisor.started` | `review, model?` | El Supervisor empieza a vigilar la ejecución (SPEC-060) |
 | `supervisor.reviewing` | `nodeId` | Empieza a revisar un paso con IA (SPEC-060) |
 | `supervisor.note` | `nodeId, text, files, reviewed?, decided?` | Entrada de la memoria de la ejecución (SPEC-060); `decided`, hasta 3 decisiones que el paso tomó por su cuenta (SPEC-072) |
-| `workspace.opened` | `regionId, branchNodeIds, strategy: 'git' \| 'copy', warning?` | Una rama en paralelo empieza a trabajar en su propio espacio; sin la ruta (SPEC-073) |
+| `workspace.opened` | `regionId, branchNodeIds, strategy: 'git' \| 'copy', warning?, spaceId?, rescued?` | Una rama en paralelo empieza a trabajar en su propio espacio; sin la ruta (SPEC-073). `spaceId` identifica el espacio para rescatarlo si la app se cierra, y `rescued` dice que se reabrió con lo rescatado (SPEC-108) |
 | `workspace.merged` | `nodeId, files, regionId?, branchNodeIds?, mergedByLines?` | Lo de una rama llegó al destino; `nodeId`, lo que junta las ramas (SPEC-013, SPEC-073) |
 | `workspace.conflict` | `nodeIds, files, regionId?, branchNodeIds?, savedTo?` | Dos ramas cambiaron las mismas líneas; se pregunta a la persona (SPEC-073) |
 | `workspace.resolved` | `regionId, nodeIds, files, choice: 'target' \| 'branch' \| 'agent'` | El conflicto quedó resuelto (SPEC-073) |

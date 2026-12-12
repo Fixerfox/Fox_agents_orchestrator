@@ -4,6 +4,14 @@ export interface SpaceRef {
   dir: string;
 }
 
+/** Lo que se rescató de un espacio que quedó abierto tras un cierre inesperado [R108.7]. */
+export interface RescuedSpace {
+  /** Carpeta con los archivos cambiados o nuevos, con sus rutas relativas. */
+  dir: string;
+  /** Archivos que la rama había borrado. */
+  deleted: string[];
+}
+
 /** Cómo quedó una fusión [R73.12]. */
 export interface SpaceMerge {
   /** Archivos llevados al destino (copiados, borrados o fusionados por líneas). */
@@ -24,7 +32,8 @@ export type ConflictChoice = 'target' | 'branch' | 'markers';
  * del espacio que contiene la rama), los fusiona en orden de llegada y los borra.
  */
 export interface BranchSpaces {
-  open(o: { regionId: string; label: string; parent?: SpaceRef }): Promise<{ space: SpaceRef; strategy: 'git' | 'copy'; warning?: string }>;
+  /** `seed`: al reanudar, lo rescatado de la rama se pone encima y cuenta como cambio suyo [R108.9]. */
+  open(o: { regionId: string; label: string; parent?: SpaceRef; seed?: RescuedSpace }): Promise<{ space: SpaceRef; strategy: 'git' | 'copy'; warning?: string }>;
   merge(space: SpaceRef, into?: SpaceRef): Promise<SpaceMerge>;
   /** Resuelve los conflictos de la última fusión de `space` [R73.14][R73.15]. */
   resolve(space: SpaceRef, into: SpaceRef | undefined, choice: ConflictChoice): Promise<void>;

@@ -138,7 +138,8 @@ export class ClaudeAdapter implements AgentAdapter {
             level,
             appDirs: [...new Set([path.join(root, '.orquestador'), path.join(this.env.projectRoot, '.orquestador')])],
             // Se lee sin preguntar en la carpeta del proyecto y en lo de Claude Code del usuario [R87.5].
-            readRoots: [this.env.projectRoot, path.join(os.homedir(), '.claude')],
+            // En una rama en paralelo, también la carpeta original: se lee, no se escribe [R108.4].
+            readRoots: [this.env.projectRoot, path.join(os.homedir(), '.claude'), ...(original ? [original] : [])],
             ...(this.env.appDataDir ? { protectedDirs: [this.env.appDataDir] } : {}),
             commandGrants: this.grantsFor(request.runId ?? request.nodeId),
             ask: request.ask,

@@ -1,5 +1,5 @@
 import type { Diagram } from '../diagrams';
-import type { Orchestrator, RunEvent, RunHandle, RunOptions, RunResult, RunStatus } from '../execution';
+import type { Orchestrator, RescuedSpace, RunEvent, RunHandle, RunOptions, RunResult, RunStatus } from '../execution';
 import type { Payload } from '../shared';
 
 export interface RunMeta {
@@ -69,6 +69,8 @@ export interface RunRepository {
   readDiagram(runId: string): Promise<Diagram | null>;
   /** Copias de los subdiagramas que usó; vacía si es de antes de guardarlas [R104.2]. */
   readSubdiagrams(runId: string): Promise<Diagram[]>;
+  /** Lo rescatado de sus ramas sin juntar al arrancar la app, por id de espacio [R108.7]. */
+  readRescued?(runId: string): Promise<Record<string, RescuedSpace>>;
   markResumedBy(runId: string, by: string): Promise<void>;
   markCorrectedBy(runId: string, by: string): Promise<void>;
   /** Da por buena una ejecución fallida: añade `run.accepted` y la marca terminada bien; `false` si no había fallado [R65.5]. */

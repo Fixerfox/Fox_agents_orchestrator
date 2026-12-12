@@ -1,4 +1,5 @@
 import type { Id, Payload } from '../shared';
+import type { RescuedSpace } from './branch-spaces';
 import type { RunEvent } from './events';
 import { pathKey } from './replay';
 import { signatureOf, type ReplayAnswer } from './run/question-broker';
@@ -26,6 +27,8 @@ export interface ReplayPlan {
   interrupted: Record<string, { files: string[] }>;
   /** Lo que costó cada paso en la ejecución anterior, para decir cuánto se ahorra [R74.13]. */
   costs: Record<string, number>;
+  /** Ramas sin juntar cuyo espacio se rescató, por `ruta|región|pasos`: se reabren con lo rescatado [R108.9]. */
+  rescued: Record<string, RescuedSpace>;
 }
 
 const TRAIL = new Set<RunEvent['type']>(['git.branch', 'git.action', 'file.produced', 'supervisor.note', 'supervisor.alert', 'memory.note']);
@@ -53,17 +56,20 @@ export function stepKeysOf(events: readonly RunEvent[]): Map<number, string> {
   return out;
 }
 
+/** Clave de una rama aislada: ruta del nivel, región y pasos de la rama [R74.14][R108.9]. */
+export const regionKey = (path: readonly string[], regionId: string, branchNodeIds: readonly string[]): string => `${path.join('/')}|${regionId}|${branchNodeIds.join(',')}`;
+
 const WORK = new Set<RunEvent['type']>(['agent.request', 'transform.done', 'subdiagram.started', 'node.reused']);
 
 /**
  * Lo que se reutiliza al reanudar [R74.2]–[R74.8][R74.14]: la salida de cada paso de agente, transformación o
  * subdiagrama que terminó bien, en cualquier nivel; las decisiones y las respuestas de cada paso y pasada; las
  * revisiones humanas aprobadas; lo que tocaban los pasos cortados. Lo de una rama aislada que no llegó a juntarse no
- * se reutiliza: su trabajo se perdió con su espacio.
+ * se reutiliza: su trabajo se perdió con su espacio, salvo que se rescatara al arrancar la app [R108.9].
  */
-export function replayPlan(events: readonly RunEvent[]): ReplayPlan {
+export function replayPlan(events: readonly RunEvent[], rescued: Readonly<Record<string, RescuedSpace>> = {}): ReplayPlan {
   const keys = stepKeysOf(events);
-  const plan: ReplayPlan = { outputs: {}, trail: {}, decisions: {}, answers: {}, approvedReviews: [], interrupted: {}, costs: {} };
+  const plan: ReplayPlan = { outputs: {}, trail: {}, decisions: {}, answers: {}, approvedReviews: [], interrupted: {}, costs: {}, rescued: {} };
   const work = new Set<string>();
   const started = new Map<string, number>();
   const finished = new Map<string, number>();
@@ -74,8 +80,14 @@ export function replayPlan(events: readonly RunEvent[]): ReplayPlan {
   const open = new Map<string, Set<string>>();
   for (const e of events) {
     const key = keys.get(e.seq);
-    if (e.type === 'workspace.opened') open.set(`${(e.nodePath ?? []).join('/')}|${e.regionId}|${e.branchNodeIds.join(',')}`, new Set(e.branchNodeIds.map((id) => pathKey(e.nodePath, id))));
-    if (e.type === 'workspace.merged' && e.regionId !== undefined && e.branchNodeIds) open.delete(`${(e.nodePath ?? []).join('/')}|${e.regionId}|${e.branchNodeIds.join(',')}`);
+    if (e.type === 'workspace.opened') {
+      const region = regionKey(e.nodePath ?? [], e.regionId, e.branchNodeIds);
+      const saved = e.spaceId !== undefined ? rescued[e.spaceId] : undefined;
+      // Con lo rescatado, la rama se reabre tal como estaba y sus pasos terminados se reutilizan [R108.9].
+      if (saved) plan.rescued[region] = saved;
+      else open.set(region, new Set(e.branchNodeIds.map((id) => pathKey(e.nodePath, id))));
+    }
+    if (e.type === 'workspace.merged' && e.regionId !== undefined && e.branchNodeIds) open.delete(regionKey(e.nodePath ?? [], e.regionId, e.branchNodeIds));
     if (!key) continue;
     if (WORK.has(e.type)) work.add(key);
     switch (e.type) {

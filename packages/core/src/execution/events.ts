@@ -177,7 +177,7 @@ export type EventBody =
   /** Revisiones que no se pudieron hacer [R60.13][R60.15]. */
   | { type: 'supervisor.skipped'; count: number; reason: 'timeout' | 'failed' }
   /** Una rama en paralelo empieza a trabajar en su propio espacio [R73.7]; la ruta nunca sale en el evento. */
-  | { type: 'workspace.opened'; regionId: Id; branchNodeIds: Id[]; strategy: 'git' | 'copy'; warning?: string }
+  | { type: 'workspace.opened'; regionId: Id; branchNodeIds: Id[]; strategy: 'git' | 'copy'; warning?: string; spaceId?: string; rescued?: boolean }
   /** Lo de una rama llegó al destino; `nodeId`, el nodo que las junta [R73.13]. */
   | { type: 'workspace.merged'; nodeId: Id; files: string[]; regionId?: Id; branchNodeIds?: Id[]; mergedByLines?: string[] }
   | { type: 'workspace.conflict'; nodeIds: Id[]; files: string[]; regionId?: Id; branchNodeIds?: Id[]; savedTo?: string }
