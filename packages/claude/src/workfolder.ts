@@ -246,7 +246,10 @@ export function withSelfProtection<P extends (tool: string, input: Record<string
 export function namesFolder(command: string, folder: string, platform: NodeJS.Platform = process.platform): boolean {
   if (platform !== 'win32') return command.includes(folder);
   const text = command.toLowerCase().replaceAll('\\', '/');
-  return text.includes(folder.toLowerCase().replaceAll('\\', '/'));
+  const f = folder.toLowerCase().replaceAll('\\', '/');
+  // Git Bash también la escribe como `/c/…` [R108.10].
+  const bash = /^[a-z]:\//.test(f) ? `/${f[0]}${f.slice(2)}` : undefined;
+  return text.includes(f) || (bash !== undefined && text.includes(bash));
 }
 
 /**

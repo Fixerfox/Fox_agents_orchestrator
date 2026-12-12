@@ -54,3 +54,6 @@ Corregir cuatro fallos de la app que salieron al revisar seis ejecuciones de un 
   - Sus pasos terminados se reutilizan.
   - Su espacio nuevo se abre con lo rescatado encima. Los archivos rescatados y los borrados cuentan como cambios de la rama y se fusionan al juntarla.
   - Si la rama no se rescató, sigue valiendo R74.14.
+
+### E · Rutas de Git Bash
+- **R108.10** [M21c] En Windows, la carpeta original también se reconoce escrita como la escribe Git Bash (`/c/Users/…` para `C:\Users\…`), sin distinguir mayúsculas. Así, escribir en ella o entrar con `cd` sigue prohibido en una rama en paralelo (R73.8, R108.4). Salió al probar SPEC-108 con agentes reales.

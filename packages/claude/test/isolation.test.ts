@@ -72,6 +72,13 @@ describe('SPEC-073 · el agente en una rama aislada', () => {
     expect(namesFolder('cp a /home/Juego/x', '/home/juego', 'linux')).toBe(false);
     expect(namesFolder('cp a /home/juego/x', '/home/juego', 'linux')).toBe(true);
   });
+
+  it('[R108.10] en Windows, también la ruta de Git Bash: /c/…', () => {
+    expect(namesFolder('cd "/c/Users/Ana/Juego/.orquestador" && ls', 'C:\\Users\\Ana\\Juego', 'win32')).toBe(true);
+    expect(namesFolder('cp a /C/users/ana/juego/x.ts', 'C:\\Users\\Ana\\Juego', 'win32')).toBe(true);
+    expect(namesFolder('cp a /d/Users/Ana/Juego/x.ts', 'C:\\Users\\Ana\\Juego', 'win32')).toBe(false);
+    expect(namesFolder('ls /c/Users/Ana/Juego', '/c/Users/Ana/Juego', 'linux')).toBe(true);
+  });
   it('[R73.9] git que escribe se deniega con el motivo; el que lee, no', async () => {
     await runIn(async (o) => {
       expect(await o.canUseTool!('Bash', { command: 'git commit -m "x"' }, { toolUseID: 't1' })).toEqual({ behavior: 'deny', message: ISOLATED_GIT_DENY });
