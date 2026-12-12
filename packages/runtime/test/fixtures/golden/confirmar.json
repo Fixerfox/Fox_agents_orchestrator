@@ -136,6 +136,7 @@
           "text": "pedido inicial\n\n## Cambios pedidos antes de confirmar (vuelta 1)\n\n### Tu entrega anterior\n\nprimera versión\n\n### Lo que pide el usuario\n\nHazlo más corto",
           "files": []
         },
+        "freshReason": "no hay sesión anterior que continuar",
         "confirm": true,
         "previousAnswers": [
           {

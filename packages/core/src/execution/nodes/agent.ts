@@ -8,6 +8,8 @@ import { attemptsOf, type AgentTurn } from './agent-retries';
 import { verifyStep } from './agent-checks';
 import { BUDGET_SPENT } from '../run/budget-tracker';
 import { flowOf } from './flow';
+import { upstreamChanges, withUpstreamChanges } from './upstream-changes';
+import { pathKey } from '../replay';
 import { errorMessage, failStep, type NodeHandler, type StepContext } from './handler';
 
 /** Veces que se repite un paso que no reparte bien, antes de fallar [R59.8]. */
@@ -36,6 +38,22 @@ function resumeTurn(step: StepContext, turn: AgentTurn): void {
   }
   const cut = step.cache.takeInterrupted(step.stepKey);
   if (cut) turn.previous = { attempt: 0, kind: 'transient', message: INTERRUPTED_MESSAGE, ended: 'interrupted', actions: [], files: cut.files.map((path) => ({ path })) };
+  // Si su sesión sigue guardada, el paso cortado la continúa [R109.7].
+  const session = cut ? step.cache.takeSession(step.stepKey) : undefined;
+  if (session) {
+    turn.session = session;
+    turn.followUp = { cause: 'resume', text: RESUME_TEXT };
+  }
+}
+
+/** Lo que se envía al paso cortado que continúa su sesión [R109.7]. */
+export const RESUME_TEXT = 'La ejecución se interrumpió mientras trabajabas (la aplicación se cerró). Revisa lo que ya hiciste en la carpeta y continúa donde lo dejaste hasta terminar la tarea.';
+
+/** Lo que se envía a la siguiente pasada de un paso que continúa su sesión [R109.5]. */
+export function nextPassText(input: string, memory?: string): string {
+  const parts = ['Llega una nueva entrada para este paso (otra pasada del flujo). Trabaja sobre lo que ya hiciste:', input.trim() || '(sin texto)'];
+  if (memory) parts.push(`## Memoria de la ejecución, al día\n\n<memoria>\n${memory}\n</memoria>`);
+  return parts.join('\n\n');
 }
 
 /** Agente: intentos, preguntas al usuario y confirmación antes de terminar [R27.6][R43.5]. */
@@ -46,6 +64,9 @@ export const agentHandler: NodeHandler = {
     const turn: AgentTurn = { slot: { held: false }, answered: [], missing: [], attempts: 0, base: 0, trace: newTrace(), ...(scope ? { scope } : {}) };
     resumeTurn(step, turn);
     let fixes = 0;
+    // Antes de coger hueco: si otra rama está llenando la caché, se espera a su primera respuesta [R109.18].
+    const warmed = step.warm ? await step.warm.enter(step.signal) : undefined;
+    if (warmed) turn.warmed = warmed;
     await step.limiter.acquire();
     turn.slot.held = true;
     try {
@@ -69,7 +90,16 @@ export const agentHandler: NodeHandler = {
       // Y la del proyecto, tal como estaba al lanzar la ejecución [R76.13][R76.14].
       const known = node.agentId && step.projectMemory ? await step.projectMemory(node.agentId) : undefined;
       if (known) turn.projectMemory = known;
-      let current = input;
+      // Otra pasada del mismo paso (un bucle o una vuelta de revisión): continúa la sesión de la anterior [R109.5].
+      const before = step.sessions?.get(pathKey(path, node.id));
+      if (before && !turn.followUp) {
+        turn.session = before;
+        turn.followUp = { cause: 'next-pass', text: nextPassText(input.text, turn.memory) };
+      }
+      // Lo que cambiaron los pasos de los que recibe, con su diff, para no volver a explorar la carpeta [R109.10].
+      // Sin fuente de diff no se añade nada: la lista de archivos ya llega en la entrada.
+      const changes = step.evidence ? await upstreamChanges({ events: step.emitter.history(), diagram: step.level.diagram, nodeId: node.id, path, runId: step.emitter.runId, evidence: step.evidence, ...(step.space ? { dir: step.space.dir } : {}) }) : undefined;
+      let current = withUpstreamChanges(input, changes);
       for (let round = 1; ; round++) {
         // Si soltó su hueco mientras se revisaba, lo recupera solo ahora que va a trabajar otra vez [R107.7].
         if (!turn.slot.held) await step.limiter.ensure(turn.slot, step.signal);
@@ -84,6 +114,7 @@ export const agentHandler: NodeHandler = {
         if (step.signal.aborted) return { status: 'cancelled' };
         if (checked.retry) {
           current = checked.retry;
+          turn.followUp = { cause: 'checks', text: checked.retry.text };
           continue;
         }
         // Mientras espera a su revisión no ocupa hueco de concurrencia [R63.9].
@@ -106,6 +137,7 @@ export const agentHandler: NodeHandler = {
           if (decision.action === 'retry') {
             turn.answered.push({ question: 'El Supervisor dijo que faltaba algo', answer: decision.request });
             current = composeConfirmInput({ round, original: input, previous: out.output, request: decision.request });
+            turn.followUp = { cause: 'supervisor', text: `Tu entrega no está terminada según la revisión: ${missing}\n\nLo que hay que hacer: ${decision.request}\n\nCompleta lo que falta y vuelve a terminar con el resumen completo.` };
             continue;
           }
         }
@@ -123,6 +155,7 @@ export const agentHandler: NodeHandler = {
             step.emitter.emit({ type: 'confirm.decided', nodeId: node.id, round, verdict: 'changes', text: reply.trim() }, path);
             turn.answered.push({ question: CONFIRM_QUESTION, answer: reply.trim() });
             current = composeConfirmInput({ round, original: input, previous: out.output, request: reply.trim() });
+            turn.followUp = { cause: 'confirm', text: `El usuario revisó tu entrega y pide cambios:\n\n${reply.trim()}\n\nAplícalos sobre lo que ya hiciste y vuelve a terminar con el resumen completo y actualizado.` };
             continue;
           }
           step.emitter.emit({ type: 'confirm.decided', nodeId: node.id, round, verdict: 'approved' }, path);
@@ -139,8 +172,10 @@ export const agentHandler: NodeHandler = {
         fixes++;
         turn.base = turn.attempts;
         current = composeSplitFix(input, split.problems);
+        turn.followUp = { cause: 'split', text: current.text };
       }
     } finally {
+      turn.warmed?.();
       if (turn.slot.held) step.limiter.release();
     }
   },

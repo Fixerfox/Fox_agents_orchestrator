@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Brain, Clock, Eye, FlaskConical, Folder, Gauge, KeyRound, Palette, ShieldCheck, Sparkles } from 'lucide-react';
-import { BURN_RATE_USD_PER_MIN, MEMORY_TOKENS, PROJECT_MEMORY_TOKENS, agentsTotal, delegateModel, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, UNANSWERED_ACTIONS, loadsClaudeConfig, observerModel, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
+import { BURN_RATE_USD_PER_MIN, DEFAULT_OUTPUT_CHARS, MEMORY_TOKENS, OUTPUT_CHARS_MAX, OUTPUT_CHARS_MIN, PROJECT_MEMORY_TOKENS, agentsTotal, delegateModel, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, UNANSWERED_ACTIONS, loadsClaudeConfig, observerModel, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
 import { PermissionPicker, permissionName } from '../common';
 import { t, type ConnectionResult, type MessageKey, type ProjectApi, type SettingsView, type WorkFolderView } from '@orquestador/editor';
 import { fieldErrors } from '../common';
@@ -350,6 +350,10 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
           </Row>
           <Row id="set-tokens" label={t('settings.tokens')} hint={t('settings.tokens.hint')} error={errors['defaultMaxTokens']}>
             <input id="set-tokens" type="number" min={1} value={tokens} onChange={(e) => ((touched.current = true), setTokens(e.target.value), setStatus(t('settings.saving')))} />
+          </Row>
+          {/* Tope de la salida de un comando que lee el modelo [R109.15]. */}
+          <Row id="set-output" label={t('settings.outputChars')} hint={t('settings.outputChars.hint')} error={errors['commandOutputChars']}>
+            <input id="set-output" type="number" min={OUTPUT_CHARS_MIN} max={OUTPUT_CHARS_MAX} step={1000} value={draft.commandOutputChars ?? DEFAULT_OUTPUT_CHARS} onChange={(e) => set({ commandOutputChars: Number(e.target.value) })} />
           </Row>
           <Row id="set-isolate" label={t('settings.isolate')} hint={t('settings.isolate.hint')}>
             <input id="set-isolate" type="checkbox" className="orq-toggle" checked={isolatesBranches(draft)} onChange={(e) => set({ isolateBranches: e.target.checked })} />

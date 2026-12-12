@@ -50,14 +50,14 @@ describe('SPEC-077 · historial y métricas', () => {
     expect(filterHistory(rows, { measure: 'all' })).toHaveLength(3);
   });
 
-  it('[R77.18] la tabla por agente se exporta a CSV con totales y el Supervisor aparte', () => {
+  it('[R77.18][R109.2][R109.3] la tabla por agente se exporta a CSV con totales, turnos, caché y continuaciones, y el Supervisor aparte', () => {
     const e = (s: number, b: object) => ev(b, new Date(Date.parse('2026-11-08T10:00:00.000Z') + s * 1000).toISOString());
     const m = runMetrics([e(0, { type: 'node.started', nodeId: 'a' }), e(0, { type: 'agent.request', nodeId: 'a', agentId: 'dev', attempt: 1, input: { text: '', files: [] } }), e(1, { type: 'agent.usage', nodeId: 'a', inputTokens: 10, outputTokens: 5, costUsd: 0.25 }), e(2, { type: 'agent.usage', nodeId: 'a', inputTokens: 1, outputTokens: 1, costUsd: 0.01, source: 'supervisor' }), e(10, { type: 'node.finished', nodeId: 'a', status: 'succeeded' })]);
     const csv = metricsCsv(m, (id) => (id === 'dev' ? 'Dev, el bueno' : id)).trim().split('\n');
-    expect(csv[0]).toBe('agente,pasos,intentos,reintentos,trabajando_s,esperando_s,en_cola_s,tokens,coste_usd');
-    expect(csv[1]).toBe('"Dev, el bueno",1,1,0,10,0,0,15,0.2500');
+    expect(csv[0]).toBe('agente,pasos,intentos,reintentos,trabajando_s,esperando_s,en_cola_s,tokens,turnos,contexto_por_turno,escrito_cache,continuados,de_cero,coste_usd');
+    expect(csv[1]).toBe('"Dev, el bueno",1,1,0,10,0,0,15,0,0,0,0,0,0.2500');
     expect(csv[2]!.startsWith('total,1,1,0,10')).toBe(true);
-    expect(csv[3]).toBe('supervisor,0,0,0,0,0,0,2,0.0100');
+    expect(csv[3]).toBe('supervisor,0,0,0,0,0,0,2,0,0,0,0,0,0.0100');
   });
 
   it('[R77.1][R77.8][R77.10] los ajustes nuevos pasan el contrato y se comprueba su forma', () => {

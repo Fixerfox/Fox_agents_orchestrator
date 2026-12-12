@@ -45,7 +45,7 @@ export interface RunSummaryView {
   startedAt?: string;
   finishedAt?: string;
   durationSec: number;
-  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** Leídos de la caché [R83.5]. */ cachedTokens?: number };
+  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** Leídos de la caché [R83.5]. */ cachedTokens?: number; /** Escritos en caché [R109.1]. */ cacheWriteTokens?: number };
   steps: RunStepSummary[];
   reviews: RunReviewSummary[];
   questions: SummaryQuestion[];
@@ -186,6 +186,7 @@ export function summarizeRun(events: readonly RunEvent[], labelOf: (nodeId: stri
         usage.outputTokens += e.outputTokens;
         usage.costUsd += e.costUsd ?? 0;
         if (e.cachedTokens) usage.cachedTokens = (usage.cachedTokens ?? 0) + e.cachedTokens;
+        if (e.cacheWriteTokens) usage.cacheWriteTokens = (usage.cacheWriteTokens ?? 0) + e.cacheWriteTokens;
         break;
       default:
         break;

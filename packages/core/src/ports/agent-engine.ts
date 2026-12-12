@@ -6,4 +6,6 @@ export interface AgentEngine {
   id: string;
   adapter: AgentAdapter;
   decider: Decider;
+  /** El proveedor reutiliza la caché entre pasos que empiezan igual: las ramas a la vez se escalonan [R109.18]. */
+  sharedCache?: boolean;
 }

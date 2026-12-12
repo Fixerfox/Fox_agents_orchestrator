@@ -133,6 +133,7 @@
           "text": "pedido inicial",
           "files": []
         },
+        "freshReason": "no hay sesión anterior que continuar",
         "previousAttempt": {
           "attempt": 1,
           "kind": "transient",

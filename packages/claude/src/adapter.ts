@@ -10,7 +10,7 @@ import { buildSystemPrompt, buildUserPrompt, claudeCodePrompt } from './prompt';
 import type { PermissionResult, QueryFn, SdkMcpServer } from './sdk-types';
 import { createMcpPolicy, sdkMcpConfig, type ResolvedMcp } from './mcp';
 import { KnowledgeTracker, describeKnowledge, planKnowledge } from './knowledge';
-import { agentTools, createWritePolicy, withIsolation, withScope, withSelfProtection, withVerifier, guardedPolicy, summarizeFolder, type WritePolicyDeps } from './workfolder';
+import { WRITE_TOOLS, agentTools, createWritePolicy, withIsolation, withScope, withSelfProtection, withVerifier, guardedPolicy, summarizeFolder, type WritePolicyDeps } from './workfolder';
 import { CommandWatch, type CommandChange } from './changes';
 import { FolderJournal } from './folder-journal';
 import { withCommandLimit } from './command-limit';
@@ -164,7 +164,12 @@ export class ClaudeAdapter implements AgentAdapter {
           // El tope del paso o de la ficha lo aplica el SDK [R77.9].
           ...(request.maxCostUsd !== undefined ? { maxBudgetUsd: request.maxCostUsd } : {}),
           controller,
-          toolList: agentTools(loadsClaudeConfig(settings)),
+          // Quien no puede escribir no recibe las herramientas de escritura [R109.13].
+          toolList: level === 'readonly' || request.verify ? agentTools(loadsClaudeConfig(settings)).filter((t) => !(WRITE_TOOLS as readonly string[]).includes(t)) : agentTools(loadsClaudeConfig(settings)),
+          // Las de archivos de un MCP duplican las propias y escapan del registro: fuera, salvo que la ficha las pida [R109.12].
+          ...(agent.keepFileMcp ? {} : { disallowedTools: fileMcpTools(Object.keys(mcpServers).filter((s) => s !== MEMORY_SERVER)) }),
+          // La sesión se guarda para poder continuarla en un reintento [R109.4].
+          persistSession: true,
           canUseTool: guard.canUseTool,
           claudeCode: true,
           projectTrusted: (await this.env.projectConfigTrusted?.(folder ?? this.env.projectRoot)) ?? true,
@@ -187,7 +192,19 @@ export class ClaudeAdapter implements AgentAdapter {
       };
       await branches.start();
       for (const u of tracker.inlined()) yield { type: 'knowledge', kind: u.item.kind, id: u.item.id, via: u.via, required: true };
-      for await (const msg of this.query({ prompt: buildUserPrompt(request.input, request.previousAnswers, request.task, missed.map((i) => `«${i.name}»`), request.previousAttempt, request.memory, request.loop, request.flow), options })) {
+      const fullPrompt = buildUserPrompt(request.input, request.previousAnswers, request.task, missed.map((i) => `«${i.name}»`), request.previousAttempt, request.memory, request.loop, request.flow);
+      // Continuar la sesión: solo el mensaje nuevo; si el SDK no la encuentra, se empieza de cero con todo [R109.5][R109.7].
+      const resume = request.resume;
+      mapper.resumed = resume !== undefined;
+      mapper.previous = resume?.reported;
+      let started = false;
+      const stream = (r: typeof resume) => this.query({ prompt: r ? r.message : fullPrompt, options: r ? { ...options, resume: r.sessionId } : options });
+      const fallback = () => {
+        mapper.resumed = false;
+        mapper.previous = undefined;
+      };
+      for await (const msg of fallbackStream(stream, resume, () => started, fallback)) {
+        if (msg.type === 'assistant') started = true;
         if (signal.aborted) return;
         let mapped: AgentStreamEvent[];
         try {
@@ -224,7 +241,7 @@ export class ClaudeAdapter implements AgentAdapter {
             yield* branches.settled(ev.tool, ev.ok, ev.output);
             for (const detail of blocked.splice(0)) yield { type: 'blocked', detail };
             yield* touchedFiles(root, touched, sent, false);
-            if (ev.tool === 'Bash') yield* commandFiles(await watch.closing('done', ev.id), touched, sent);
+            if (ev.tool === 'Bash' || isMcpWrite(ev.tool)) yield* commandFiles(await watch.closing('done', ev.id), touched, sent);
             else if (ev.tool === 'Agent' || ev.tool === 'Task') yield* commandFiles(await watch.closing('flush'), touched, sent);
           }
         }
@@ -290,12 +307,50 @@ const watchCommands =
   (watch: CommandWatch, root: string, policy: (tool: string, input: Record<string, unknown>) => Promise<PermissionResult>) =>
   async (tool: string, input: Record<string, unknown>, id?: string): Promise<PermissionResult> => {
     const r = await policy(tool, input);
-    if (r.behavior !== 'allow' || tool !== 'Bash') return r;
+    if (r.behavior !== 'allow') return r;
+    // Lo que escribe un MCP se registra con la foto de antes y después, como un comando [R109.14].
+    if (isMcpWrite(tool)) {
+      await watch.opening(id);
+      return r;
+    }
+    if (tool !== 'Bash') return r;
     // Lo que solo lee (ls, grep, cat…) no cambia nada: no hace falta foto.
     const command = typeof input['command'] === 'string' ? (input['command'] as string) : '';
     if (!(await classifyCommand(command, root, root, { readOnly: true })).safe) await watch.opening(id);
     return r;
   };
+
+/** Herramientas de archivos que traen los MCP tipo «filesystem» [R109.12]. */
+export const FILE_MCP_TOOLS = ['read_file', 'read_text_file', 'read_multiple_files', 'read_media_file', 'write_file', 'edit_file', 'create_directory', 'list_directory', 'list_directory_with_sizes', 'directory_tree', 'move_file', 'search_files', 'get_file_info', 'list_allowed_directories'] as const;
+
+/** Nombres completos de esas herramientas en cada servidor MCP del paso [R109.12]. */
+export const fileMcpTools = (servers: readonly string[]): string[] => servers.flatMap((s) => FILE_MCP_TOOLS.map((t) => `mcp__${s}__${t}`));
+
+/** Herramienta MCP que por su nombre puede escribir [R109.14]. */
+export const isMcpWrite = (tool: string): boolean => tool.startsWith('mcp__') && !tool.startsWith(MEMORY_TOOL) && /write|edit|create|move|delete|remove|rename|put|update|patch|mkdir|save/i.test(tool.split('__').slice(2).join('__'));
+
+/**
+ * Los mensajes de una sesión continuada; si falla antes de que el agente responda (sesión borrada o caducada), se
+ * repite de cero con el prompt completo [R109.7].
+ */
+export async function* fallbackStream<M>(
+  stream: (resume: { sessionId: string; message: string } | undefined) => AsyncIterable<M>,
+  resume: { sessionId: string; message: string } | undefined,
+  started: () => boolean,
+  onFallback: () => void,
+): AsyncIterable<M> {
+  if (!resume) {
+    yield* stream(undefined);
+    return;
+  }
+  try {
+    yield* stream(resume);
+  } catch (e) {
+    if (started()) throw e;
+    onFallback();
+    yield* stream(undefined);
+  }
+}
 
 /** Seguimiento de ramas que no registra nada (rama en paralelo) [R73.10]. */
 const silentBranches: Pick<BranchTracker, 'start' | 'called' | 'settled' | 'finished'> = {

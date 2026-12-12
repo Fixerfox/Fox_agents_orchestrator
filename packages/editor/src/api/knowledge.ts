@@ -87,7 +87,7 @@ export function parseKnowledgeRequest(channel: string, payload: unknown, { bad, 
       return payload;
     case CHANNELS.saveAgent: {
       if (!isObject(payload)) throw bad('se esperaba un agente');
-      exact(payload, ['id', 'schemaVersion', 'name', 'description', 'instructions', 'model', 'contextIds', 'skillIds', 'mcpIds', 'maxTurns', 'askFirst', 'permissions', 'icon', 'tone', 'required', 'limits', 'checks']);
+      exact(payload, ['id', 'schemaVersion', 'name', 'description', 'instructions', 'model', 'contextIds', 'skillIds', 'mcpIds', 'maxTurns', 'askFirst', 'keepFileMcp', 'permissions', 'icon', 'tone', 'required', 'limits', 'checks']);
       // Límites y comprobaciones de la ficha: aquí solo la forma; el contenido lo valida `validateAgent` [R70.7][R75.2][R77.9].
       if (payload.limits !== undefined && !isObject(payload.limits)) throw bad('limits no válido');
       if (payload.checks !== undefined && (!Array.isArray(payload.checks) || payload.checks.length > 50)) throw bad('checks no válido');
@@ -102,6 +102,7 @@ export function parseKnowledgeRequest(channel: string, payload: unknown, { bad, 
       if (payload.mcpIds !== undefined && (!Array.isArray(payload.mcpIds) || payload.mcpIds.length > 50 || !payload.mcpIds.every(safeId))) throw bad('mcpIds no válido');
       if (payload.maxTurns !== undefined && typeof payload.maxTurns !== 'number') throw bad('maxTurns no válido');
       if (payload.askFirst !== undefined && typeof payload.askFirst !== 'boolean') throw bad('askFirst no válido');
+      if (payload.keepFileMcp !== undefined && typeof payload.keepFileMcp !== 'boolean') throw bad('keepFileMcp no válido');
       if (payload.permissions !== undefined && !['readonly', 'ask', 'auto', 'full'].includes(payload.permissions as string)) throw bad('permissions no válido');
       if (payload.required !== undefined) {
         if (!isObject(payload.required)) throw bad('required no válido');

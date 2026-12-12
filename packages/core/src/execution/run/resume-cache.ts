@@ -1,5 +1,6 @@
 import type { Payload } from '../../shared';
 import type { RescuedSpace } from '../branch-spaces';
+import type { SessionRecord } from '../sessions';
 import type { RunEvent } from '../events';
 import { normalStepKey, type ReplayDecision } from '../replay-plan';
 import type { RunOptions } from '../run-types';
@@ -19,6 +20,7 @@ export class ResumeCache {
   private readonly interrupted: Map<string, { files: string[] }>;
   private readonly costs: Map<string, number>;
   private readonly rescued: Map<string, RescuedSpace>;
+  private readonly sessions: Map<string, SessionRecord>;
   /** Corrección pendiente de aplicar a su paso [R53.8]. */
   private correction: RunOptions['correction'];
   /** La corrección ya aplicada: la reciben después los pasos que dependen del corregido [R108.1]. */
@@ -41,6 +43,7 @@ export class ResumeCache {
     this.interrupted = byKey(r?.interrupted);
     this.costs = byKey(r?.costs);
     this.rescued = new Map(Object.entries(r?.rescued ?? {}));
+    this.sessions = byKey(r?.sessions);
     this.correction = options.correction;
   }
 
@@ -99,6 +102,14 @@ export class ResumeCache {
   }
 
   /** Lo rescatado de una rama sin juntar, para reabrirla con ello [R108.9]. */
+  /** La sesión del paso cortado, para continuarla al reanudar [R109.7]. */
+  takeSession(key: string): SessionRecord | undefined {
+    const k = normalStepKey(key);
+    const out = this.sessions.get(k);
+    this.sessions.delete(k);
+    return out;
+  }
+
   hasRescued(region: string): boolean {
     return this.rescued.has(region);
   }

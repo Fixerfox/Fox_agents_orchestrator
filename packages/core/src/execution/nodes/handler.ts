@@ -2,7 +2,7 @@ import type { DeliverableSpec, Diagram, DiagramNode, Edge, ReturnInfo } from '..
 import type { LoopFrame } from '../text/loop-context';
 import type { SharedResources } from '../resources-port';
 import type { Id, KnowledgeExtra, Payload, StepCheck, StepLimits } from '../../shared';
-import type { CheckRunner } from '../checks-port';
+import type { CheckRunner, EvidenceSource } from '../checks-port';
 import { usageFields, type AgentAdapter, type AgentProfile, type AgentSnapshot, type Decider, type FileChange, type RestoreResult, type TransformUsage } from '../adapter';
 import type { BudgetTracker } from '../run/budget-tracker';
 import type { MediaQuota } from '../media';
@@ -11,6 +11,8 @@ import type { PauseGate } from '../run/pause-gate';
 import type { Delegate } from '../run/delegate';
 import type { QuestionBroker } from '../run/question-broker';
 import type { ResumeCache } from '../run/resume-cache';
+import type { SessionRecord } from '../sessions';
+import type { WarmGate } from '../run/warm-gate';
 import type { RetryPolicy } from '../run/retry-policy';
 import type { RunEmitter } from '../run/run-emitter';
 import type { Supervisor } from '../run/supervisor';
@@ -63,6 +65,10 @@ export interface RunServices {
   delegate?: Delegate;
   retry: RetryPolicy;
   cache: ResumeCache;
+  /** Última sesión de cada paso por ruta, para continuarla en su siguiente pasada [R109.5]. */
+  sessions?: Map<string, SessionRecord>;
+  /** Escalona las ramas que empiezan a la vez para que compartan la caché [R109.18]. */
+  warm?: WarmGate;
   decider: Decider;
   getAdapter(agentId: Id): AgentAdapter;
   /** Etiqueta de cada paso por ruta, para el Supervisor [R63.6]. */
@@ -89,6 +95,8 @@ export interface RunServices {
   restoreFiles?(files: { path: string; change?: FileChange }[], dir?: string): Promise<RestoreResult>;
   /** Ejecuta las comprobaciones que lanzan procesos o miran el disco [R75.4]. */
   checkRunner?: CheckRunner;
+  /** El diff de lo que tocó un paso, para el Supervisor y para los pasos que reciben de él [R75.7][R109.10]. */
+  evidence?: EvidenceSource;
   /** Memoria del proyecto que recibe un agente [R76.14]. */
   projectMemory?(agentId: Id): Promise<{ text: string; ids: Id[]; scopes?: string[] } | undefined>;
   /** Comprobaciones de la ficha de un agente [R75.2]. */

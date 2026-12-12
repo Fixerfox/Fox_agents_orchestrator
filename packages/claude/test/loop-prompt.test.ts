@@ -26,12 +26,13 @@ async function promptsOf(loop: string | undefined): Promise<{ system: string; us
 }
 
 describe('SPEC-084 · el bucle en el motor de Claude', () => {
-  it('[R84.5] el bloque del bucle va en el mensaje del usuario, después de la memoria y antes de la tarea', async () => {
+  it('[R84.5][R109.17] el bloque del bucle va en el mensaje del usuario, después de la tarea y antes de la entrada y la memoria', async () => {
     const block = `${LOOP_HEADING}\n\nBucle «B»: vuelta 2 de 3 como máximo.`;
     const { system, user } = await promptsOf(block);
     expect(user).toContain(block);
-    expect(user.indexOf('</memoria>')).toBeLessThan(user.indexOf(LOOP_HEADING));
-    expect(user.indexOf(LOOP_HEADING)).toBeLessThan(user.indexOf('Mejora el haiku'));
+    expect(user.indexOf('Mejora el haiku')).toBeLessThan(user.indexOf(LOOP_HEADING));
+    expect(user.indexOf(LOOP_HEADING)).toBeLessThan(user.indexOf('haiku anterior'));
+    expect(user.indexOf('haiku anterior')).toBeLessThan(user.indexOf('<memoria>'));
     expect(system).not.toContain(LOOP_HEADING);
     expect((await promptsOf(undefined)).user).not.toContain(LOOP_HEADING);
   });

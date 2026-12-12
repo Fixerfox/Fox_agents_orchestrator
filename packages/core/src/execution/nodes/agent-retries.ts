@@ -3,6 +3,7 @@ import { clipMiddle, type Id, type Payload } from '../../shared';
 import { AgentError, isLimitError, type PreviousAttempt, type RestoreResult } from '../adapter';
 import { attemptAgent, type AgentTurn } from './agent-attempt';
 import { errorMessage, type Outcome, type StepContext } from './handler';
+import { CONTINUE_TEXT } from '../sessions';
 
 export type { AgentTurn } from './agent-attempt';
 
@@ -91,6 +92,7 @@ export async function attemptsOf(step: StepContext, node: DiagramNode, input: Pa
       const used = limit ? ++limited : ++normal;
       if (!retriable || used >= (limit ? limitAttempts : maxAttempts)) return { status: 'failed' };
       turn.previous = await previousOf(step, node, path, turn, turn.attempts, err);
+      turn.followUp = followUpAfter(err, turn);
       const delayMs = step.retry.delayAfter(used, err);
       const cause = turn.ended === 'loop' ? 'loop' : turn.ended === 'timeout' ? 'timeout' : 'error';
       // `kind` y `cause` solo cuando dicen algo: un error temporal normal se ve como siempre [R71.6].
@@ -100,6 +102,15 @@ export async function attemptsOf(step: StepContext, node: DiagramNode, input: Pa
       if (step.signal.aborted) return { status: 'cancelled' };
     }
   }
+}
+
+/** Qué decirle al intento siguiente si continúa la sesión, y por qué se repite [R109.5][R109.6]. */
+function followUpAfter(err: unknown, turn: AgentTurn): NonNullable<AgentTurn['followUp']> {
+  if (turn.ended === 'loop') return { cause: 'loop-cut', text: '' };
+  if (turn.ended === 'timeout') return { cause: 'timeout', text: '' };
+  if (turn.previous?.files.some((f) => f.restored)) return { cause: 'restored', text: '' };
+  if (err instanceof AgentError && err.kind === 'unmet') return { cause: 'unmet', text: `${errorMessage(err)} Úsalo ahora y termina la tarea con el resumen completo.` };
+  return { cause: 'transient', text: CONTINUE_TEXT };
 }
 
 /** Texto del intento anterior para el prompt, con tope y recortado por el medio [R71.8]. */

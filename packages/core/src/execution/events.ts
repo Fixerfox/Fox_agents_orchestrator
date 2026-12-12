@@ -41,6 +41,9 @@ export type EventBody =
       agentId: Id;
       attempt: number;
       input: Payload;
+      /** Continúa la sesión del intento anterior; o por qué empieza de cero una repetición [R109.9]. */
+      continued?: boolean;
+      freshReason?: string;
       task?: string;
       /** Modelo elegido en el paso, si lo tiene [R40.3]. */
       model?: string;
@@ -135,6 +138,8 @@ export type EventBody =
   | { type: 'correction.routed'; nodeId: Id; round: number; targetId: Id; reason: string; by: 'assistant' | 'user' }
   /** El paso corregido de una corrección arranca con la corrección del usuario [R53.8]. */
   | { type: 'correction.applied'; nodeId: Id; fromRunId: string; text: string }
+  /** Sesión del motor de un intento, sin su contenido; `spaceId`: el espacio aislado en el que trabajó [R109.4]. */
+  | { type: 'agent.session'; nodeId: Id; sessionId: string; model?: string; spaceId?: string; resumed?: boolean }
   | {
       type: 'agent.usage';
       nodeId: Id;
@@ -142,6 +147,10 @@ export type EventBody =
       outputTokens: number;
       /** Lo leído de la caché, ya incluido en `inputTokens` [R83.2]. */
       cachedTokens?: number;
+      /** Lo escrito en caché, ya incluido en `inputTokens` [R109.1]. */
+      cacheWriteTokens?: number;
+      /** Turnos del intento [R109.2]. */
+      turns?: number;
       costUsd?: number;
       /** Gasto de una pieza interna, no del paso [R60.30][R34.28]; `decision`: router y bucles [R63.15]. */
       source?: 'supervisor' | 'judge' | 'decision';

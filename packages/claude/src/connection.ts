@@ -1,4 +1,4 @@
-import { AgentError, loadsClaudeConfig, type AppSettings } from '@orquestador/core';
+import { AgentError, DEFAULT_OUTPUT_CHARS, loadsClaudeConfig, type AppSettings } from '@orquestador/core';
 import { READ_ONLY_TOOLS } from './prompt';
 import type { ClaudeQueryOptions, PermissionResult } from './sdk-types';
 
@@ -52,6 +52,10 @@ export function baseOptions(args: {
   claudeCode?: boolean;
   /** ¿Se carga la configuración de Claude Code del proyecto? [R88.4] */
   projectTrusted?: boolean;
+  /** Herramientas que no se ofrecen (las de archivos de los MCP) [R109.12]. */
+  disallowedTools?: readonly string[];
+  /** Guardar la sesión para poder continuarla [R109.4]. */
+  persistSession?: boolean;
 }): ClaudeQueryOptions {
   const tools = args.tools === false ? [] : [...(args.toolList ?? READ_ONLY_TOOLS)];
   // En los pasos de agente las lecturas y la web también pasan por la política [R87.3].
@@ -68,9 +72,10 @@ export function baseOptions(args: {
     permissionMode: 'default',
     canUseTool: args.canUseTool ?? permissionPolicy,
     abortController: args.controller,
-    env: buildEnv(args.settings, args.apiKey),
+    env: { ...buildEnv(args.settings, args.apiKey), ...(args.claudeCode ? { BASH_MAX_OUTPUT_LENGTH: String(args.settings.commandOutputChars ?? DEFAULT_OUTPUT_CHARS) } : {}) },
+    ...(args.disallowedTools && args.disallowedTools.length > 0 ? { disallowedTools: [...args.disallowedTools] } : {}),
     settingSources: args.claudeCode ? settingSourcesFor(args.settings, args.projectTrusted ?? true) : [],
     ...(args.claudeCode ? { strictMcpConfig: true } : {}),
-    persistSession: false,
+    persistSession: args.persistSession === true,
   };
 }

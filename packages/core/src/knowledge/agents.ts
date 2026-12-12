@@ -25,6 +25,8 @@ export interface AgentDefinition {
   checks?: StepCheck[];
   /** Pregunta siempre antes de implementar o decidir [R39.1]. */
   askFirst?: boolean;
+  /** Mantiene las herramientas de archivos de sus MCP aunque dupliquen las propias [R109.12]. */
+  keepFileMcp?: boolean;
   /** Permisos propios; sin valor, los del proyecto [R47.10]. */
   permissions?: PermissionLevel;
   /** Lo del agente que es obligatorio en cada paso: va entero en el prompt o se comprueba que lo usa [R39.12]. */
@@ -114,6 +116,7 @@ export function validateAgent(a: unknown, existing: { contextIds: ReadonlySet<Id
     if (bad) out.push({ field: 'required', message: 'Lo obligatorio tiene que estar asignado al agente' });
   }
   if (a.askFirst !== undefined && typeof a.askFirst !== 'boolean') out.push({ field: 'askFirst', message: '«Pregunta antes de actuar» no es válido' });
+  if (a.keepFileMcp !== undefined && typeof a.keepFileMcp !== 'boolean') out.push({ field: 'keepFileMcp', message: '«Mantener las herramientas de archivos de sus MCP» no es válido' });
   if (a.permissions !== undefined && !(PERMISSION_LEVELS as readonly unknown[]).includes(a.permissions)) out.push({ field: 'permissions', message: 'Elige un nivel de permisos de la lista' });
   if (a.icon !== undefined && !(AGENT_ICONS as readonly unknown[]).includes(a.icon)) out.push({ field: 'icon', message: 'Elige un icono de la lista' });
   if (a.tone !== undefined && !(AGENT_TONES as readonly unknown[]).includes(a.tone)) out.push({ field: 'tone', message: 'Elige un tono de la lista' });
