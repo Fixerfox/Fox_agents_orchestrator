@@ -1,0 +1,38 @@
+dialog.orq-studio {
+  width: min(1050px, 94vw);
+  height: 82vh;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 16px;
+  padding: 0;
+  white-space: normal;
+  font: 14px/1.5 system-ui;
+  -webkit-app-region: no-drag;
+}
+.orq-studio[open] { display: flex; flex-direction: column }
+.orq-studio::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(4px) }
+.orq-studio > header, .orq-space-row, .orq-studio-actions, .orq-studio nav {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.orq-studio > header, .orq-space-row { justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line) }
+.orq-studio nav button, .orq-team-task button { border: 0; background: transparent; padding: 9px 14px; color: var(--text2); cursor: pointer; border-radius: 8px }
+.orq-studio nav button[aria-pressed=true], .orq-studio nav button:hover, .orq-team-task button:hover { color: var(--accent); background: var(--raised) }
+.orq-studio-body { overflow: auto; padding: 12px 26px 32px }
+.orq-studio p { color: var(--text2); white-space: pre-wrap; overflow-wrap: anywhere }
+.orq-studio [role=alert], .orq-studio [role=status] { padding: 8px 26px; background: var(--raised); color: var(--accent) }
+.orq-studio-actions { margin: 14px 0 }
+.orq-space-row span { flex: 1; overflow-wrap: anywhere }
+.orq-studio :is(input:not([type=checkbox],[type=radio]),select,textarea) { padding: 8px; background: var(--bg-deep); border: 1px solid var(--ctrl-border); color: var(--text); border-radius: 7px; max-width: 100% }
+.orq-studio input[type=number] { width: 98px }
+.orq-studio textarea { display: block; width: 100%; min-height: 120px; resize: vertical; font: inherit; margin: 12px 0 }
+.orq-team-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(345px,100%),1fr)); gap: 32px }
+.orq-team-grid > * { min-width: 0 }
+.orq-team-msg, .orq-team-task { background: var(--card); padding: 12px; border-radius: 10px; margin-bottom: 10px }
+.orq-team-msg.user { border-left: 3px solid var(--accent) }
+.orq-wave { border-left: 1px solid var(--ctrl-border); padding-left: 16px }
+.orq-team-task button { display: grid; gap: 4px; text-align: left; width: 100%; overflow-wrap: anywhere }
+.orq-team-task small { color: var(--accent) }
+.orq-records { overflow-wrap: anywhere; max-height: 360px; overflow-y: auto }
+.orq-records summary { cursor: pointer; padding: 6px }
+.orq-records pre { font-size: 12px; white-space: pre-wrap; user-select: text }

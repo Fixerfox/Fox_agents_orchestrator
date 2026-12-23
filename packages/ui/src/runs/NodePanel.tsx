@@ -2,13 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronsRight, Loader2, Maximize2, MessageCircleQuestion, X as XIcon } from 'lucide-react';
 import { MODELS, isApproval, pathKey, type QuestionKind, type RunEvent } from '@orquestador/core';
 import { tokensText, conversationBlocks, filesSinceReview, galleryItems, questionGroup, stepFiles, stepOverview, t, toolTarget, transcriptItems, type LiveView, type MessageKey, type ToolMediaView, type TranscriptItem } from '@orquestador/editor';
-import { Markdown } from '../common';
+import { RecordInspector, Markdown } from '../common';
 import { DecidedBy, DelegateBar } from './DelegateBar';
 import { AdviceBox } from './AdviceBox';
 import { ConflictCard } from './ConflictCard';
 import { StepFilesBlock } from './RunFiles';
 import { ToolMediaStrip } from './ToolMedia';
-
 interface Props {
   events: readonly RunEvent[];
   live: LiveView;
@@ -300,6 +299,7 @@ export function NodePanel({ events, live, nodeId, nodePath, label, onAnswer, onD
           </button>
         )}
       </div>
+      <RecordInspector events={events} taskKey={pathKey(nodePath, nodeId)} />
       {/* Tarjeta de estado: color según cómo va y, si los hay, duración, tokens y coste [R68.1]. */}
       {status && (
         <div className={`orq-stepstate is-${tone}`}>

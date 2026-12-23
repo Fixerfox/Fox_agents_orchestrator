@@ -46,6 +46,7 @@ export function memoryProject(s: MemoryState, options: MemoryApiOptions) {
       termEmit(id, { type: 'exit', code: 0 });
       return ok(true);
     },
+    studio: async () => ok({ global: false, projects: [] }),
     currentProject: async () => ok(null),
     projectTrust: async () => ok({ items: s.open ? structuredClone(options.trustItems ?? []) : [], decision: (options.trustItems ?? []).length > 0 ? trust : null }),
     async setProjectTrust(decision) {

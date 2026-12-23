@@ -6,6 +6,7 @@ import { type DiagramControlsProps, EditButtons } from '../diagrams';
 import { useOutside } from '../common';
 
 interface Props extends DiagramControlsProps {
+  studio?: ReactNode;
   onCloseProject?: () => void;
   onOpenProject: () => void;
   onCreateProject: () => void;
@@ -89,6 +90,7 @@ export function Toolbar(p: Props) {
         {liveAnnouncement(pending, p.finishedStatus ?? (live.status !== 'running' ? live.status : undefined))}
       </span>
       <ProjectMenu {...p} />
+      {p.studio}
       {/* El diagrama abierto y su guardado van en la cabecera del Diseñador, donde tienen sentido [R32.38]. */}
       <span className="orq-topbar__gap" />
       {!p.editInHeader && <EditButtons {...p} />}

@@ -70,6 +70,10 @@ export function StartScreen({ api, onOpened, onSettings, engine }: Props) {
           <Workflow size={20} strokeWidth={1.8} aria-hidden="true" />
           {t('app.title')}
         </strong>
+        <button className="orq-btn" onClick={() => void api.studio({ action: 'global' }).then(r => {
+          if (r.ok) onOpened('Mi biblioteca');
+          else setError(r.error.message);
+        })}>Mi biblioteca global</button>
         <span className="orq-topbar__gap" />
         {engine && <span className={`orq-engine is-${engine}`}>{t(engine === 'codex' ? 'engine.codex' : engine === 'claude' ? 'engine.claude' : 'engine.simulated')}</span>}
         <button type="button" className="orq-ib" aria-label={t('settings.open')} title={t('settings.open')} onClick={onSettings}>

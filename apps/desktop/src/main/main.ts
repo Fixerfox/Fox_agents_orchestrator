@@ -9,7 +9,7 @@ import { codexQuery, resolveClaudeExecutable, sdkCreateAppServer, sdkQuery, setC
 import { ApiKeyVault, McpSecretVault, ProjectTrustStore, RecentStore, SettingsStore } from '@orquestador/store';
 import { crashLine } from './crash';
 import { Background } from './background';
-import { cleanupSpaces, composeOrchestrator } from './composition';
+import { cleanupSpaces, composeStudio, composeOrchestrator } from './composition';
 import { openOutside, previewResponse, viewerFile } from './preview-protocol';
 import { secureStorageAvailable } from './secure-storage';
 import { IPC_FRAME_DENY, fromMainFrame } from './ipc-guard';
@@ -106,6 +106,7 @@ const terminals = new TerminalService({
 protocol.registerSchemesAsPrivileged([{ scheme: 'orq-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
 const handlers = new DesktopHandlers({
+  studio: composeStudio(dataDir()),
   terminals,
   // Solo documentos e imágenes con su programa; lo demás, en su carpeta [R89.10].
   openFile: (abs) => openOutside(abs, shell),

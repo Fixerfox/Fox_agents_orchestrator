@@ -152,6 +152,13 @@ export class RunService {
     return this.queue.unqueue(queuedId);
   }
 
+  /** Una tanda usa la misma validación, guarda de Git e instantánea que un flujo guardado [R118.3]. */
+  async startTeam(diagram: Diagram, order: string, maxTokens: number, signal: AbortSignal): Promise<string> {
+    const run = await this.launcher.prepare({ diagramId: diagram.id, order, maxTokens }, diagram);
+    signal.throwIfAborted();
+    return this.queue.launchPrepared(run).handle.runId;
+  }
+
   /** R20.1: arranca ya, aunque haya otras del mismo diagrama [R52.2]. */
   async start(input: StartRunInput): Promise<{ runId: string }> {
     const run = await this.launcher.prepare(input);

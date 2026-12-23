@@ -19,6 +19,8 @@ import { classifyCommand } from './commands';
 /** Lo que el adaptador necesita del proyecto y de Ajustes; se lee al empezar cada ejecución del nodo [R27.10]. */
 export interface ClaudeEnvironment {
   projectRoot: string;
+  contextRoot?: (id: string) => Promise<string>;
+  skillRoot?: (id: string) => Promise<string>;
   settings(): AppSettings;
   apiKey(): Promise<string | undefined>;
   /** `runId`: la ejecución lee la copia que se hizo al lanzarla [R52.1]. */
@@ -124,7 +126,7 @@ export class ProviderAdapter implements AgentAdapter {
     };
     try {
       // Cómo se entrega cada skill, contexto y MCP, y qué obligatorios hay que cumplir [R36.5–R36.12].
-      const plan = await planKnowledge({ known, contexts, skills, mcp, projectRoot: this.env.projectRoot, cwd: folder ?? this.env.projectRoot });
+      const plan = await planKnowledge({ ...(this.env.contextRoot ? { contextRoot: this.env.contextRoot } : {}), ...(this.env.skillRoot ? { skillRoot: this.env.skillRoot } : {}), known, contexts, skills, mcp, projectRoot: this.env.projectRoot, cwd: folder ?? this.env.projectRoot });
       const tracker = new KnowledgeTracker(plan.items);
       const missed = (request.missing ?? []).map((m) => plan.items.find((i) => i.kind === m.kind && i.id === m.id)).filter((i) => i !== undefined);
       const settings = this.env.settings();

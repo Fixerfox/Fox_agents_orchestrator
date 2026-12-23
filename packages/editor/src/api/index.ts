@@ -1,3 +1,5 @@
+import { parseStudioRequest } from './studio';
+export type { StudioRequest, StudioView, StudioConfig } from './studio';
 import { requestCheck, UNHANDLED } from './check';
 import { parseAssistantRequest } from './assistant';
 import { parseDiagramsRequest } from './diagrams';
@@ -19,7 +21,7 @@ export type { AppInfo, ConnectionResult, SettingsView } from './settings';
 export type { DraftRequest, DraftResult } from './assistant';
 export { TEST_ARG, TEST_CALL_CHANNEL, TEST_READY_CHANNEL, TEST_REPLY_CHANNEL, parseTestReply, type TestBridgeApi, type TestCall, type TestReply } from './test-bridge';
 
-const PARSERS = [parseProjectRequest, parseDiagramsRequest, parseRunsRequest, parseObservationsRequest, parseKnowledgeRequest, parseSettingsRequest, parseAssistantRequest];
+const PARSERS = [parseStudioRequest, parseProjectRequest, parseDiagramsRequest, parseRunsRequest, parseObservationsRequest, parseKnowledgeRequest, parseSettingsRequest, parseAssistantRequest];
 
 /**
  * Valida la forma de la petición de un canal. Devuelve el argumento ya tipado

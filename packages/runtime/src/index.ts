@@ -10,3 +10,5 @@ export * from './snapshot';
 export * from './jobs';
 export { RunMemory, type ProjectMemoryPort } from './run-memory';
 export { AppResources, GlobalLimiter, ProviderCooldowns, type Clock } from './resources';
+
+export * from './team-session';

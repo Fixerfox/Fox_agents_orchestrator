@@ -1,3 +1,4 @@
+import { HANDOFF_RULE } from '@orquestador/core';
 import { NOTE_RULE, describePreviousAttempt, neutralizeTag, type AgentDefinition, type AnsweredQuestion, type ContextDefinition, type Payload, type PermissionLevel, type PreviousAttempt, type SkillDefinition } from '@orquestador/core';
 import path from 'node:path';
 import { commandLimitRule } from './command-limit';
@@ -90,7 +91,7 @@ export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefin
   const isMust = (kind: KnowledgeItem['kind'], id: string) => must(kind).some((i) => i.id === id);
   const optionalContexts = contexts.filter((c) => !isMust('context', c.id));
   const optionalSkills = skills.filter((s) => !isMust('skill', s.id));
-  const parts: string[] = ['Eres un agente de un diagrama de trabajo.'];
+  const parts: string[] = ['Eres un agente de un diagrama de trabajo.', HANDOFF_RULE];
   // 1 · Reglas comunes: las mismas para todos los pasos con el mismo nivel de permisos.
   if (folder) {
     parts.push(`Trabajas sobre la carpeta de trabajo del usuario (tu directorio actual); al final tienes lo que contiene. ${folderRule(opts.level ?? 'ask')} Si te falta un dato, pregúntalo con la herramienta de preguntas en vez de suponerlo. Responde con el resultado final.`);

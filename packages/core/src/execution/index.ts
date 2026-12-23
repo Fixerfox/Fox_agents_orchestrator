@@ -47,3 +47,6 @@ export { MAX_PROPOSALS, MEMORY_LOOKBACK_RUNS, applyProposal, markUsed, memorySig
 export { DEFAULT_MODEL_LABEL, contextPerTurn, runMetrics, type RunMetrics, type StepMetrics, type Totals } from './metrics';
 export { BUDGET_BRAKE, BUDGET_GO_ON, BUDGET_QUESTION, BUDGET_RAISE, BUDGET_SPENT, BUDGET_STOP, BUDGET_WARN } from './run/budget-tracker';
 export { TOKEN_GROUP_CHARS, TOKEN_GROUP_MS } from './run/run-emitter';
+
+export * from './records';
+export * from './team';

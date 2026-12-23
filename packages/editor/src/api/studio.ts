@@ -1,0 +1,84 @@
+import type { PendingQuestion, TeamChat, TeamLimits, WorkRecord } from '@orquestador/core';
+import { isObject, safeId, UNHANDLED, type RequestCheck } from './check';
+import { CHANNELS } from './contract';
+
+type Resource = 'agents' | 'diagrams' | 'skills' | 'contexts' | 'templates';
+export interface StudioConfig { context: string; version: number; roles: [string, string][] }
+export interface StudioView {
+  global: boolean;
+  projects: { id: string; name: string; running: number; current: boolean }[];
+  config?: StudioConfig;
+  versions?: number[];
+  resources?: { kind: Resource; id: string; name: string; local: boolean }[];
+  chat?: TeamChat | null;
+  pending?: PendingQuestion[];
+  records?: WorkRecord[];
+}
+export type StudioRequest =
+  | { action: 'overview' | 'global' | 'publish' | 'team' | 'approve' | 'pause' | 'resume' | 'cancel' }
+  | { action: 'switch' | 'records'; id: string }
+  | { action: 'configure'; config: StudioConfig }
+  | { action: 'copy'; id: string; kind: Resource; global: boolean }
+  | { action: 'start'; goal: string; limits: TeamLimits }
+  | { action: 'save'; name: string; global: boolean }
+  | { action: 'reply'; text: string; questionId?: string };
+
+export function parseStudioRequest(channel: string, value: unknown, { bad, exact, str }: RequestCheck) {
+  if (channel !== CHANNELS.studio) return UNHANDLED;
+  if (!isObject(value)) throw bad('Operación no válida');
+  const op = value.action;
+  const keys = (...fields: string[]) => exact(value, ['action', ...fields]);
+  const checkId = (id: unknown) => { if (!safeId(id)) throw bad('Identificador no válido'); };
+  const integer = (v: unknown, min: number, max: number) => {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw bad('Límite no válido');
+  };
+  switch (op) {
+    case 'overview': case 'global': case 'publish': case 'team': case 'approve': case 'pause': case 'resume': case 'cancel': keys(); break;
+    case 'switch': case 'records': keys('id'); checkId(value.id); break;
+    case 'configure': {
+      keys('config');
+      const c = value.config;
+      if (!isObject(c)) throw bad('Configuración no válida');
+      exact(c, ['context','roles','version']);
+      str(c.context, 'contexto', 12000);
+      integer(c.version, 0, 100000);
+      if (!Array.isArray(c.roles) || c.roles.length > 200) throw bad('Roles no válidos');
+      for (const pair of c.roles) {
+        if (!Array.isArray(pair) || pair.length !== 2) throw bad('Asignación no válida');
+        pair.forEach(checkId);
+      }
+      break;
+    }
+    case 'copy':
+      keys('kind','id','global');
+      checkId(value.id);
+      if (!['agents','diagrams','skills','contexts','templates'].includes(str(value.kind, 'tipo', 12)) || typeof value.global !== 'boolean') throw bad('Destino no válido');
+      break;
+    case 'save':
+      keys('name','global');
+      if (!str(value.name, 'nombre', 60, 1).trim() || typeof value.global !== 'boolean') throw bad('Destino no válido');
+      break;
+    case 'start': {
+      keys('limits','goal');
+      if (!str(value.goal, 'objetivo', 10000, 1).trim()) throw bad('Falta el objetivo');
+      const l = value.limits;
+      if (!isObject(l)) throw bad('Faltan límites');
+      exact(l, ['mode','parallel','rounds','tokens','depth','allowed']);
+      if (!['assisted','guided','auto'].includes(str(l.mode, 'modo', 10))) throw bad('Modo no válido');
+      integer(l.parallel, 1, 8);
+      integer(l.depth, 0, 5);
+      integer(l.rounds, 1, 8);
+      integer(l.tokens, 100, 5000000);
+      if (!Array.isArray(l.allowed) || !l.allowed.length || l.allowed.length > 100) throw bad('Elige un equipo');
+      l.allowed.forEach(checkId);
+      break;
+    }
+    case 'reply':
+      keys('text','questionId');
+      str(value.text, 'respuesta', 5000, 1);
+      if (value.questionId !== undefined) checkId(value.questionId);
+      break;
+    default: throw bad('Operación de espacio desconocida');
+  }
+  return value;
+}

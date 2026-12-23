@@ -10,6 +10,7 @@ import type { OrchestratorContext } from '../composition';
 import type { TerminalService } from '../terminal';
 
 export interface DesktopDeps {
+  studio?: import('@orquestador/store').Studio;
   /** Los proyectos nuevos traen Spec Kit (skills y agentes en la carpeta «Spec Kit») [R38.15]. La app lo activa. */
   preinstallSpecKit?: boolean;
   /** Diálogo del sistema para elegir carpeta; `null` si se cancela. El renderer nunca elige rutas. */
@@ -81,6 +82,8 @@ export const UNHANDLED = Symbol('unhandled');
 
 /** Estado del proceso principal que comparten los manejadores de todos los contextos [R56.18]. */
 export interface HandlerState {
+  team?: import('@orquestador/runtime').TeamSession;
+  global?: boolean;
   readonly deps: DesktopDeps;
   store: ProjectStore | undefined;
   root: string | undefined;

@@ -1,3 +1,4 @@
+import { StudioButtons } from './StudioPanel';
 import { Toolbar } from './Toolbar';
 import type { AppModel } from './useApp';
 
@@ -8,6 +9,7 @@ export function AppToolbar({ app }: { app: AppModel }) {
   const assistantOpen = assistOpen && (section !== 'diagrams' || rightOpen);
   return (
     <Toolbar
+      studio={<StudioButtons app={app} />}
       editInHeader
       canUndo={snap.canUndo}
       canRedo={snap.canRedo}

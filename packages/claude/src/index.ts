@@ -24,3 +24,4 @@ export * from './assistant-read';
 export * from './engine';
 
 export { codexQuery, codexServer } from './codex';
+export { askOnce, extractJson } from './once';
