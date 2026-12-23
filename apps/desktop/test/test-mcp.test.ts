@@ -315,6 +315,19 @@ describe('SPEC-121 · proyectos y equipos por MCP', () => {
     expect(start).toHaveBeenCalledWith(CHANNELS.studio, expect.objectContaining({ action: 'start', limits: expect.objectContaining({ mode: 'assisted', allowed: ['dev'] }) }));
   });
 
+  it('[R130.2] el estado y la espera muestran solo el desglose del encargo actual', async () => {
+    const empty = fakeHost({ invoke: async () => ({ ok: true, value: { chat: null } }) });
+    expect(await call(empty.tools, 'team_wait')).toEqual({ text: { status: 'idle' } });
+    const usage = { planner: { inputTokens: 7, cachedTokens: 6, outputTokens: 3 } };
+    const chat = { id: 'a', status: 'completed', tokens: 10, usage, usageHistory: [{ through: 1 }], messages: [], rounds: [] };
+    const { tools } = fakeHost({ invoke: async () => ({ ok: true, value: { chat } }) });
+    for (const name of ['team_status', 'team_wait']) {
+      const current = await call(tools, name);
+      expect(current).toMatchObject({ text: { tokens: 10, usage } });
+      expect(current).not.toHaveProperty('text.usageHistory');
+    }
+  });
+
   it('[R121.3] filtra antes de paginar y rechaza acciones o argumentos ajenos', async () => {
     const { tools } = fakeHost({ invoke: async () => ({ ok: true, value: { records: [{ taskId: 'b' }, { taskId: 'a', seq: 2 }, { taskId: 'a', seq: 3 }] } }) });
     expect(await call(tools, 'run_records', { runId: 'run', taskId: 'a', limit: 1 })).toEqual({ text: { total: 2, next: 1, records: [{ taskId: 'a', seq: 2 }] } });

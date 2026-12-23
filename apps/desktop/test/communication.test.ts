@@ -8,7 +8,7 @@ import { SettingsStore, Studio } from '@orquestador/store';
 import { composeOrchestrator } from '../src/main/composition';
 import { DesktopHandlers } from '../src/main/handlers';
 
-it('[R127.5] Codex recibe solo la entrega elegida de otra sesión, sin repetir agentes ni mezclar ramas', async () => {
+it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesión, sin repetir agentes ni mezclar ramas', async () => {
   const dir = await fs.mkdtemp(join(tmpdir(), 'orq-communication-'));
   const prompts: { id: string; user: string; system: string }[] = [];
   const planners: string[] = [];
@@ -31,7 +31,8 @@ it('[R127.5] Codex recibe solo la entrega elegida de otra sesión, sin repetir a
         ? [{ agentId: 'arsenal', task: 'TAREA-ALFA' }, { agentId: 'fortaleza', task: 'TAREA-BETA' }]
         : [{ agentId: 'balance', task: 'TAREA-GAMMA', inputs: [{ taskId: 't1', outputs: ['attack'] }] }];
       const plan = tasks.length ? { action: 'finish', message: 'Completado' } : { action: 'work', message: 'Reparto', tasks: next };
-      yield { type: 'result', subtype: 'success', result: JSON.stringify(plan) };
+      yield { type: 'result', subtype: 'success', result: JSON.stringify(plan),
+        usage: { input_tokens: 11, output_tokens: 2, cache_read_input_tokens: 8 } };
     },
     createOrchestrator: ctx => composeOrchestrator(ctx,
       async function* () { yield { type: 'result', subtype: 'error', result: 'Motor equivocado' }; },
@@ -82,6 +83,7 @@ it('[R127.5] Codex recibe solo la entrega elegida de otra sesión, sin repetir a
     await call({ action: 'context', scope: 'run', text: 'NOTA-ALFA=90', agentId: 'arsenal' });
     await call({ action: 'context', scope: 'run', text: 'NOTA-BETA=86', agentId: 'fortaleza' });
     const first = await run(firstGoal);
+    expect(first.usage?.planner).toEqual({ inputTokens: 38, cachedTokens: 16, outputTokens: 4 });
     expect(prompts).toHaveLength(2);
     const alpha = prompts.find(p => p.id === 'arsenal')!;
     const beta = prompts.find(p => p.id === 'fortaleza')!;
@@ -129,12 +131,14 @@ it('[R127.5] Codex recibe solo la entrega elegida de otra sesión, sin repetir a
     const next = JSON.parse(planners[2]!);
     expect(next.previousTasks).toMatchObject([{ id: 't1' }, { id: 't2' }]);
     expect(next.records).toContainEqual(source);
+    expect(JSON.parse(planners[3]!).tasks[0].delivered).toEqual([{ taskId: 't1', outputs: ['attack'] }]);
     expect(next.tasks).toEqual([]);
     desktop.dispose();
     desktop = create();
     await invoke(CHANNELS.openProject);
     const restored = await call({ action: 'selectChat', id: second.id });
     expect(restored.chat?.rounds[1]?.tasks[0]?.received).toBe(task.received);
+    expect(restored.chat?.usageHistory?.[0]?.usage).toEqual(first.usage);
     expect(prompts).toHaveLength(3);
   } finally {
     desktop.dispose();

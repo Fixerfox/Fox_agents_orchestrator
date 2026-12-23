@@ -1,6 +1,6 @@
 import { clipMiddle, redactString, stops, type AiReviewMode, type CheckResult, type Id, type Payload, type Severity, type StopAt } from '../../shared';
 import type { EvidenceSource } from '../checks-port';
-import { usageFields, type ConfirmVerdict, type Decider, type PartialReason, type ReviewEvidence, type SupervisorReview, type SupervisorVerdict, type VerifyFinding } from '../adapter';
+import { usageFields, type ConfirmVerdict, type Decider, type PartialReason, type ReviewEvidence, type RunVerification, type SupervisorReview, type SupervisorVerdict, type VerifyFinding } from '../adapter';
 import { alertEvidence, claimsOf, confirmedVerdict, noteText, outOfScopeLevel, questionText } from './supervisor-confirm';
 import { pathKey } from '../replay';
 import type { EventBody, RunEvent } from '../events';
@@ -72,6 +72,7 @@ export interface CheckMode {
 }
 
 export interface SupervisorDeps {
+  sanitize(text: string): string;
   emitter: RunEmitter;
   decider: Decider;
   budget: BudgetTracker;
@@ -142,7 +143,7 @@ export class Supervisor {
   /** Consultas en segundo plano, para cancelarlas si no llegan a tiempo [R63.7]. */
   private readonly inflight = new Set<() => void>();
   /** Gravedad y problemas de cada paso revisado, para la comprobación final [R75.18]. */
-  private readonly reviews: { step: string; severity: Severity; problems: string[] }[] = [];
+  private readonly reviews: NonNullable<RunVerification['reviews']> = [];
   /** Archivos que tocó la ejecución, para la comprobación final [R75.18]. */
   private readonly touched = new Map<string, { change?: 'created' | 'modified'; via?: string }>();
   private deliverableItems: { item: string; ok: boolean; detail?: string }[] | undefined;
@@ -267,7 +268,7 @@ export class Supervisor {
     const created = files.filter((f) => f.change === 'created').length;
     const partial = [...trail.partial].filter(([p]) => trail.changes.has(p) && trail.changes.get(p)!.change !== 'created').map(([path, reason]) => ({ path, reason }));
     return {
-      diff,
+      diff: this.d.sanitize(diff),
       checks: trail.checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })),
       toolErrors: { count: trail.toolErrors.count, last: [...trail.toolErrors.last] },
       stats: { created, modified: files.length - created, removed: 0 },
@@ -406,9 +407,9 @@ export class Supervisor {
     }
     if (!decider.verifyRun || !review()) return undefined;
     try {
-      const files = await this.fileLines(signal);
+      const evidence = await this.fileEvidence(signal);
       const falseAlarms = (await this.d.falseAlarms?.().catch(() => [])) ?? [];
-      const v = await this.retried((s) => decider.verifyRun!({ order, ...(deliverable ? { deliverable } : {}), ...(correction ? { correction: correction.text, before: correction.before ?? [] } : {}), ...(this.decisions.length > 0 ? { decisions: this.decisions } : {}), ...(this.delegated.length > 0 ? { delegated: this.delegated } : {}), steps: this.results, ...(files.length > 0 ? { files } : {}), ...(checks.length > 0 ? { checks: checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })) } : {}), ...(this.deliverableItems ? { deliverableItems: this.deliverableItems } : {}), ...(this.reviews.length > 0 ? { reviews: this.reviews } : {}), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s));
+      const v = await this.retried((s) => decider.verifyRun!({ order, ...(deliverable ? { deliverable } : {}), ...(correction ? { correction: correction.text, before: correction.before ?? [] } : {}), ...(this.decisions.length > 0 ? { decisions: this.decisions } : {}), ...(this.delegated.length > 0 ? { delegated: this.delegated } : {}), steps: this.results, ...evidence, ...(checks.length > 0 ? { checks: checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail })) } : {}), ...(this.deliverableItems ? { deliverableItems: this.deliverableItems } : {}), ...(this.reviews.length > 0 ? { reviews: this.reviews } : {}), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s));
       if (v.usage) {
         this.d.budget.track(v.usage.inputTokens, v.usage.outputTokens, v.usage.costUsd);
         // Sale en los eventos como el resto del Supervisor, para que el total cuadre [R63.5].
@@ -439,20 +440,18 @@ export class Supervisor {
     }
   }
 
-  /** Archivos que cambió la ejecución, con sus líneas añadidas y quitadas [R75.18]. */
-  private async fileLines(signal: AbortSignal): Promise<{ path: string; added: number; removed: number }[]> {
+  /** Reutiliza el cálculo de las líneas para contrastar la entrega tras combinar las ramas [R129.7]. */
+  private async fileEvidence(signal: AbortSignal): Promise<Pick<RunVerification, 'files' | 'diff'>> {
     const files = [...this.touched].map(([path, c]) => ({ path, ...c }));
-    if (files.length === 0) return [];
-    if (!this.d.evidence || signal.aborted) return files.map((f) => ({ path: f.path, added: 0, removed: 0 }));
-    try {
-      return (await this.d.evidence.diff({ runId: this.d.emitter.runId, files, priority: [], maxChars: 0 })).lines.slice(0, 200);
-    } catch {
-      return files.map((f) => ({ path: f.path, added: 0, removed: 0 }));
-    }
+    if (!files.length) return {};
+    if (this.d.evidence && !signal.aborted) try {
+      const { lines, diff } = await this.d.evidence.diff({ runId: this.d.emitter.runId, files, priority: [], maxChars: 3000 });
+      return { files: lines.slice(0, 200), ...(diff.trim() ? { diff: clipMiddle(this.d.sanitize(diff), 3000) } : {}) };
+    } catch { /* Se conservan las rutas aunque no se pueda leer el diff. */ }
+    return { files: files.slice(0, 200).map(f => ({ path: f.path, added: 0, removed: 0 })) };
   }
 
-  /**
-   * Lo que dijo la revisión: su gasto, sus avisos con gravedad y evidencia, y la nota del paso. Un «no» sin ninguna
+  /** Lo que dijo la revisión: su gasto, sus avisos con gravedad y evidencia, y la nota del paso. Un «no» sin ninguna
    * evidencia citada cuenta como leve [R75.9]; un «no cumple» grave del verificador, como grave [R75.15].
    */
   private reviewed(trail: StepTrail, v: SupervisorVerdict, confirmed?: boolean): Severity {
@@ -477,7 +476,8 @@ export class Supervisor {
     }
     const level = outOfScopeLevel(v, pathKey(trail.path, trail.nodeId), { created: this.createdBy, declared: this.declared });
     if (level === 'warning' || level === 'info') this.alert(trail.nodeId, trail.path, 'out-of-scope', v.outOfScope!, { severity: level });
-    this.reviews.push({ step: this.d.labelOf(trail.nodeId, trail.path), severity, problems: (v.problems ?? []).map((p) => p.text).slice(0, 5) });
+    const summary = trail.files.size ? clipMiddle(this.d.sanitize(noteText(v.summary, unverified)), 320) : '';
+    this.reviews.push({ step: this.d.labelOf(trail.nodeId, trail.path), severity, ...(summary ? { summary } : {}), problems: (v.problems ?? []).map((p) => p.text).slice(0, 5) });
     this.note(trail, noteText(v.summary, unverified, level === 'note' ? v.outOfScope : undefined), true, (v.decided ?? []).map((d) => d.trim().slice(0, 160)).filter(Boolean).slice(0, 3));
     return severity;
   }

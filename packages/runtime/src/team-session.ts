@@ -1,4 +1,4 @@
-import { mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent } from '@orquestador/core';
+import { mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 interface TeamPorts {
@@ -6,16 +6,37 @@ interface TeamPorts {
   save(chat: TeamChat): Promise<void>;
   agents(): Promise<TeamAgent[]>;
   context(): Promise<string>;
-  decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; tokens: number }>;
+  decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; tokens: number; usage?: TransformUsage }>;
 }
 
-const cost = (events: RunEvent[]) => events.reduce((n, e) => n + (e.type === 'agent.usage' || e.type === 'observer.usage' ? e.inputTokens + e.outputTokens : 0), 0);
+function account(chat: TeamChat, role: keyof NonNullable<TeamChat['usage']>, usage: TransformUsage) {
+  const { inputTokens, cachedTokens = 0, outputTokens } = usage;
+  if (!inputTokens && !outputTokens) return;
+  const totals = chat.usage ??= {};
+  const row = totals[role] ??= { inputTokens: 0, cachedTokens: 0, outputTokens: 0 };
+  row.inputTokens += inputTokens;
+  row.cachedTokens += cachedTokens;
+  row.outputTokens += outputTokens;
+  chat.tokens += inputTokens + outputTokens;
+}
 
-function projectRound(round: TeamRound, events: RunEvent[]) {
+/** Al leer se proyecta sobre una copia. En el encargo solo se aplica una vez, al terminar la tanda. */
+function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
   round.records = recordsOf(events);
   round.media = events.filter((e): e is Extract<RunEvent, { type: 'file.produced' | 'tool.media' }> => e.type === 'file.produced' || e.type === 'tool.media');
   const activity: NonNullable<TeamRound['activity']> = {};
+  const helpers = new Set<string>();
   for (const e of events) {
+    if (e.type === 'agent.request') {
+      if (e.kind) helpers.add(e.nodeId);
+      else helpers.delete(e.nodeId);
+    } else if (e.type === 'verify.result') helpers.delete(e.nodeId);
+    if (e.type === 'observer.usage') account(chat, 'other', e);
+    if (e.type === 'agent.usage') {
+      const internal = e.source || helpers.has(e.nodeId) || !round.tasks.some(t => t.id === e.nodeId);
+      account(chat, e.source === 'supervisor' ? 'supervisor' : internal ? 'other' : 'agents', e);
+      if (internal) continue;
+    }
     if (!('nodeId' in e) || !e.nodeId || !round.tasks.some(t => t.id === e.nodeId)) continue;
     const state = activity[e.nodeId] ??= { stage: 'waiting', tokens: 0, attempt: 0, recent: [] as string[] };
     const note = (text: string) => {
@@ -67,6 +88,9 @@ export class TeamSession {
     const text = redactString(goal);
     messages.push({ by: 'user', text });
     this.chat = { schemaVersion: 1, id, contexts, goal: text, limits, messages, rounds, turnStart: rounds.length, status: 'planning', tokens: 0 };
+    const history = structuredClone(previous?.usageHistory ?? []);
+    if (previous?.usage) history.push({ through: this.messageStart - 1, tokens: previous.tokens, usage: structuredClone(previous.usage) });
+    if (history.length) this.chat.usageHistory = history;
   }
 
   get active() { return !['blocked','cancelled','completed'].includes(this.chat.status); }
@@ -105,7 +129,8 @@ export class TeamSession {
     const revision = chat.messages.length;
     const response = await this.ports.decide(plannerInput(chat, agents, context), this.abort.signal);
     this.abort.signal.throwIfAborted();
-    chat.tokens += response.tokens;
+    if (response.usage) account(chat, 'planner', response.usage);
+    else chat.tokens += response.tokens;
     // Se contabiliza la consulta, pero una indicación posterior invalida incluso una respuesta final.
     if (revision !== chat.messages.length) return this.plan();
     const plan = teamPlan(response.proposal, chat, agents);
@@ -159,8 +184,7 @@ export class TeamSession {
       const events = await this.events(runId);
       // El mismo hilo puede haber recibido otro encargo desde la cancelación.
       if (this.abort.signal.aborted) return;
-      projectRound(round, events);
-      chat.tokens += cost(events);
+      projectRound(chat, round, events);
       const end = events.find(e => e.type === 'run.finished');
       round.status = end?.status ?? 'interrupted';
       if (end?.reason) round.reason = redactString(end.reason);
@@ -194,8 +218,7 @@ export class TeamSession {
     const round = chat.rounds.at(-1);
     if (!round?.runId || !['running','paused'].includes(chat.status)) return { chat, pending: [] };
     const events = await this.events(round.runId);
-    projectRound(round, events);
-    chat.tokens += cost(events);
+    projectRound(chat, round, events);
     return { chat, pending: events.some(e => e.type === 'run.finished') ? [] : this.ports.runs.pending(round.runId) };
   }
 
@@ -207,7 +230,18 @@ export class TeamSession {
       const running = chat.status === 'running' || chat.status === 'paused';
       if (running || chat.status === 'approval') chat.rounds.at(-1)!.status = 'cancelled';
       chat.status = 'cancelled';
-      if (running && this.run) ports.runs.cancel(this.run);
+      if (running && this.run) {
+        const runId = this.run;
+        ports.runs.cancel(runId);
+        // No esperar al proveedor. Conservar los eventos publicados hasta la cancelación antes de retomar el hilo.
+        this.saving = this.saving.catch(() => undefined).then(async () => {
+          const events = await this.events(runId).catch(() => []);
+          if (events.length) projectRound(chat, chat.rounds.at(-1)!, events);
+          await ports.save(structuredClone(chat));
+        });
+        void this.saving.catch(() => undefined);
+        return;
+      }
     } else if (action === 'approve' && chat.status === 'approval') {
       void this.execute().catch(e => this.block(e));
       return;

@@ -4,6 +4,7 @@ import { inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type 
 import { galleryItems, type ProjectApi, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { AgentAvatar, Markdown, RecordList } from '../common';
 import { Gallery } from '../runs';
+import { ChatUsage } from './ChatUsage';
 import { ChatContext, wantsContext } from './ChatContext';
 import type { StudioCall } from './StudioPanel';
 import './dialogue.css';
@@ -44,7 +45,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const [context, editContext] = useState<{ initial: string; chatId?: string }>();
   const [busy, wait] = useState(false);
   const [fresh, create] = useState(false);
-  const [panel, show] = useState<'team' | 'save' | 'history'>();
+  const [panel, show] = useState<'team' | 'save' | 'history' | 'usage'>();
   const [name, rename] = useState('');
   const seq = useRef(0);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -123,7 +124,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const temporary = currentRounds.some(r => r.tasks.some(t => t.temporary));
   const canSave = ended && !temporary && currentRounds.some(r => r.runId);
   const running = active?.status === 'running' || active?.status === 'paused';
-  const panelOpen = panel === 'team' || panel === 'history' || (panel === 'save' && canSave);
+  const panelOpen = panel === 'team' || panel === 'history' || (panel === 'save' && canSave) || (panel === 'usage' && !!chat?.usage);
   const runLocked = active?.id !== context?.chatId ? 'El encargo cambió. Vuelve al chat y abre el contexto de nuevo.' :
     running || active?.status === 'planning' ? 'Para cambiar el contexto de este encargo, espera a que el orquestador te pregunte o pida aprobación.' : undefined;
   const canLeave = () => !busy && !active && (!text.trim() || window.confirm('¿Descartar el mensaje sin enviar?'));
@@ -186,7 +187,12 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
           {ended && temporary && <small className="orq-thread-notice">Este encargo incluye especialistas temporales y no se puede guardar como flujo.</small>}
           {chat && <div className="orq-thread-state">
             <span aria-live="polite"><Indicator state={chat.status}/>{status[chat.status]}</span>
-            <small>{chat.tokens.toLocaleString('es')} tokens{chat.rounds.length > (chat.turnStart ?? 0) && ' · ' + (chat.rounds.length - (chat.turnStart ?? 0)) + ' / ' + chat.limits.rounds + ' tandas'}</small>
+            {chat.usage ? <button className={compact} aria-expanded={panel === 'usage'}
+              aria-label={'Desglosar consumo · ' + chat.tokens.toLocaleString('es') + ' tokens'}
+              onClick={() => show(panel === 'usage' ? undefined : 'usage')}>
+              {chat.tokens.toLocaleString('es')} tokens <ChevronDown size={14}/>
+            </button> : <small>{chat.tokens.toLocaleString('es')} tokens</small>}
+            {chat.rounds.length > (chat.turnStart ?? 0) && <small>{chat.rounds.length - (chat.turnStart ?? 0)} / {chat.limits.rounds} tandas</small>}
             <div className="orq-thread-tools">
               {active?.status === 'approval' && <button className="orq-btn orq-btn--primary orq-btn--small" disabled={busy} onClick={() => void send({ action: 'approve' })}><Check size={14}/>Aprobar tanda</button>}
               {running && <button className={compact} disabled={busy} onClick={() => void send({ action: chat.status === 'paused' ? 'resume' : 'pause' })}>
@@ -216,10 +222,11 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       </div>
     </div>
     {panelOpen && <aside className="orq-thread-drawer">
-      <header><h3>{panel === 'team' ? 'Equipo y permisos' : panel === 'history' ? 'Conversaciones' : 'Reutilizar como flujo'}</h3>
+      <header><h3>{panel === 'team' ? 'Equipo y permisos' : panel === 'history' ? 'Conversaciones' : panel === 'usage' ? 'Consumo del encargo' : 'Reutilizar como flujo'}</h3>
         <button className="orq-ib" aria-label="Cerrar panel" onClick={() => show(undefined)}><X size={15}/></button>
       </header>
-      {panel === 'history' ? <Sessions call={call} current={chat} busy={busy} active={!!active}
+      {panel === 'usage' && chat?.usage ? <ChatUsage usage={chat.usage} tokens={chat.tokens}/> :
+        panel === 'history' ? <Sessions call={call} current={chat} busy={busy} active={!!active}
         onSelect={id => { if (canLeave()) void send({ action: 'selectChat', id }); }}
         onCreate={newChat}/> : panel === 'team' ? <>
         <p>El orquestador elige a quién llamar. Te pedirá aprobación para escribir o tomar decisiones importantes.</p>
@@ -307,6 +314,7 @@ interface HistoryProps { api?: ProjectApi; chat: TeamChat; agents: Member[]; onR
 function History(props: HistoryProps) {
   const { chat } = props;
   const references = new Map<number, number>();
+  const previous = new Map(chat.usageHistory?.map(entry => [entry.through, entry]));
   const catalog = new Map(props.agents.map(a => [a.id, a.name]));
   const names = new Map(chat.rounds.flatMap(w => w.tasks.map(t => [t.id, t.temporary?.name ?? t.profile?.name ?? catalog.get(t.agentId) ?? t.agentId] as const)));
   chat.messages.forEach((m, i) => { if (m.round !== undefined) references.set(m.round, i); });
@@ -317,6 +325,9 @@ function History(props: HistoryProps) {
         <Markdown text={m.text}/>
       </section>}
       {m.round !== undefined && references.get(m.round) === i && chat.rounds[m.round] && <Wave index={m.round} names={names} {...props}/>}
+      {previous.has(i) && <details className="orq-chat-previous"><summary>Consumo del encargo · {previous.get(i)!.tokens.toLocaleString('es')} tokens</summary>
+        <ChatUsage {...previous.get(i)!}/>
+      </details>}
     </Fragment>)}
     {/* Conversaciones de antes de SPEC-125, sin vínculo entre mensaje y tanda. */}
     {chat.rounds.map((_, i) => !references.has(i) && <Wave index={i} key={i} names={names} {...props}/>)}

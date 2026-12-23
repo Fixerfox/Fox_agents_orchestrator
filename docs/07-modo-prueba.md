@@ -36,6 +36,8 @@ Después, en una sesión de Claude Code, las herramientas aparecen como `mcp__or
 
 ## Probar proyectos y equipos con Codex o cualquier cliente MCP
 
+En `team_status`, el campo `usage` desglosa el encargo actual por coordinación (`planner`), agentes (`agents`), supervisor (`supervisor`) y otras consultas (`other`). Cada fila informa de `inputTokens`, `cachedTokens` y `outputTokens`. La entrada ya incluye la lectura de caché. Los casos con inventario, pedido auditado y facturas de control se detallan en [Consumo y calidad con Codex](consumo-codex.md).
+
 Ejecuta `npm run test:studio` desde la raíz para compilar y probar la aplicación de desarrollo. Requiere un escritorio gráfico. Arranca Electron con un perfil temporal vacío, usa el motor simulado y se conecta por HTTP al puerto local de esa instancia. El script lee el token de su propio perfil, crea dos proyectos de prueba y al salir elimina ese perfil. Para repetir solo las llamadas tras compilar, ejecuta `node scripts/test-studio-mcp.mjs`.
 
 El comando mide 20 consultas por operación tras una de calentamiento. Informa de mediana, percentil 95 y bytes de texto de la respuesta. Los tiempos incluyen la comunicación HTTP local. El coste del modelo, el rendimiento de repositorios grandes y la calidad de la planificación real requieren otras pruebas.

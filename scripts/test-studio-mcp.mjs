@@ -1,4 +1,4 @@
-// Integración con Electron. Solo --codex, --handoff y --complex usan el proveedor real.
+// Integración con Electron. Solo --codex, --handoff, --inventory, --order y --complex usan el proveedor real.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import electron from 'electron';
+import { testOrder } from './studio-order.mjs';
 
 const profile = randomBytes(16).toString('hex');
 const root = join(tmpdir(), 'orq-test-' + profile);
@@ -114,7 +115,11 @@ async function checkComplex() {
     await op('unsubscribeRun', { value: runId });
     const output = (await call('run_records', { runId, limit: 100 })).records.filter(r => r.kind === 'result');
     const final = events.find(e => e.type === 'supervisor.verified');
-    console.log('Revisión de ejecución', final?.met, final?.detail);
+    const usage = events.filter(e => e.type === 'agent.usage' || e.type === 'observer.usage');
+    const total = usage.reduce((n, e) => n + e.inputTokens + e.outputTokens, 0);
+    const cached = usage.reduce((n, e) => n + (e.cachedTokens ?? 0), 0);
+    const supervisor = usage.filter(e => e.source === 'supervisor').reduce((n, e) => n + e.inputTokens + e.outputTokens, 0);
+    console.log('Revisión de ejecución', final?.met, final?.detail, { total, cached, supervisor });
     for (const record of output) {
       console.log(record.agentId, record.summary, record.supervisor.status, record.supervisor.alerts.map(a => a.rule));
       const expected = { arsenal: 90, fortaleza: 86, balance: 442 }[record.agentId];
@@ -142,7 +147,7 @@ async function checkComplex() {
       state = await call('team_wait', { timeoutMs: 20000 });
       if (!state.timedOut) break;
     }
-    console.log('Chat', state.status, state.message.text, state.tokens, state.rounds.map(r => r.tasks.map(t => [t.agentId,t.dependsOn])));
+    console.log('Chat', state.status, state.message.text, state.tokens, state.usage, state.rounds.map(r => r.tasks.map(t => [t.agentId,t.dependsOn])));
     const [one,two] = state.rounds;
     assert.deepEqual(one?.tasks.map(t => t.agentId).sort(), ['arsenal','fortaleza']);
     assert.equal((await checkResults(one.runId)).length, 2);
@@ -171,6 +176,7 @@ async function checkComplex() {
 }
 
 async function checkHandoff() {
+  const inventory = process.argv.includes('--inventory');
   const lot = 'BATCH-' + randomBytes(4).toString('hex');
   const op = async (method, payload) => {
     const r = await call('call_api', { method, payload });
@@ -192,9 +198,11 @@ async function checkHandoff() {
   ]) {
     const { id } = await call('create_agent', { name, description, model: 'codex-default', instructions });
     const agent = (await op('listAgents')).find(a => a.id === id);
-    await op('saveAgent', { ...agent, permissions: 'readonly', mcpIds: name === 'Consulta' ? ['inventario'] : [] });
+    await op('saveAgent', { ...agent, ...(inventory && { reasoning: 'low' }), permissions: 'readonly', mcpIds: name === 'Consulta' ? ['inventario'] : [] });
   }
-  const goal = 'Consulta las existencias mediante el MCP Inventario. El especialista debe devolver unidades y lote en outputs del handoff. Después delega a otro especialista la facturación de todas las unidades a 3 euros cada una. Envíale solo el campo unidades mediante inputs. No le pases el lote. No uses archivos. Informa del total.';
+  if (inventory) await call('team_context', { scope: 'project', text: 'Todos los precios se indican en euros sin impuestos.' });
+  const goal = inventory ? 'Consulta existencias con el MCP Inventario. Conserva las unidades y el lote en el registro de Consulta. Pasa únicamente las unidades a Facturación para calcular el total a 7 € por unidad. No uses archivos.'
+    : 'Consulta las existencias mediante el MCP Inventario. El especialista debe devolver unidades y lote en outputs del handoff. Después delega a otro especialista la facturación de todas las unidades a 3 euros cada una. Envíale solo el campo unidades mediante inputs. No le pases el lote. No uses archivos. Informa del total.';
   await call('team_start', { goal, tokens: 320000, rounds: 2 });
   let state;
   for (let i = 0; i < 20; i++) {
@@ -210,6 +218,14 @@ async function checkHandoff() {
   }
   assert.equal(state.status, 'completed', JSON.stringify(state.pending));
   const { chat } = await op('studio', { action: 'team' });
+  console.log('Consumo del chat', chat.tokens, chat.usage);
+  for (const round of chat.rounds) {
+    const record = round.records.find(r => r.kind === 'result');
+    console.log('Revisión', record.agentId, round.verification, record.supervisor);
+    assert.equal(round.verification?.status, 'met');
+    assert.equal(record.supervisor.status, 'reviewed');
+    assert.ok(!record.supervisor.alerts.some(a => a.confirmed || a.level === 'high'));
+  }
   const [one, two] = chat.rounds;
   assert.equal(one.tasks[0].requiredMcp, 'inventario');
   assert.ok(one.records.some(r => r.kind === 'action' && r.summary === 'mcp__inventario__consultar_existencias' && r.status === 'succeeded'));
@@ -227,7 +243,7 @@ async function checkHandoff() {
   const request = events.find(e => e.type === 'agent.request' && e.nodeId === recipient.id);
   assert.equal(request.task.split(recipient.received).length, 2);
   assert.ok(!JSON.stringify(request).includes(lot), "El agente de facturación recibió el lote excluido.");
-  assert.match(state.message.text, /\b111\b/);
+  assert.match(state.message.text, inventory ? /\b259\b/ : /\b111\b/);
   console.log('Entrega verificada', sent[0].declared.outputs, 'supervisor', sent[0].supervisor.status);
 }
 
@@ -238,7 +254,8 @@ async function codexCheck(complex = false) {
     permissions: 'ask', maxParallel: 2, supervisorReview: true,
   } });
   assert.equal(settings.ok, true, JSON.stringify(settings.error));
-  if (process.argv.includes('--handoff')) return checkHandoff();
+  if (process.argv.includes('--order')) return testOrder(call, readOnly);
+  if (process.argv.includes('--handoff') || process.argv.includes('--inventory')) return checkHandoff();
   if (complex) return checkComplex();
   const { id } = await call('create_agent', {
     name: 'Calculista', model: 'codex-default', description: 'Resuelve operaciones aritméticas en texto',
@@ -272,7 +289,7 @@ try {
   const { tools } = await rpc('tools/list');
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   assert.equal((await call('app_state')).screen, 'start');
-  if (process.argv.includes('--codex') || process.argv.includes('--complex') || process.argv.includes('--handoff')) {
+  if (['--codex','--complex','--handoff','--inventory','--order'].some(flag => process.argv.includes(flag))) {
     await codexCheck(process.argv.includes('--complex'));
   } else {
   await call('studio_global');

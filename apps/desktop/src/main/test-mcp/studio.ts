@@ -9,7 +9,7 @@ const global: ToolParam = { type: 'boolean', description: 'true para destino glo
 function summary({ chat, pending }: StudioView) {
   if (!chat) return { status: 'idle' };
   return {
-    id: chat.id, status: chat.status, tokens: chat.tokens, limits: chat.limits, turnStart: chat.turnStart ?? 0,
+    id: chat.id, status: chat.status, tokens: chat.tokens, ...(chat.usage ? { usage: chat.usage } : {}), limits: chat.limits, turnStart: chat.turnStart ?? 0,
     message: chat.messages.at(-1), pending: pending ?? [],
     rounds: chat.rounds.map(({ runId, status, verification, reason, tasks, records }) => ({
       runId, status, verification, reason, recordCount: records.length,
@@ -79,7 +79,7 @@ export function studioTools(host: TestHost): TestTool[] {
     mode: (a['mode'] ?? (a['allowed'] === undefined ? 'guided' : 'assisted')) as 'assisted' | 'guided' | 'auto',
     parallel: Number(a['parallel'] ?? 3), depth: Number(a['depth'] ?? 2), rounds: Number(a['rounds'] ?? 5), tokens: Number(a['tokens'] ?? 200000),
   } })));
-  add('team_status', 'Estado, última respuesta, tareas, consumo, preguntas y ejecuciones del equipo.', {}, async () => summary(await request({ action: 'team' })));
+  add('team_status', 'Estado, respuesta, tareas, consumo del encargo por función, preguntas y ejecuciones. La entrada ya incluye la caché.', {}, async () => summary(await request({ action: 'team' })));
   add('team_history', 'Conversaciones del proyecto activo, de más reciente a más antigua.', {}, async () => (await request({ action: 'history' })).chats ?? []);
   add('team_select', 'Selecciona un chat del proyecto sin iniciar trabajo.', { id: string('Identificador de team_history') },
     async a => summary(await request({ action: 'selectChat', id: String(a['id']) })));
@@ -98,6 +98,7 @@ export function studioTools(host: TestHost): TestTool[] {
     let id: string | undefined;
     for (let waited = 0; ; ) {
       const current = summary(await request({ action: 'team' }));
+      if (!('id' in current)) return id ? { status: 'changed' } : current;
       if (id && current.id !== id) return { status: 'changed' };
       if (!['planning', 'running'].includes(current.status) || current.pending?.length) return current;
       id = current.id;

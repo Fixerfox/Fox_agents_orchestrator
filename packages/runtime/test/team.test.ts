@@ -74,6 +74,67 @@ function fixture(...proposals: unknown[]) {
   return { inputs, ports, startTeam };
 }
 
+it('[R130.1] [R130.2] distribuye el consumo de cada encargo sin duplicar la caché ni las consultas de estado', async () => {
+  const { ports, inputs } = fixture(work, finish, answer);
+  const decide = ports.decide;
+  ports.decide = async (...args) => ({ ...await decide(...args), usage: { inputTokens: 7, cachedTokens: 5, outputTokens: 3 } });
+  const subscribe = ports.runs.subscribe;
+  ports.runs.subscribe = async (...args) => {
+    const r = await subscribe(...args);
+    const common = { runId: 'run', ts: '2026-01-01', nodeId: 't1' };
+    const event = { ...common, type: 'agent.usage' as const, inputTokens: 9, outputTokens: 3, cachedTokens: 2 };
+    r.backlog.splice(1, 0,
+      { ...event, seq: 2 },
+      { ...event, seq: 3, source: 'supervisor' },
+      { ...event, nodeId: 'output', source: 'supervisor', seq: 4 },
+      { ...event, seq: 5, source: 'judge' },
+      { ...common, seq: 6, type: 'observer.usage', consults: 1, max: 2, inputTokens: 5, outputTokens: 1 },
+    );
+    return r;
+  };
+  const first = new TeamSession(ports, 'chat', 'Analiza', limits);
+  const snapshot = { planner: { inputTokens: 7, cachedTokens: 5, outputTokens: 3 },
+    agents: { inputTokens: 9, cachedTokens: 2, outputTokens: 3 }, supervisor: { inputTokens: 18, cachedTokens: 4, outputTokens: 6 },
+    other: { inputTokens: 14, cachedTokens: 2, outputTokens: 4 } };
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  ports.runs.settled = () => gate;
+  first.start();
+  await vi.waitFor(() => expect(first.run).toBe('run'));
+  for (let i = 0; i < 2; i++) expect((await first.view()).chat).toMatchObject({ tokens: 64, usage: snapshot });
+  expect(first.chat.tokens).toBe(10);
+  release();
+  await vi.waitFor(() => expect(first.chat.status).toBe('completed'));
+  const saved = (await first.view()).chat;
+  expect(saved).toMatchObject({ tokens: 74, usage: { ...snapshot, planner: { inputTokens: 14, cachedTokens: 10, outputTokens: 6 } } });
+  expect(saved.rounds[0]?.activity?.['t1']?.tokens).toBe(12);
+  expect(saved.rounds[0]?.records.filter(r => r.kind === 'usage').map(r => r.data?.['source'])).toEqual([undefined, 'supervisor', 'judge']);
+  const next = new TeamSession(ports, 'chat', 'Continúa', limits, [], saved);
+  next.start();
+  await vi.waitFor(() => expect(next.chat.status).toBe('completed'));
+  expect(next.chat.tokens).toBe(10);
+  expect(next.chat.usage).toEqual({ planner: snapshot.planner });
+  expect(next.chat.usageHistory).toEqual([{ through: saved.messages.length - 1, tokens: 74, usage: saved.usage }]);
+  expect(inputs.at(-1)).not.toContain('cachedTokens');
+});
+
+it('[R130.1] cancelar conserva lo ya medido y no inventa el desglose de una decisión sin métricas', async () => {
+  const { ports } = fixture(work);
+  const session = new TeamSession(ports, 'chat', 'Analiza', limits);
+  const subscribe = ports.runs.subscribe;
+  ports.runs.subscribe = async (...args) => {
+    const r = await subscribe(...args);
+    r.backlog.splice(1, 2, { runId: 'run', seq: 2, ts: '2026-01-01', type: 'agent.usage', nodeId: 't1', inputTokens: 9, outputTokens: 4 });
+    return r;
+  };
+  ports.runs.settled = async () => { session.control('cancel'); };
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('cancelled'));
+  const { chat } = await session.view();
+  expect(chat.tokens).toBe(23);
+  expect(chat.usage).toEqual({ agents: { inputTokens: 9, cachedTokens: 0, outputTokens: 4 } });
+});
+
 it('[R125.3] responde a una consulta sin lanzar ejecución ni obligar a seleccionar especialistas', async () => {
   const { inputs, ports, startTeam } = fixture(answer);
   const session = new TeamSession(ports, 'chat', '¿Qué planteas?', { ...limits, allowed: [] });

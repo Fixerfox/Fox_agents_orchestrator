@@ -17,11 +17,31 @@ it('[R122.4] [R120.1] muestra las tandas, permite inspeccionar una tarea y abrir
     },
   })}/>);
   fireEvent.click(await screen.findByText('Arte'));
+  expect(screen.queryByRole('button', { name: /Desglosar consumo/ })).toBeNull();
   expect(screen.getByText(/Boceto terminado/, { selector: "summary" })).toBeTruthy();
   expect(screen.getByText('Contraste suficiente')).toBeTruthy();
   expect(screen.getByText(/Aprobar color/)).toBeTruthy();
   fireEvent.click(screen.getByText('Abrir ejecución'));
   expect(open).toHaveBeenCalledWith('uno');
+});
+
+it('[R130.2] desglosa las lecturas de caché en la entrada y conserva el bruto del presupuesto', async () => {
+  render(<TeamPanel agents={[]} notify={vi.fn()} onRun={vi.fn()} call={async () => ({
+    projects: [], global: false, chat: {
+      schemaVersion: 1, id: 'chat', goal: 'Calcula', status: 'completed', tokens: 107, messages: [], rounds: [],
+      limits: { mode: 'auto', parallel: 1, depth: 1, tokens: 500, rounds: 2, allowed: [] },
+      usage: { planner: { inputTokens: 20, cachedTokens: 5, outputTokens: 1 },
+        agents: { inputTokens: 50, cachedTokens: 40, outputTokens: 10 },
+        supervisor: { inputTokens: 15, cachedTokens: 5, outputTokens: 4 } },
+    },
+  })}/>);
+  fireEvent.click(await screen.findByRole('button', { name: /Desglosar consumo/ }));
+  const detail = within(screen.getByLabelText('Consumo del encargo'));
+  expect(detail.getByText('107 tokens')).toBeTruthy();
+  expect(detail.getByText('50 de caché')).toBeTruthy();
+  expect(detail.getByText('7 sin desglose')).toBeTruthy();
+  expect(detail.getByText('Supervisión')).toBeTruthy();
+  expect(detail.queryByText('Otras consultas')).toBeNull();
 });
 
 it('[R121.5] el panel sin equipo no vuelve a consultar y nunca solapa solicitudes lentas', async () => {

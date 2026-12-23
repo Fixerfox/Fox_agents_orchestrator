@@ -70,7 +70,7 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
       if (!query) throw new Error('Motor no disponible.');
       try {
         const reply = await askOnce({ query, settings, signal, cwd: store.paths.root, apiKey: await activeVault(h)?.read(), system: TEAM_PLANNER, prompt: input });
-        return { proposal: extractJson(reply.text), tokens: (reply.usage?.inputTokens ?? 0) + (reply.usage?.outputTokens ?? 0) };
+        return { proposal: extractJson(reply.text), tokens: (reply.usage?.inputTokens ?? 0) + (reply.usage?.outputTokens ?? 0), usage: reply.usage };
       } catch (e) { throw new Error(scrubPaths(e instanceof Error ? e.message : 'Error del planificador', h.root), { cause: e }); }
     },
   }, previous?.id ?? 'chat-' + randomUUID(), req.goal.trim(), limits, h.nextContexts, previous ?? undefined);

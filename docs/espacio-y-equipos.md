@@ -50,6 +50,8 @@ Escribe «Guarda contexto para el proyecto para Diseño: usa centímetros» o pu
 
 ## Seguimiento y entregas
 
+Pulsa el contador de tokens de un encargo para consultar la entrada, la parte leída de caché y la salida por función. La coordinación y las revisiones del supervisor aparecen por separado. El historial conserva el desglose de cada encargo que disponga de esos datos. Puedes consultar [cómo se calcula el consumo y qué resultados se comprobaron](consumo-codex.md).
+
 Antes de aprobar, revisa quién ejecutará cada tarea, su modelo y permisos. En el chat, abre la tarjeta de una tarea para consultar sus acciones, resultados y mensajes del supervisor. Las alertas de un intento y la verificación de toda la tanda se muestran por separado. Una comprobación no disponible no equivale a una aprobación.
 
 Las imágenes comunicadas por las herramientas o registradas como archivos de salida aparecen en la galería del chat. Pulsa una miniatura para ampliarla. Escribir una ruta en un mensaje no concede acceso a ese archivo.

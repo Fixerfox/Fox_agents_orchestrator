@@ -120,6 +120,15 @@
   flex-wrap: wrap;
 }
 .orq-thread-state small { font-size: 12px; color: var(--muted) }
+.orq-chat-previous, .orq-chat-usage { color: var(--text2); font-size: 13px; font-variant-numeric: tabular-nums }
+.orq-chat-previous { max-width: 380px }
+.orq-chat-previous summary { cursor: pointer; margin-bottom: 8px }
+.orq-chat-usage > strong { color: var(--text); font-size: 18px }
+.orq-chat-usage p { margin: 4px 0 }
+.orq-chat-usage dl > div { padding: 12px 0; border-top: 1px solid var(--line) }
+.orq-chat-usage :is(dt,dd) { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0 }
+.orq-chat-usage dt { color: var(--text); font-weight: 600 }
+.orq-chat-usage dd b { font-weight: 400 }
 .orq-thread-state .orq-thread-tools, .orq-thread-editor button[type=submit] { margin-left: auto }
 .orq-thread-tools { flex-wrap: wrap }
 .orq-thread-tools input { flex: 1 }

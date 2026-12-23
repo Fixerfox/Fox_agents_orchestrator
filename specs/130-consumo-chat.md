@@ -1,0 +1,5 @@
+# SPEC-130 · Consumo de cada encargo del chat
+
+**R130.1** [M23] El chat muestra y conserva el consumo por encargo de coordinación, agentes, supervisión y demás consultas. Distingue entrada, parte de entrada leída de caché y salida. El total sigue siendo entrada completa más salida. La lectura del estado no suma dos veces y un encargo nuevo reinicia sus contadores. Los chats antiguos se pueden leer sin inventar cifras. Al cancelar se conserva el uso ya comunicado. El desglose de cada encargo anterior se conserva fuera de los mensajes enviados al coordinador.
+
+**R130.2** [M23] Se puede inspeccionar el desglose desde el chat y el estado MCP. Las fichas no atribuyen al especialista el coste del supervisor. Los registros de uso conservan el origen cuando el evento lo indica. Se conserva el formato compacto cuando no hay cifras desglosadas. El estado MCP incluye el desglose del encargo actual en `usage` por función (`planner`, `agents`, `supervisor`, `other`). Cada fila incluye `inputTokens`, `cachedTokens` y `outputTokens`. Solo se muestran filas con datos. Se distingue cualquier parte del total sin desglosar.

@@ -100,7 +100,8 @@ export function recordsOf(events: readonly RunEvent[]): WorkRecord[] {
         add('validation', 'Verificación independiente', { status: e.met ? 'passed' : 'failed', data: { findings: e.findings } });
         delete owner.helper;
         break;
-      case 'agent.usage': add('usage', 'Tokens', { data: { input: e.inputTokens, output: e.outputTokens, cache: e.cachedTokens ?? 0 } }); break;
+      case 'agent.usage': add('usage', 'Tokens', { data: { input: e.inputTokens, output: e.outputTokens, cache: e.cachedTokens ?? 0,
+        ...(e.source ? { source: e.source } : {}) } }); break;
       case 'node.finished': {
         if (report.status === 'reviewing') report.status = 'unavailable';
         const text = e.output?.text ?? '';
