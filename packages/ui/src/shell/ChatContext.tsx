@@ -15,8 +15,8 @@ function suggested(text: string, agents: Member[]) {
   };
 }
 
-export function ChatContext({ agents, call, initial, chatId, close }: {
-  agents: Member[]; call: StudioCall; initial: string; chatId?: string; close: (notice?: string) => void;
+export function ChatContext({ agents, call, initial, chatId, runLocked, close }: {
+  agents: Member[]; call: StudioCall; initial: string; chatId?: string; runLocked?: string; close: (notice?: string) => void;
 }) {
   const proposal = suggested(initial, agents);
   const [scope, choose] = useState<'project' | 'run'>(proposal.scope);
@@ -24,6 +24,7 @@ export function ChatContext({ agents, call, initial, chatId, close }: {
   const [text, write] = useState(proposal.text);
   const [previous, show] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const locked = !!runLocked && scope === 'run';
   const request = { action: 'context' as const, scope, ...(target !== '*' ? { agentId: target } : {}), ...(chatId ? { chatId } : {}) };
   useEffect(() => {
     let alive = true;
@@ -32,7 +33,7 @@ export function ChatContext({ agents, call, initial, chatId, close }: {
     return () => { alive = false; };
   }, [scope, target, chatId]);
   async function save(replace: boolean, clear = false) {
-    if (busy || !target || previous === undefined || (!clear && !text.trim())) return;
+    if (busy || locked || !target || previous === undefined || (!clear && !text.trim())) return;
     if (replace && previous && !window.confirm(clear ? '¿Borrar el contexto de este destino?' : '¿Sustituir el contexto de este destino?')) return;
     setBusy(true);
     try {
@@ -53,13 +54,14 @@ export function ChatContext({ agents, call, initial, chatId, close }: {
         {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
     </div>
-    <p>{scope === 'project' ? 'Se aplicará a los siguientes flujos y tandas de este proyecto.' : 'Se aplicará solo a las siguientes tandas de este objetivo.'} Evita incluir secretos.</p>
+    <p>{scope === 'project' ? 'Se aplicará a los siguientes flujos y tandas de este proyecto.' :
+      runLocked ?? 'Se aplicará solo a las siguientes tandas de este objetivo.'} Evita incluir secretos.</p>
     {previous && <details open><summary>Contexto guardado</summary><p>{previous}</p></details>}
     <textarea aria-label="Texto del contexto" value={text} maxLength={12000} placeholder="Convenciones, requisitos o referencias…" onChange={e => write(e.target.value)}/>
     <div className="orq-studio-actions">
-      <button className="orq-btn" disabled={busy || previous === undefined || !text.trim()} onClick={() => void save(false)}>{previous ? 'Añadir contexto' : 'Guardar contexto'}</button>
-      {previous && <><button className="orq-btn" disabled={busy || !text.trim()} onClick={() => void save(true)}>Sustituir</button>
-        <button className="orq-btn" disabled={busy} onClick={() => void save(true,true)}>Borrar</button></>}
+      <button className="orq-btn" disabled={busy || locked || previous === undefined || !text.trim()} onClick={() => void save(false)}>{previous ? 'Añadir contexto' : 'Guardar contexto'}</button>
+      {previous && <><button className="orq-btn" disabled={busy || locked || !text.trim()} onClick={() => void save(true)}>Sustituir</button>
+        <button className="orq-btn" disabled={busy || locked} onClick={() => void save(true,true)}>Borrar</button></>}
       <button className="orq-btn" disabled={busy} onClick={() => close()}>Volver</button>
     </div>
   </section>;

@@ -81,13 +81,14 @@ export class ProviderAdapter implements AgentAdapter {
     }
     // Lo del agente más lo añadido por el diagrama y por el paso, sin repetir [R33.3].
     const known = mergeExtra({ skillIds: agent.skillIds, contextIds: agent.contextIds, mcpIds: agent.mcpIds ?? [], ...(agent.required ? { required: agent.required } : {}) }, request.extra);
-    if (this.env.settings().engine === 'codex' && known.required?.mcpIds?.length) throw new AgentError('Codex no admite los MCP externos obligatorios de este agente.', false);
-    const [contexts, skills, apiKey, mcp] = await Promise.all([
+    const assigned = known.mcpIds ?? [];
+    const [contexts, skills, apiKey, loaded] = await Promise.all([
       this.env.loadContexts(known.contextIds ?? [], request.runId),
       this.env.loadSkills(known.skillIds ?? [], request.runId),
       this.env.apiKey(),
-      this.env.settings().engine !== 'codex' && known.mcpIds && this.env.loadMcp ? this.env.loadMcp(known.mcpIds, request.runId) : Promise.resolve([] as ResolvedMcp[]),
+      assigned.length && this.env.loadMcp ? this.env.loadMcp(assigned, request.runId) : [],
     ]);
+    const mcp = loaded.filter(m => assigned.includes(m.def.id));
     const mcpServers: Record<string, SdkMcpServer> = sdkMcpConfig(mcp);
     // La memoria del proyecto, para leer bajo demanda lo que no cabe en el prompt [R76.15].
     const memoryServer = request.projectMemory && this.env.memoryServer ? await this.env.memoryServer(request.runId, request.projectMemory.scopes ?? ['project']).catch(() => undefined) : undefined;
@@ -221,15 +222,16 @@ export class ProviderAdapter implements AgentAdapter {
           throw err;
         }
         for (const ev of mapped) {
-          if (ev.type === 'tool_call') {
-            branches.called(ev.tool, ev.input);
-            for (const u of tracker.observe(ev.tool, ev.input)) yield { type: 'knowledge', kind: u.item.kind, id: u.item.id, via: u.via, required: u.item.required };
+          if (ev.type === 'tool_call') branches.called(ev.tool, ev.input);
+          // Un permiso denegado o un error del servidor no cumplen el uso obligatorio [R128.3].
+          if ((ev.type === 'tool_call' && !ev.tool.startsWith('mcp__')) || (ev.type === 'tool_result' && ev.ok && ev.tool.startsWith('mcp__'))) {
+            for (const u of tracker.observe(ev.tool, ev.type === 'tool_call' ? ev.input : {})) yield { type: 'knowledge', kind: u.item.kind, id: u.item.id, via: u.via, required: u.item.required };
           }
           if (ev.type === 'result') {
             const unmet = tracker.unmet();
             if (unmet.length > 0) {
               for (const i of unmet) yield { type: 'knowledge_unmet', kind: i.kind, id: i.id };
-              throw new AgentError(`Claude terminó sin usar lo obligatorio: ${describeKnowledge(unmet)}.`, true, unmet.map((i) => ({ kind: i.kind, id: i.id })));
+              throw new AgentError(`El agente terminó sin usar lo obligatorio: ${describeKnowledge(unmet)}.`, true, unmet.map((i) => ({ kind: i.kind, id: i.id })));
             }
             // Terminó sin consultar: la app pregunta por él antes de seguir [R39.4].
             if (agent.askFirst && !asked) {

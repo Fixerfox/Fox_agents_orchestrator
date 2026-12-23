@@ -5,6 +5,8 @@ import type { ApiResult } from './result';
 
 export interface ProjectInfo {
   name: string;
+  folder?: string;
+  global?: boolean;
 }
 
 /** Resultado de analizar la carpeta del proyecto [R32.16]. */

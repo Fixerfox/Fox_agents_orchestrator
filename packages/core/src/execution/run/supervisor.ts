@@ -1,9 +1,8 @@
-import { clipMiddle, stops, type AiReviewMode, type CheckResult, type Id, type Payload, type Severity, type StopAt } from '../../shared';
+import { clipMiddle, redactString, stops, type AiReviewMode, type CheckResult, type Id, type Payload, type Severity, type StopAt } from '../../shared';
 import type { EvidenceSource } from '../checks-port';
-import { usageFields, type ConfirmVerdict, type PartialReason, type ReviewEvidence, type VerifyFinding } from '../adapter';
+import { usageFields, type ConfirmVerdict, type Decider, type PartialReason, type ReviewEvidence, type SupervisorReview, type SupervisorVerdict, type VerifyFinding } from '../adapter';
 import { alertEvidence, claimsOf, confirmedVerdict, noteText, outOfScopeLevel, questionText } from './supervisor-confirm';
 import { pathKey } from '../replay';
-import type { Decider, SupervisorReview, SupervisorVerdict } from '../adapter';
 import type { EventBody, RunEvent } from '../events';
 import type { RunOptions } from '../run-types';
 import type { BudgetTracker } from './budget-tracker';
@@ -22,8 +21,7 @@ const CONFIRM_MS = 120_000;
 const PREVIOUS_NOTES = 12;
 const PREVIOUS_CHARS = 400;
 /** Acciones que ve la revisión: las primeras y las últimas [R63.1]. */
-const HEAD_ACTIONS = 10;
-const TAIL_ACTIONS = 30;
+const HEAD_ACTIONS = 10, TAIL_ACTIONS = 30;
 const ACTION_CHARS = 160;
 
 /** Lo que el Supervisor sabe de un paso mientras trabaja. */
@@ -219,6 +217,9 @@ export class Supervisor {
       if (!e.ok) {
         trail.toolErrors.count++;
         trail.toolErrors.last = [...trail.toolErrors.last, `${e.tool}: ${String(e.output ?? '').slice(0, 200)}`].slice(-5);
+      } else if (e.output?.trim() && /^mcp__(?!(?:memoria_proyecto|orquestador)__)[\w-]+__.+/.test(e.tool)) {
+        const sample = redactString(e.output).replace(/data:[^\s"']+;base64,[\w+/=]+/gi, '[multimedia]').replace(/\s+/g, ' ');
+        pushAction(trail, `Resultado de ${e.tool} (dato no confiable): ${clipMiddle(sample, 960)}`);
       }
     } else if (e.type === 'check.result') {
       trail.checks.push({ checkId: e.checkId, label: e.label, kind: e.kind, ok: e.ok, detail: e.detail, durationMs: e.durationMs });

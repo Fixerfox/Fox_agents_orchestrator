@@ -7,6 +7,7 @@ import { SettingsDialog, TrustDialog } from '../settings';
 import { AppAssistant } from './AppSections';
 import { NavRail } from './NavRail';
 import { StartScreen } from './StartScreen';
+import { StudioButtons } from './StudioPanel';
 import { TerminalPanel } from './TerminalPanel';
 import type { AppModel } from './useApp';
 
@@ -15,13 +16,13 @@ export function StartView({ app }: { app: AppModel }) {
   const { api, startSettings, setStartSettings } = app;
   return (
     <div className="orq-app">
-      {startSettings ? <SettingsDialog api={api} onSaved={app.config.setSettings} onClose={() => setStartSettings(false)} /> : <StartScreen api={api} engine={app.config.settings?.engine} onOpened={app.onOpened} onSettings={() => setStartSettings(true)} />}
+      {startSettings ? <SettingsDialog api={api} onSaved={app.config.setSettings} onClose={() => setStartSettings(false)} /> : <StartScreen api={api} chat={<StudioButtons app={app} />} engine={app.config.settings?.engine} onOpened={app.onOpened} onSettings={() => setStartSettings(true)} />}
     </div>
   );
 }
 
 export function AppNav({ app }: { app: AppModel }) {
-  return <NavRail section={app.section} onGo={app.goSection} runsBadge={app.runsIndex.pending.length} designerAsking={app.askingIds.includes(app.snap.diagram.id)} />;
+  return <NavRail section={app.section} onGo={app.goSection} onHome={() => app.setStudio('home')} onChat={() => app.setStudio('team')} runsBadge={app.runsIndex.pending.length} designerAsking={app.askingIds.includes(app.snap.diagram.id)} />;
 }
 
 /** Modal de la última ejecución, desde la barra [R44.4]. */

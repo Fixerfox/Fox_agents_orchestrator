@@ -2,8 +2,8 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { newAgent, newContext, newSkill } from '@orquestador/core';
-import { ProjectStore, Studio } from '../src';
+import { newAgent, newContext, newSkill, type TeamChat } from '@orquestador/core';
+import { projectKey, ProjectStore, Studio } from '../src';
 
 let root: string;
 let studio: Studio;
@@ -58,6 +58,55 @@ it('[R117.2] recupera la última conversación solo en su proyecto, sin relanzar
   await studio.saveChat(project, { schemaVersion: 1, id: 'chat', goal: 'Diseña', messages: [], status: 'running', tokens: 10, rounds: [], limits: { mode: 'auto', depth: 1, parallel: 1, allowed: ['design'], rounds: 1, tokens: 100 } });
   expect(await studio.lastChat(project)).toMatchObject({ status: 'blocked', goal: 'Diseña' });
   expect(await studio.lastChat(global)).toBeNull();
+});
+
+function thread(id: string): TeamChat {
+  return {
+    schemaVersion: 1, id, goal: 'Continuación', messages: [{ by: 'user', text: 'Una\n  pregunta' }, { by: 'planner', text: 'Respuesta privada' }],
+    status: 'completed', tokens: 10, contexts: [['*', 'Contexto privado']], rounds: [],
+    limits: { mode: 'guided', depth: 1, parallel: 1, allowed: ['design'], rounds: 1, tokens: 100 },
+  };
+}
+const historyFile = (name: string) => join(root, 'app', 'projects', projectKey(project.paths.root), name);
+
+it('[R126.2] lista por última actividad, conserva el título inicial y restaura la selección sin cambiar las fechas', async () => {
+  expect(await studio.listChats(project)).toEqual([]);
+  await studio.saveChat(project, thread('one'));
+  await studio.saveChat(project, { ...thread('two'), status: 'paused' });
+  const past = new Date('2025-01-01T04:05:06.000Z');
+  await fs.utimes(historyFile('chat-one.json'), past, past);
+  const list = await studio.listChats(project);
+  expect(list).toEqual([
+    { id: 'two', status: 'blocked', title: 'Una pregunta', updatedAt: expect.any(String) },
+    { id: 'one', status: 'completed', title: 'Una pregunta', updatedAt: past.toISOString() },
+  ]);
+  expect((await studio.lastChat(project))?.id).toBe('two');
+  expect((await studio.selectChat(project, 'one')).goal).toBe('Continuación');
+  const reopened = new Studio(join(root, 'app'));
+  expect((await reopened.lastChat(project))?.id).toBe('one');
+  expect(await reopened.listChats(project)).toEqual(list);
+  await studio.saveChat(project, { ...thread('one'), status: 'cancelled' });
+  expect((await studio.listChats(project))[0]).toMatchObject({ id: 'one', status: 'cancelled' });
+  expect((await studio.selectChat(project, 'two')).status).toBe('blocked');
+});
+
+it('[R126.3] aísla proyectos y rechaza identificadores ajenos, inválidos o dañados sin perder la selección', async () => {
+  const other = await ProjectStore.create(join(root, 'other'), { name: 'Juego' });
+  await studio.saveChat(project, thread('local'));
+  await studio.saveChat(other, thread('other'));
+  await fs.writeFile(historyFile('chat-bad.json'), '{');
+  await fs.writeFile(historyFile('chat-wrong.json'), JSON.stringify(thread('local')));
+  await fs.writeFile(historyFile('chat-malformed.json'), JSON.stringify({ ...thread('malformed'), messages: [null] }));
+  for (const id of ['other', 'missing', '../local', 'wrong', 'malformed', 'bad']) {
+    await expect(studio.selectChat(project, id)).rejects.toMatchObject({ code: 'not-found' });
+  }
+  expect((await studio.lastChat(project))?.id).toBe('local');
+  expect((await studio.listChats(project)).map(c => c.id)).toEqual(['local']);
+  expect((await studio.listChats(other)).map(c => c.id)).toEqual(['other']);
+  await fs.writeFile(historyFile('last.json'), '{');
+  expect(await studio.lastChat(project)).toBeNull();
+  await studio.selectChat(project, 'local');
+  expect((await studio.lastChat(project))?.id).toBe('local');
 });
 
 it('[R115.2] conserva los archivos de contexto de la versión elegida', async () => {

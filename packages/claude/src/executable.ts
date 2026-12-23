@@ -18,6 +18,20 @@ export interface ExecutableEnv {
 
 const SDK = '@anthropic-ai/claude-agent-sdk';
 
+/** El SDK usa spawn, que necesita la ruta física del ejecutable incluido en el escritorio [R113.6]. */
+export function resolveCodexExecutable(env: ExecutableEnv): string | undefined {
+  const cpu = env.arch === 'arm64' ? 'aarch64' : env.arch === 'x64' ? 'x86_64' : undefined;
+  const os = env.platform === 'win32' ? 'pc-windows-msvc' : env.platform === 'darwin' ? 'apple-darwin'
+    : env.platform === 'linux' ? 'unknown-linux-musl' : undefined;
+  if (!cpu || !os) return;
+  const exe = env.platform === 'win32' ? 'codex.exe' : 'codex';
+  try {
+    const file = env.resolve(`@openai/codex-${env.platform}-${env.arch}/vendor/${cpu}-${os}/bin/${exe}`);
+    const real = env.packaged ? unpacked(file) : file;
+    return env.exists(real) ? real : undefined;
+  } catch { return undefined; }
+}
+
 /** Paquetes de plataforma que trae el SDK, en el orden en que los prueba él [R91.6]. */
 export function platformPackages(platform: NodeJS.Platform, arch: string, musl = false): string[] {
   if (platform === 'linux') return musl ? [`${SDK}-linux-${arch}-musl`, `${SDK}-linux-${arch}`] : [`${SDK}-linux-${arch}`, `${SDK}-linux-${arch}-musl`];

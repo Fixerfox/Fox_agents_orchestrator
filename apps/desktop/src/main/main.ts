@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { ASSISTANT_EVENTS_CHANNEL, CHANNELS, OPEN_RUN_CHANNEL, RUN_EVENTS_CHANNEL, TERMINAL_EVENTS_CHANNEL, TEST_ARG, TEST_CALL_CHANNEL, TEST_READY_CHANNEL, TEST_REPLY_CHANNEL } from '@orquestador/editor';
-import { codexQuery, resolveClaudeExecutable, sdkCreateAppServer, sdkQuery, setClaudeExecutable } from '@orquestador/claude';
+import { createCodexQuery, resolveCodexExecutable, resolveClaudeExecutable, sdkCreateAppServer, sdkQuery, setClaudeExecutable } from '@orquestador/claude';
 import { ApiKeyVault, McpSecretVault, ProjectTrustStore, RecentStore, SettingsStore } from '@orquestador/store';
 import { crashLine } from './crash';
 import { Background } from './background';
@@ -44,6 +44,8 @@ else {
 // El binario de Claude del paquete (fuera del asar) o el del PATH [R91.6][R91.7].
 const claudeExecutable = resolveClaudeExecutable({ platform: process.platform, arch: process.arch, resolve: (id) => require.resolve(id), exists: existsSync, packaged: app.isPackaged, envPath: process.env.PATH, pathExt: process.env.PATHEXT });
 if (claudeExecutable) setClaudeExecutable(claudeExecutable);
+const codexExecutable = resolveCodexExecutable({ platform: process.platform, arch: process.arch, resolve: id => require.resolve(id), exists: existsSync, packaged: app.isPackaged });
+const codexQuery = createCodexQuery(undefined, app.isPackaged ? codexExecutable : undefined);
 /** Respuestas para los diálogos de archivos; solo se llena en modo prueba [R82.11]. */
 const dialogs = new DialogQueue();
 /** Errores y avisos de la interfaz, para el modo prueba [R82.15]. */
@@ -116,7 +118,7 @@ const handlers = new DesktopHandlers({
   codexQuery,
   codexVault: new ApiKeyVault(join(dataDir(), 'config', 'openai'), cipher),
   // Los espacios de las ramas en paralelo, en los datos de la app [R73.6].
-  createOrchestrator: (ctx) => composeOrchestrator({ ...ctx, spacesRoot: join(dataDir(), 'spaces'), appDataDir: dataDir(), createAppServer: sdkCreateAppServer }, sdkQuery),
+  createOrchestrator: (ctx) => composeOrchestrator({ ...ctx, spacesRoot: join(dataDir(), 'spaces'), appDataDir: dataDir(), createAppServer: sdkCreateAppServer }, sdkQuery, codexQuery),
   preinstallSpecKit: true,
   appInfo: { version: app.getVersion(), platform: process.platform, arch: process.arch },
   settings: new SettingsStore(join(dataDir(), 'config')),
@@ -311,8 +313,9 @@ async function smokeTest(win: BrowserWindow | undefined): Promise<void> {
     },
     removeFile: (file) => rm(file, { force: true }),
     claude: claudeExecutable,
+    codex: codexExecutable,
     exists: existsSync,
-    claudeVersion: (file) => new Promise((resolve, reject) => {
+    version: (file) => new Promise((resolve, reject) => {
       execFile(file, ['--version'], { timeout: 30_000, windowsHide: true }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
     }),
     loadPty,

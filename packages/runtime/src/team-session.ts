@@ -1,4 +1,4 @@
-import { plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent } from '@orquestador/core';
+import { mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 interface TeamPorts {
@@ -55,13 +55,22 @@ export class TeamSession {
   private saving = Promise.resolve();
   private catalog = '';
   private launching = false;
+  private readonly messageStart: number;
 
-  constructor(private readonly ports: TeamPorts, id: string, goal: string, limits: TeamLimits, contexts: [string, string][] = []) {
-    this.chat = { schemaVersion: 1, id, contexts, goal: redactString(goal), limits, messages: [{ by: 'user', text: redactString(goal) }], rounds: [], status: 'planning', tokens: 0 };
+  constructor(private readonly ports: TeamPorts, id: string, goal: string, limits: TeamLimits, contexts: [string, string][] = [], previous?: TeamChat) {
+    if (previous && (previous.id !== id || !['completed','cancelled','blocked'].includes(previous.status))) throw new Error('La conversación ha cambiado o sigue activa.');
+    const messages = structuredClone(previous?.messages ?? []);
+    const rounds = structuredClone(previous?.rounds ?? []);
+    // Un cierre inesperado conserva el historial sin arrastrar trabajo pendiente al nuevo encargo.
+    for (const r of rounds) if (['approval','running','paused'].includes(r.status)) r.status = 'interrupted';
+    this.messageStart = messages.length;
+    const text = redactString(goal);
+    messages.push({ by: 'user', text });
+    this.chat = { schemaVersion: 1, id, contexts, goal: text, limits, messages, rounds, turnStart: rounds.length, status: 'planning', tokens: 0 };
   }
 
   get active() { return !['blocked','cancelled','completed'].includes(this.chat.status); }
-  get run() { return this.chat.rounds.at(-1)?.runId; }
+  get run() { return this.chat.rounds.length > (this.chat.turnStart ?? 0) ? this.chat.rounds.at(-1)?.runId : undefined; }
 
   async changeContexts(contexts: [string, string][]) {
     if (!['approval','question'].includes(this.chat.status)) throw new Error('Espera a una pregunta o aprobación.');
@@ -84,21 +93,23 @@ export class TeamSession {
 
   start() { void this.plan().catch(e => this.block(e)); }
 
-  private async plan() {
+  private async plan(): Promise<void> {
     const chat = this.chat;
     chat.status = 'planning';
     await this.persist();
-    if (chat.messages.length >= 50 || chat.tokens >= chat.limits.tokens) throw new Error('Límite de conversación o tokens alcanzado.');
+    if (chat.messages.length - this.messageStart >= 50 || chat.tokens >= chat.limits.tokens) throw new Error('Límite de mensajes o tokens del encargo alcanzado.');
     const agents = (await this.ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
-    if (!agents.length) throw new Error('Selecciona al menos un agente disponible.');
     const context = [await this.ports.context(), new Map(chat.contexts).get('*')].filter(Boolean).join('\n\n');
     this.catalog = JSON.stringify(agents);
     this.abort.signal.throwIfAborted();
+    const revision = chat.messages.length;
     const response = await this.ports.decide(plannerInput(chat, agents, context), this.abort.signal);
     this.abort.signal.throwIfAborted();
     chat.tokens += response.tokens;
+    // Se contabiliza la consulta, pero una indicación posterior invalida incluso una respuesta final.
+    if (revision !== chat.messages.length) return this.plan();
     const plan = teamPlan(response.proposal, chat, agents);
-    chat.messages.push({ by: 'planner', text: plan.message });
+    chat.messages.push({ by: 'planner', text: plan.message, ...(plan.action === 'work' ? { round: chat.rounds.length } : {}) });
     if (plan.action === 'work') {
       chat.rounds.push({ status: 'approval', tasks: plan.tasks, records: [] });
       chat.status = 'approval';
@@ -107,9 +118,16 @@ export class TeamSession {
     await this.persist();
   }
 
+  private withdraw() {
+    this.chat.rounds.pop();
+    const proposal = this.chat.messages.find(m => m.round === this.chat.rounds.length);
+    if (proposal) delete proposal.round;
+  }
+
   private async execute() {
     const { chat, ports } = this;
     const round = chat.rounds.at(-1)!;
+    const revision = chat.messages.length;
     this.launching = true;
     chat.status = 'running';
     round.status = 'running';
@@ -118,27 +136,44 @@ export class TeamSession {
       const remaining = chat.limits.tokens - chat.tokens;
       if (remaining <= 0) throw new Error('Presupuesto agotado.');
       const current = (await ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
+      this.abort.signal.throwIfAborted();
+      if (revision !== chat.messages.length) {
+        this.withdraw();
+        return this.plan();
+      }
       if (this.catalog !== JSON.stringify(current)) throw new Error('El equipo o sus permisos han cambiado. Revisa el plan.');
       const diagram = teamDiagram(chat.id + '-' + chat.rounds.length, 'Equipo · tanda ' + chat.rounds.length, chat.rounds, round);
-      const context = chat.messages.filter(m => m.by === 'user').map(m => m.text).join('\n').slice(0, 18000);
+      const updates = chat.messages.slice(this.messageStart + 1).filter(m => m.by === 'user').map(m => m.text).join('\n');
+      const context = [chat.goal, updates.slice(-(18000 - chat.goal.length))].filter(Boolean).join('\n');
       const order = [
         'Entrega parcial. Evalúa solo las tareas de esta tanda. El coordinador comprobará el objetivo global.',
-        ...round.tasks.map(t => t.id + ' · ' + t.task),
+        'Evalúa cada entrega según la instrucción particular de su paso, sin exigir el trabajo de otras tandas.',
         'Contexto general del usuario para orientar el trabajo:', context,
       ].join('\n');
-      const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal, chat.contexts);
+      const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal, chat.contexts, round.tasks.filter(t => t.temporary));
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }
       await this.persist();
       await ports.runs.settled(runId);
       const events = await this.events(runId);
+      // El mismo hilo puede haber recibido otro encargo desde la cancelación.
+      if (this.abort.signal.aborted) return;
       projectRound(round, events);
       chat.tokens += cost(events);
       const end = events.find(e => e.type === 'run.finished');
       round.status = end?.status ?? 'interrupted';
-      if (this.abort.signal.aborted) return await this.persist();
       if (end?.reason) round.reason = redactString(end.reason);
+      for (const task of round.tasks) {
+        if (!task.requiredMcp || round.status !== 'succeeded') continue;
+        const prefix = 'mcp__' + mcpKey({ id: task.requiredMcp }) + '__';
+        const invoked = events.some(e => e.type === 'tool.result' && e.nodeId === task.id && e.tool.startsWith(prefix) && e.ok);
+        if (!invoked) {
+          round.status = 'failed';
+          round.reason = 'No se confirmó una llamada correcta al MCP ' + task.requiredMcp + '. Comprueba la conexión y los permisos del agente.';
+          round.verification = { status: 'unmet', detail: round.reason };
+        }
+      }
       if (round.status !== 'succeeded' || round.verification?.status === 'unmet') {
         const reason = round.verification?.detail || round.reason || 'Consulta la ejecución antes de continuar.';
         throw new Error('La tanda no terminó correctamente. ' + reason);
@@ -170,16 +205,20 @@ export class TeamSession {
     if (action === 'cancel') {
       this.abort.abort();
       const running = chat.status === 'running' || chat.status === 'paused';
+      if (running || chat.status === 'approval') chat.rounds.at(-1)!.status = 'cancelled';
       chat.status = 'cancelled';
       if (running && this.run) ports.runs.cancel(this.run);
     } else if (action === 'approve' && chat.status === 'approval') {
       void this.execute().catch(e => this.block(e));
       return;
-    } else if (action === 'reply' && text?.trim() && (chat.status === 'question' || chat.status === 'approval')) {
-      if (chat.status === 'approval') chat.rounds.pop();
+    } else if (action === 'reply' && !questionId && text?.trim()) {
+      if (chat.messages.length - this.messageStart >= 49) throw new Error('Límite de mensajes del encargo alcanzado.');
+      if (chat.status === 'approval') this.withdraw();
       chat.messages.push({ by: 'user', text: redactString(text) });
-      this.start();
-      return;
+      if (chat.status === 'approval' || chat.status === 'question') {
+        this.start();
+        return;
+      }
     } else if (this.run && !this.launching && ['running','paused'].includes(chat.status)) {
       if (action === 'reply' && questionId && text) {
         if (!ports.runs.answer(this.run, questionId, text)) throw new Error('La pregunta ha caducado.');

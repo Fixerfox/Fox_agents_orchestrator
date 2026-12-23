@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { askOnce, extractJson } from '@orquestador/claude';
-import { containsSecrets, modelFor, effectivePermission, recordsOf, teamDiagram, TEAM_PLANNER, type TeamAgent } from '@orquestador/core';
+import { containsSecrets, folderLabel, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, TEAM_PLANNER, type TeamAgent, type TeamLimits } from '@orquestador/core';
 import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { TeamSession } from '@orquestador/runtime';
 import { projectKey, publishDiagram, StoreError } from '@orquestador/store';
@@ -14,21 +14,51 @@ function count(h: HandlerState) {
 
 async function profiles(h: HandlerState): Promise<TeamAgent[]> {
   const { engine, defaultModel } = h.settings;
-  return (await requireStore(h).runtimeAgents()).map(a => ({
+  const store = requireStore(h);
+  const [agents, servers] = await Promise.all([store.runtimeAgents(), store.listMcp()]);
+  const enabled = servers.filter(m => m.enabled).map(({ id, name, description }) => ({
+    id, name: redactString(name), description: scrubPaths(redactString(description), h.root),
+  }));
+  return agents.map(a => ({
     id: a.id, name: a.name, description: a.description.slice(0, 500), permission: effectivePermission(a, h.settings), skills: a.skillIds,
     engine, model: engine === 'simulated' ? 'simulated' : modelFor(engine, a.model, defaultModel),
-    mcp: a.mcpIds ?? [], icon: a.icon, tone: a.tone,
+    servers: enabled.filter(m => a.mcpIds?.includes(m.id)),
+    mcp: enabled.filter(m => a.mcpIds?.includes(m.id)).map(m => m.id), icon: a.icon, tone: a.tone,
   }));
 }
 
-function start(h: HandlerState, req: Extract<StudioRequest, { action: 'start' }>) {
+function simulate(input: string, parallel: number) {
+  const { tasks, goal, agents } = JSON.parse(input) as { tasks: unknown[]; goal: string; agents: TeamAgent[] };
+  if (tasks.length) return { action: 'finish', message: 'Simulación terminada. Puedes revisar las entregas y seguir escribiendo aquí.' };
+  if (!agents.length || /^(?:¡?hola[!,. ]*|¿?qué agentes (?:hay|tienes|están disponibles)\??)$/iu.test(goal.trim())) {
+    const team = agents.map(a => a.name).join(', ').slice(0, 4000) || 'sin agentes disponibles';
+    return { action: 'answer', message: 'Simulación sin IA. Equipo del proyecto: ' + team + '.' };
+  }
+  const selected = agents.slice(0, parallel);
+  return {
+    action: 'work', important: false, message: 'Simulación sin IA. Asignación por orden de catálogo a ' + selected.map(a => a.name).join(', ') + '.',
+    tasks: selected.map(a => ({ agentId: a.id, task: goal.slice(0, 4000) })),
+  };
+}
+
+async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'start' }>) {
   const studio = h.deps.studio!;
   const store = requireStore(h);
+  const last = h.team;
+  if (last?.active) throw new StoreError('invalid', 'Ya hay un equipo activo en este proyecto.');
+  const previous = req.chatId ? (last ? (await last.view()).chat : await studio.lastChat(store)) : undefined;
+  if (req.chatId && previous?.id !== req.chatId) throw new StoreError('invalid', 'La conversación ha cambiado.');
+  const agents = () => profiles(h);
+  const allowed = req.limits?.allowed ?? (await agents()).slice(0, 100).map(a => a.id);
+  const limits: TeamLimits = {
+    ...(req.limits ?? { mode: 'guided', parallel: 3, depth: 2, rounds: 5, tokens: 200000 }), allowed,
+  };
+  // Otro mensaje puede haber iniciado una sesión mientras leíamos el historial o el catálogo.
+  if (h.team !== last) throw new StoreError('invalid', 'La conversación ha cambiado.');
   const runs = requireRuns(h);
   const settings = h.settings;
   const query = activeQuery(h);
-  const agents = () => profiles(h);
-  if (h.nextContexts?.some(([id]) => id !== '*' && !req.limits.allowed.includes(id))) {
+  if (h.nextContexts?.some(([id]) => id !== '*' && !limits.allowed.includes(id))) {
     throw new StoreError('invalid', 'Hay contexto preparado para un agente no seleccionado. Inclúyelo o borra su contexto de encargo.');
   }
   const session = new TeamSession({
@@ -36,21 +66,14 @@ function start(h: HandlerState, req: Extract<StudioRequest, { action: 'start' }>
     save: chat => studio.saveChat(store, chat),
     async decide(input, signal) {
       if (settings.engine !== h.settings.engine) throw new Error('Cambió el motor. Revisa el equipo antes de continuar.');
-      if (settings.engine === 'simulated') {
-        const { tasks, goal, agents: available } = JSON.parse(input) as { tasks: unknown[]; goal: string; agents: TeamAgent[] };
-        const proposal = tasks.length ? { action: 'finish', message: 'Simulación terminada. Revisa los resultados de la tanda.' } : {
-          action: 'work', important: false, message: 'Simulación sin IA. Se usará el equipo seleccionado en orden de catálogo.',
-          tasks: available.slice(0, req.limits.parallel).map(a => ({ agentId: a.id, task: goal.slice(0, 4000) })),
-        };
-        return { proposal, tokens: 0 };
-      }
+      if (settings.engine === 'simulated') return { proposal: simulate(input, limits.parallel), tokens: 0 };
       if (!query) throw new Error('Motor no disponible.');
       try {
         const reply = await askOnce({ query, settings, signal, cwd: store.paths.root, apiKey: await activeVault(h)?.read(), system: TEAM_PLANNER, prompt: input });
         return { proposal: extractJson(reply.text), tokens: (reply.usage?.inputTokens ?? 0) + (reply.usage?.outputTokens ?? 0) };
       } catch (e) { throw new Error(scrubPaths(e instanceof Error ? e.message : 'Error del planificador', h.root), { cause: e }); }
     },
-  }, 'chat-' + randomUUID(), req.goal, req.limits, h.nextContexts);
+  }, previous?.id ?? 'chat-' + randomUUID(), req.goal.trim(), limits, h.nextContexts, previous ?? undefined);
   delete h.nextContexts;
   h.team = session;
   session.start();
@@ -82,6 +105,7 @@ async function context(h: HandlerState, req: Extract<StudioRequest, { action: 'c
 /** Cada servicio conserva su propio estado incluso si se abre otra carpeta [R114.2]. */
 export class Workspaces {
   private readonly background = new Map<string, HandlerState>();
+  private readonly changingChat = new WeakSet<HandlerState>();
   private switching = false;
   constructor(public current: HandlerState) {}
 
@@ -138,9 +162,11 @@ export class Workspaces {
     const h = this.current;
     const studio = h.deps.studio!;
     const projects = await Promise.all(this.all().filter(s => s.store).map(async s => ({
-      id: projectKey(s.root!), name: (await s.store!.info()).name, running: count(s), current: s === h,
+      id: projectKey(s.root!), recentId: recentId(s.root!), global: !!s.global,
+      ...(!s.global ? { folder: folderLabel(await s.store!.getWorkFolder()) } : {}),
+      name: (await s.store!.info()).name, running: count(s), current: s === h,
     })));
-    const data: StudioView = { global: !!h.global, projects };
+    const data: StudioView = { global: !!h.global, projects, engine: h.settings.engine };
     if (details && h.store) {
       if (!h.global) data.config = await studio.configure(h.store);
       data.versions = await studio.versions();
@@ -178,17 +204,39 @@ export class Workspaces {
       unsubscribe();
       return { ...view, records: recordsOf(backlog) };
     }
-    if (req.action === 'start') {
-      if (h.team?.active) throw new StoreError('invalid', 'Ya hay un equipo activo en este proyecto.');
-      start(h, req);
+    if (req.action === 'history') {
+      if (h.team && !h.team.active) await h.team.view();
+      const chats = await studio.listChats(store);
+      const live = chats.find(c => c.id === h.team?.chat.id);
+      if (live && h.team) live.status = h.team.chat.status;
+      return { ...view, chats };
+    }
+    if (req.action === 'start' || req.action === 'selectChat') {
+      if (this.changingChat.has(h)) throw new StoreError('invalid', 'Ya se está cambiando la conversación.');
+      this.changingChat.add(h);
+      try {
+        if (req.action === 'selectChat') {
+          if (h.team?.active) throw new StoreError('invalid', 'Espera a que termine el trabajo o detenlo antes de cambiar de conversación.');
+          if (h.team) await h.team.view();
+          const chat = await studio.selectChat(store, req.id);
+          delete h.team;
+          delete h.nextContexts;
+          return { ...view, chat };
+        }
+        await start(h, req);
+      } finally { this.changingChat.delete(h); }
     } else if (req.action === 'save') {
       const chat = h.team?.chat ?? await studio.lastChat(store);
       if (!chat) throw new StoreError('invalid', 'No hay una conversación.');
-      const diagram = teamDiagram('flow-' + randomUUID(), req.name.trim(), chat.rounds);
+      const rounds = chat.rounds.slice(chat.turnStart ?? 0);
+      if (!rounds.some(r => r.runId)) throw new StoreError('invalid', 'No hay tareas ejecutadas en el último encargo.');
+      if (rounds.some(r => r.tasks.some(t => t.temporary))) throw new StoreError('invalid', 'Crea un agente permanente antes de guardar un flujo con especialistas temporales.');
+      const diagram = teamDiagram('flow-' + randomUUID(), req.name.trim(), rounds);
       await publishDiagram(req.global ? await studio.global() : store, diagram);
       return this.overview(true);
     } else if (req.action !== 'team') {
       if (!h.team) throw new StoreError('invalid', 'No hay una conversación activa.');
+      if (req.action === 'reply' && req.chatId && req.chatId !== h.team.chat.id) throw new StoreError('invalid', 'La conversación ha cambiado.');
       try { h.team.control(req.action, req.action === 'reply' ? req.text : undefined, req.action === 'reply' ? req.questionId : undefined); }
       catch (e) { throw new StoreError('invalid', e instanceof Error ? e.message : 'Acción no disponible.'); }
     }

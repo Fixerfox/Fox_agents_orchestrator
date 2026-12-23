@@ -1,7 +1,7 @@
 import { copyContextFiles } from './project-resources';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { agentsOfDiagram, containsSecrets, isSafeId, redactSecrets, validateDiagram, type Diagram, type KnowledgeExtra, type TeamChat } from '@orquestador/core';
+import { agentsOfDiagram, containsSecrets, isSafeId, redactSecrets, redactString, validateDiagram, type Diagram, type KnowledgeExtra, type TeamChat } from '@orquestador/core';
 import { StoreError } from './errors';
 import { atomicWrite } from './fs-util';
 import { projectKey } from './trust';
@@ -12,10 +12,25 @@ type Kind = 'agents' | 'diagrams' | 'skills' | 'contexts' | 'templates';
 const kinds: Kind[] = ['agents','diagrams','skills','contexts','templates'];
 const invalid = (message: string) => new StoreError('invalid', message);
 export interface SpaceConfig { context: string; version: number; roles: [string, string][] }
+type ChatSummary = Pick<TeamChat, 'id' | 'status'> & { title: string; updatedAt: string };
 
 async function read<T>(path: string, fallback: T): Promise<T> {
   try { return JSON.parse(await fs.readFile(path, 'utf8')) as T; }
   catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return fallback; throw e; }
+}
+
+/** Un archivo dañado no debe impedir abrir las demás conversaciones del proyecto. */
+async function readChat(file: string, id: string): Promise<TeamChat | null> {
+  const chat = await read<TeamChat | null>(file, null).catch(e => {
+    if (e instanceof SyntaxError) return null;
+    throw e;
+  });
+  if (!chat || chat.schemaVersion !== 1 || chat.id !== id || typeof chat.goal !== 'string'
+    || !Array.isArray(chat.limits?.allowed) || !Array.isArray(chat.messages) || !Array.isArray(chat.rounds)
+    || !chat.messages.every(m => typeof m?.text === 'string' && (m.by === 'user' || m.by === 'planner'))
+    || !chat.rounds.every(r => Array.isArray(r?.tasks) && Array.isArray(r.records) && r.tasks.every(t => isSafeId(t?.id) && Array.isArray(t.dependsOn)))) return null;
+  if (!['completed','cancelled','blocked'].includes(chat.status)) chat.status = 'blocked';
+  return chat;
 }
 
 async function own(store: ProjectStore, kind: Kind) {
@@ -75,6 +90,7 @@ async function transfer(from: ProjectStore, to: ProjectStore, kind: Kind, id: st
 /** Biblioteca editable y versiones inmutables. Las preferencias y conversaciones se aíslan por proyecto. */
 export class Studio {
   private library: Promise<ProjectStore> | undefined;
+  private readonly chatIndex = new Map<string, { stamp: string; summary: ChatSummary }>();
   constructor(private readonly root: string, private readonly mcp?: string) {}
 
   global() {
@@ -166,13 +182,60 @@ export class Studio {
     const file = this.path(store, 'chat-' + chat.id + '.json');
     const first = await fs.stat(file).then(() => false, () => true);
     await atomicWrite(file, JSON.stringify(redactSecrets(chat)));
+    this.chatIndex.delete(file);
     if (first) await atomicWrite(this.path(store, 'last.json'), JSON.stringify(chat.id));
   }
-  async lastChat(store: ProjectStore) {
-    const id = await read(this.path(store, 'last.json'), '');
+
+  /** Índice en memoria por archivo. Solo se vuelve a leer un hilo cuando cambia en disco. */
+  async listChats(store: ProjectStore): Promise<ChatSummary[]> {
+    const dir = this.path(store, '');
+    const names = await fs.readdir(dir).catch(e => {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw e;
+    });
+    const result: ChatSummary[] = [];
+    for (const name of names) {
+      const id = /^chat-(.+)\.json$/.exec(name)?.[1];
+      if (!isSafeId(id)) continue;
+      const file = join(dir, name);
+      const stat = await fs.lstat(file).catch(() => undefined);
+      if (!stat?.isFile()) continue;
+      const stamp = [stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size].join(':');
+      const cached = this.chatIndex.get(file);
+      if (cached?.stamp === stamp) {
+        result.push({ ...cached.summary });
+        continue;
+      }
+      const chat = await readChat(file, id);
+      if (!chat) continue;
+      const first = chat.messages.find(m => m.by === 'user')?.text || chat.goal;
+      const title = redactString(first).replace(/\s+/gu, ' ').trim().slice(0, 80) || 'Conversación';
+      const summary = { id, title, status: chat.status, updatedAt: stat.mtime.toISOString() };
+      this.chatIndex.set(file, { stamp, summary });
+      result.push({ ...summary });
+    }
+    return result.sort((a,b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+  }
+
+  private async loadChat(store: ProjectStore, id: string) {
     if (!isSafeId(id)) return null;
-    const chat = await read<TeamChat | null>(this.path(store, 'chat-' + id + '.json'), null);
-    if (chat && !['completed','cancelled','blocked'].includes(chat.status)) chat.status = 'blocked';
+    const file = this.path(store, 'chat-' + id + '.json');
+    const stat = await fs.lstat(file).catch(() => undefined);
+    return stat?.isFile() ? readChat(file, id) : null;
+  }
+
+  async selectChat(store: ProjectStore, id: string): Promise<TeamChat> {
+    const chat = await this.loadChat(store, id);
+    if (!chat) throw new StoreError('not-found', 'Conversación no disponible en este proyecto.');
+    await atomicWrite(this.path(store, 'last.json'), JSON.stringify(id));
     return chat;
+  }
+
+  async lastChat(store: ProjectStore) {
+    const id = await read(this.path(store, 'last.json'), '').catch(e => {
+      if (e instanceof SyntaxError) return '';
+      throw e;
+    });
+    return this.loadChat(store, id);
   }
 }

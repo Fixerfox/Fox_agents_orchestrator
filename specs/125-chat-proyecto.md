@@ -1,0 +1,13 @@
+# SPEC-125 · Chat del orquestador por proyecto
+
+**R125.1** [M23] Se entra desde Chat, incluso sin proyecto abierto. El propio chat permite elegir proyecto abierto o reciente, abrir una carpeta o crear proyecto. Al cambiar se mantiene el chat visible, se carga el contexto general del proyecto, el catálogo efectivo y su última conversación, sin mezclar proyectos ni perder cambios sin aviso. La biblioteca global no es un proyecto de ejecución.
+
+**R125.2** [M23] La vista principal es una conversación con editor persistente, envío con Intro y salto con Mayús+Intro. Cada llamada tiene ficha visual en el hilo con agente, encargo, actividad, dependencias, estado y resultados. Se elimina la pantalla «Modo autónomo» y el selector de modos. Se muestran proyecto, disponibilidad de contexto y agentes. Los ajustes del equipo y la reutilización son opcionales. El reparto es automático y se sigue pidiendo autorización para tareas con escritura o decisiones importantes. Al abrir el chat se distingue la simulación del proveedor real según los ajustes efectivos del proceso principal, incluso si cambiaron por MCP. Los resúmenes de los agentes admiten el mismo Markdown seguro que la respuesta del coordinador.
+
+**R125.3** [M23] El coordinador puede conversar, responder sin ejecutar ni requerir agentes, pedir aclaraciones o seleccionar especialistas por capacidad. Una respuesta directa no acredita trabajo ejecutado. Para realizar un encargo se usan registros, dependencias, permisos, límites y verificación existentes. El coordinador recibe el contexto común y el catálogo disponible en cada decisión.
+
+**R125.4** [M23] Tras una respuesta, cancelación o bloqueo, otro mensaje puede continuar el mismo hilo, también tras reabrir el proyecto. El nuevo encargo conserva historial y resultados acotados, admite dependencias de tareas previas completadas y obtiene límites y contexto temporal propios. No relanza tareas anteriores ni arrastra aprobaciones. Un chat nuevo empieza limpio. Se rechazan identificadores obsoletos y envíos simultáneos incompatibles.
+
+**R125.5** [M23] En planificación o ejecución se pueden enviar indicaciones al coordinador. Quedan visibles y se tienen en cuenta antes de lanzar una nueva tanda o cerrar la respuesta. No se modifica una herramienta en curso, no se confunden con respuestas a preguntas de agentes ni se ejecutan propuestas desactualizadas.
+
+**R125.6** [M23] IPC y MCP admiten iniciar o seguir el hilo con un mensaje y el equipo del proyecto por defecto. Se conservan los controles explícitos de SPEC-121. El modo simulado permite comprobar localmente el circuito y se distingue del real. Se verifica la selección y la continuidad en pruebas.

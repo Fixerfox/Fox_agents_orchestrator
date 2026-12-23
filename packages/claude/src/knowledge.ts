@@ -141,6 +141,7 @@ export async function planKnowledge(a: PlanArgs): Promise<KnowledgePlan> {
     items.push({ kind: 'context', id: c.id, name: c.name, required, mode: !required ? 'offer' : fits ? 'inline' : 'verify', ...(fits ? { content: text } : {}), where, detect: detectFile(c.value) });
   }
   for (const m of a.mcp) {
+    if (!m.def.enabled) continue;
     const required = isReq('mcpIds', m.def.id);
     items.push({ kind: 'mcp', id: m.def.id, name: m.def.name, required, mode: required ? 'verify' : 'offer', where: `mcp__${mcpKey(m.def)}__*`, detect: detectMcp(mcpKey(m.def)) });
   }

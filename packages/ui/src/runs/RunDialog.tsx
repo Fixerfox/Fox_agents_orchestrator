@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 import { FileText, FolderOpen, Image as ImageIcon, Paperclip, Play, X } from 'lucide-react';
 import { DEFAULT_UNANSWERED, UNANSWERED_ACTIONS, deliverableProblems, hardBlock, type DeliverableSpec, type GitChoice, type UnansweredPolicy } from '@orquestador/core';
 import { MAX_ATTACHMENT_BYTES, MAX_INPUT_FILES, deliverableLabel, t, type GitGuardView, type ProjectApi } from '@orquestador/editor';
 import { BranchField, choiceOf, initialPick, pickProblem, type BranchPick } from './BranchField';
 import { DeliverablePanel } from '../diagrams';
+import { ActiveProject, ProjectLocation } from '../common';
 
 /** Archivo de la entrada: adjunto guardado en el proyecto o archivo de la carpeta de trabajo [R48.3]. */
 export type InputItem = { kind: 'attachment'; id: string; name: string; size: number; image: boolean } | { kind: 'project'; path: string; name: string; size: number; image: boolean };
@@ -94,7 +95,8 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
     };
   }, [api, diagramId, engine]);
   const gitOk = !gitView || !pick || (!hardBlock(gitView.state) && pickProblem(gitView, pick, diagramName) === undefined);
-  const ok = runnable && (input.trim() !== '' || files.length > 0) && dlvOk && !busy && gitOk;
+  const project = useContext(ActiveProject);
+  const ok = !project?.global && runnable && (input.trim() !== '' || files.length > 0) && dlvOk && !busy && gitOk;
   const go = () => {
     if (!ok) return;
     if (onLaunch) {
@@ -196,6 +198,7 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
             <X size={18} aria-hidden="true" />
           </button>
         </header>
+        <ProjectLocation launch/>
         <div className="orq-rundlg__tabs" role="tablist" aria-label={t('rundlg.tabs')}>
           <button type="button" role="tab" id="rundlg-tab-run" aria-controls="rundlg-panel" aria-selected={tab === 'run'} onClick={() => setTab('run')}>
             {t('rundlg.tab.run')}

@@ -50,9 +50,10 @@ En una sesión manual con `npm run start:test`, configura en el cliente MCP la U
 | `studio_configure` | Envía la configuración completa del proyecto en `config`, con `context`, `version` y `roles`. La versión 0 sigue los cambios globales. |
 | `studio_copy` | Copia un recurso por `kind` e `id`. El destino es global cuando `global` vale true. |
 | `team_context` | Usa `scope` igual a `project` o `run` y, si procede, `agentId`. Sin `text` consulta. Con texto añade. Con `replace: true` sustituye y con texto vacío borra. Usa `chatId` para la conversación activa. |
-| `team_start` | Envía `goal` y los identificadores permitidos en `allowed`. Admite `mode`, `rounds`, `depth`, `parallel` y `tokens`. |
+| `team_start` | Envía un mensaje en `goal`. Con `chatId` continúa el chat seleccionado después de una respuesta. Por defecto utiliza el catálogo del proyecto y la política guiada. Si restringes `allowed` solicita aprobación por tanda salvo que elijas `mode`. Admite `rounds`, `depth`, `parallel` y `tokens`. |
+| `team_history`, `team_select` | Lista las conversaciones del proyecto o selecciona una por `id`. No inicia tareas. |
 | `team_status`, `team_wait` | Obtén el resumen inmediatamente o espera una decisión. Si cambia la conversación, la espera devuelve `changed`. |
-| `team_reply` | Envía `text` al coordinador o incluye `questionId` para contestar al agente que pregunta. |
+| `team_reply` | Envía `text` al coordinador durante el trabajo o incluye `questionId` para contestar al agente que pregunta. Con `chatId` se rechaza el mensaje si el chat cambió. |
 | `team_control` | Usa `action` con `approve`, `pause`, `resume` o `cancel`. |
 | `run_records` | Consulta por `runId`, con filtro opcional `taskId`. Usa `next` como siguiente `offset` hasta que sea nulo. La página admite de 1 a 100 registros. |
 | `team_save` | Guarda el flujo por `name` con destino `global` verdadero o falso. |
@@ -83,6 +84,8 @@ El control por MCP actúa sobre el proyecto activo. Antes de aprobar, comprueba 
 3. `run_diagram` con una entrada y después `wait_run`: con el motor simulado termina enseguida.
 4. `ui_click` en «Ejecuciones», `ui_snapshot` para ver la lista y `screenshot` para comprobar cómo se ve.
 5. `logs` al final, para ver si la interfaz dio algún error.
+
+Para verificar el reparto con Codex, ejecuta `npm run build:desktop` y luego `node scripts/test-studio-mcp.mjs --handoff`. Requiere una sesión de Codex y consume tokens. La prueba crea un proyecto temporal y un servidor local de inventario con datos ficticios. Comprueba qué especialista se eligió, que hubo una llamada correcta y que el lote aleatorio no llegó a la petición de Facturación. El resultado esperado es 37 × 3 = 111. La variante `--complex --contexts` compara la ejecución por chat y por diagrama con tres especialistas y contexto dirigido. Para probar sin proveedor usa `npm run test:studio`.
 
 Para probar con Claude de verdad, cambia el motor en Ajustes (`ui_click` en «Ajustes») o con `call_api` (`saveSettings`). Gasta tokens.
 

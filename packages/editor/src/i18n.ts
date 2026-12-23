@@ -910,7 +910,7 @@ export const es = {
   'engine.simulated': 'Simulado',
   'engine.codex': 'Codex',
   'settings.engine.codex': 'Codex (OpenAI)',
-  'settings.engine.codex.hint': 'Usa Codex para los agentes, el asistente y la supervisión. Permite leer y editar archivos con los permisos del paso. Sin terminal ni MCP externos. El SDK informa de tokens, sin coste en dólares.',
+  'settings.engine.codex.hint': 'Usa Codex para los agentes, el asistente y la supervisión. Los agentes pueden usar sus MCP habilitados y leer o editar archivos según los permisos del paso. Sin terminal. El SDK informa de tokens, sin coste en dólares.',
   'engine.claude': 'Claude',
   'engine.title': 'Motor de los agentes: {name}. Pulsa para cambiarlo en Ajustes',
   'project.menu': 'Proyecto «{name}»',

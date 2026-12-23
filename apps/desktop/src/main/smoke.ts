@@ -9,9 +9,10 @@ export interface SmokeDeps {
   removeFile(file: string): Promise<void>;
   /** Ruta del binario de Claude que se ha encontrado, si hay. */
   claude: string | undefined;
+  codex: string | undefined;
   exists(file: string): boolean;
-  /** Ejecuta `claude --version`: que exista no basta si el sistema no lo deja arrancar. */
-  claudeVersion(file: string): Promise<string>;
+  /** Ejecuta el binario con --version, sin abrir sesión. */
+  version(file: string): Promise<string>;
   loadPty(): Promise<unknown>;
   timeoutMs?: number;
 }
@@ -21,6 +22,8 @@ export interface SmokeResult {
   window: boolean;
   data: boolean;
   claude: boolean;
+  codex: boolean;
+  codexVersion?: string;
   pty: boolean;
   claudePath?: string;
   claudeVersion?: string;
@@ -50,7 +53,7 @@ function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   });
 }
 
-/** Arranque mínimo de lo empaquetado: ventana, datos, Claude y node-pty [R91.14]. */
+/** Arranque mínimo de lo empaquetado [R91.14] [R113.6]. */
 export async function runSmoke(d: SmokeDeps): Promise<SmokeResult> {
   const errors: string[] = [];
   const ms = d.timeoutMs ?? 30_000;
@@ -69,15 +72,19 @@ export async function runSmoke(d: SmokeDeps): Promise<SmokeResult> {
     await d.writeFile(probe, 'ok');
     await d.removeFile(probe);
   });
-  let version: string | undefined;
-  const claude = await check('claude', async () => {
-    if (!d.claude) throw new Error('no se encuentra el binario');
-    if (!d.exists(d.claude)) throw new Error(`no existe ${d.claude}`);
-    version = (await d.claudeVersion(d.claude)).trim();
+  const versions: { claudeVersion?: string; codexVersion?: string } = {};
+  const binary = (name: 'claude' | 'codex') => check(name, async () => {
+    const file = d[name];
+    if (!file) throw new Error('no se encuentra el binario');
+    if (!d.exists(file)) throw new Error(`no existe ${file}`);
+    const version = (await d.version(file)).trim();
     if (!version) throw new Error('no dice su versión');
+    versions[`${name}Version`] = version;
   });
+  const claude = await binary('claude');
+  const codex = await binary('codex');
   const pty = await check('node-pty', async () => {
     await d.loadPty();
   });
-  return { ok: window && data && claude && pty, window, data, claude, pty, ...(d.claude ? { claudePath: d.claude } : {}), ...(version ? { claudeVersion: version } : {}), errors };
+  return { ok: window && data && claude && codex && pty, window, data, claude, codex, pty, ...(d.claude ? { claudePath: d.claude } : {}), ...versions, errors };
 }

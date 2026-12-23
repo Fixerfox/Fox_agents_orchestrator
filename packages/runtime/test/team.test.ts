@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { RunEvent } from '@orquestador/core';
+import type { RunEvent, TeamLimits } from '@orquestador/core';
 import { TeamSession } from '../src';
 
 it('[R122.3] [R118.1] el coordinador aclara el objetivo y delega según los resultados observados', async () => {
@@ -45,4 +45,164 @@ it('[R122.3] [R118.1] el coordinador aclara el objetivo y delega según los resu
   expect(session.chat.rounds[0]?.media).toHaveLength(1);
   expect(inputs[2]).not.toContain('test-media');
   expect(session.chat.tokens).toBe(40);
+});
+
+type Ports = ConstructorParameters<typeof TeamSession>[0];
+const limits: TeamLimits = { mode: 'guided', allowed: ['dev'], parallel: 1, depth: 1, rounds: 1, tokens: 200 };
+const work = { action: 'work', important: false, message: 'Reviso', tasks: [{ agentId: 'dev', task: 'Revisa' }] };
+const finish = { action: 'finish', message: 'Listo' };
+const answer = { action: 'answer', message: 'Podemos usar dos enfoques.' };
+
+function fixture(...proposals: unknown[]) {
+  const inputs: string[] = [];
+  const startTeam = vi.fn<Ports['runs']['startTeam']>(async () => 'run');
+  const ports: Ports = {
+    agents: async () => [{ id: 'dev', name: 'Dev', description: 'Programación', permission: 'readonly', skills: [] }],
+    context: async () => 'Contexto del proyecto',
+    save: async () => undefined,
+    decide: async input => { inputs.push(input); return { proposal: proposals.shift(), tokens: 10 }; },
+    runs: {
+      startTeam, pause: vi.fn(), resume: vi.fn(), cancel: vi.fn(), pending: () => [], answer: vi.fn(() => true),
+      settled: async () => undefined,
+      subscribe: async runId => ({ unsubscribe: () => undefined, backlog: [
+        { type: 'agent.request', input: { text: '', files: [] }, nodeId: 't1', agentId: 'dev', task: 'Revisa', attempt: 1, runId, seq: 1 },
+        { type: 'node.finished', status: 'succeeded', nodeId: 't1', output: { text: 'Hallazgo' }, runId, seq: 2 },
+        { type: 'run.finished', status: 'succeeded', runId, seq: 3 },
+      ] as RunEvent[] }),
+    },
+  };
+  return { inputs, ports, startTeam };
+}
+
+it('[R125.3] responde a una consulta sin lanzar ejecución ni obligar a seleccionar especialistas', async () => {
+  const { inputs, ports, startTeam } = fixture(answer);
+  const session = new TeamSession(ports, 'chat', '¿Qué planteas?', { ...limits, allowed: [] });
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(JSON.parse(inputs[0]!)).toMatchObject({ agents: [], context: 'Contexto del proyecto' });
+  expect(startTeam).not.toHaveBeenCalled();
+  expect(session.chat.messages.at(-1)).toEqual({ by: 'planner', text: answer.message });
+});
+
+it('[R125.4] continúa sin heredar presupuesto, contexto temporal o tareas pendientes, aunque el hilo sea largo', async () => {
+  const { ports, inputs, startTeam } = fixture(work, finish, { ...work, tasks: [{ ...work.tasks[0], dependsOn: ['t1'] }] }, finish);
+  const first = new TeamSession(ports, 'chat', 'Hazlo', limits, [['*', 'Solo ahora']]);
+  first.start();
+  expect(() => new TeamSession(ports, 'chat', 'No aún', limits, [], first.chat)).toThrow();
+  await vi.waitFor(() => expect(first.chat.status).toBe('completed'));
+  expect(inputs[0]).toContain('Solo ahora');
+  const saved = (await first.view()).chat;
+  saved.messages.unshift(...Array.from({ length: 60 }, (_, i) => ({ by: 'user' as const, text: 'Hace mucho ' + i })));
+  expect(() => new TeamSession(ports, 'otro', 'Ahora', limits, [], saved)).toThrow();
+  const next = new TeamSession(ports, 'chat', 'Ahora compruébalo', limits, [], saved);
+  expect(next.run).toBeUndefined();
+  next.start();
+  await vi.waitFor(() => expect(next.chat.status).toBe('completed'));
+  expect(next.chat).toMatchObject({ tokens: 20, turnStart: 1, contexts: [] });
+  expect(next.chat.messages.at(-2)?.round).toBe(1);
+  expect(saved.messages.at(-1)?.text).toBe('Listo');
+  expect(inputs[2]).not.toMatch(/Solo ahora|Hace mucho 0/);
+  expect(JSON.parse(inputs[2]!).messages).toHaveLength(12);
+  expect(inputs[2]).toContain('Hallazgo');
+  expect(startTeam).toHaveBeenCalledTimes(2);
+  expect(startTeam.mock.calls[1]?.[1]).toContain('Ahora compruébalo');
+  expect(startTeam.mock.calls[1]?.[1]).not.toContain('Hazlo');
+  expect(JSON.stringify(startTeam.mock.calls[1]?.[0])).toContain('Hallazgo');
+});
+
+it('[R125.5] descarta propuestas desactualizadas incluso si eran respuestas finales y cuenta su coste', async () => {
+  const { ports, inputs, startTeam } = fixture(work, answer, answer);
+  const decide = ports.decide;
+  const session = new TeamSession(ports, 'chat', 'Revisa', limits);
+  ports.decide = async (...args) => {
+    const result = await decide(...args);
+    if (inputs.length === 1) session.control('reply', 'Mejor explícame cómo');
+    if (inputs.length === 2) session.control('reply', 'En dos líneas');
+    return result;
+  };
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(session.chat.tokens).toBe(30);
+  expect(session.chat.messages.map(m => m.text)).toEqual(['Revisa', 'Mejor explícame cómo', 'En dos líneas', answer.message]);
+  expect(inputs[2]).toContain('En dos líneas');
+  expect(startTeam).not.toHaveBeenCalled();
+});
+
+it('[R125.4] no reanuda propuestas interrumpidas ni sobrescribe el hilo si una ejecución cancelada termina tarde', async () => {
+  const { ports, startTeam } = fixture(work, answer, answer);
+  const first = new TeamSession(ports, 'chat', 'Analiza', limits);
+  const saves: string[] = [];
+  ports.save = async chat => { saves.push(chat.goal); };
+  let release!: () => void;
+  ports.runs.settled = () => new Promise<void>(resolve => { release = resolve; });
+  first.start();
+  await vi.waitFor(() => expect(release).toBeDefined());
+  first.control('cancel');
+  const cancelled = (await first.view()).chat;
+  expect(cancelled.rounds[0]?.status).toBe('cancelled');
+  const second = new TeamSession(ports, 'chat', 'Explícame el enfoque', limits, [], cancelled);
+  second.start();
+  await vi.waitFor(() => expect(second.chat.status).toBe('completed'));
+  release();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(saves.at(-1)).toBe('Explícame el enfoque');
+  const recovered = (await second.view()).chat;
+  recovered.status = 'blocked';
+  recovered.rounds[0]!.status = 'approval';
+  const third = new TeamSession(ports, 'chat', 'Resúmelo', limits, [], recovered);
+  third.start();
+  await vi.waitFor(() => expect(third.chat.status).toBe('completed'));
+  expect(third.chat.rounds[0]?.status).toBe('interrupted');
+  expect(startTeam).toHaveBeenCalledTimes(1);
+});
+
+it('[R125.5] retira la aprobación anterior y replanifica también al corregir justo antes de iniciar una tarea', async () => {
+  const { ports, startTeam } = fixture({ ...work, important: true }, work, answer);
+  const session = new TeamSession(ports, 'chat', 'Revisa', limits);
+  ports.save = async chat => { if (chat.status === 'running' && chat.messages.length === 4) session.control('reply', 'Espera'); };
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('approval'));
+  expect(session.chat.messages.at(-1)?.round).toBe(0);
+  session.control('reply', 'Cambia el alcance');
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(session.chat.rounds).toHaveLength(0);
+  expect(session.chat.messages.every(m => m.round === undefined)).toBe(true);
+  expect(startTeam).not.toHaveBeenCalled();
+});
+
+it('[R125.5] las indicaciones durante una tarea y su pausa llegan al coordinador y las respuestas al agente', async () => {
+  const { ports, inputs, startTeam } = fixture(work, finish);
+  const session = new TeamSession(ports, 'chat', 'Analiza', limits);
+  ports.runs.settled = async () => {
+    session.control('reply', 'Incluye riesgos');
+    session.control('pause');
+    session.control('reply', 'Y plazos');
+    session.control('reply', 'Windows', 'q1');
+    session.control('resume');
+  };
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(startTeam).toHaveBeenCalledTimes(1);
+  expect(ports.runs.answer).toHaveBeenCalledWith('run', 'q1', 'Windows');
+  expect(inputs[1]).toContain('Incluye riesgos');
+  expect(inputs[1]).toContain('Y plazos');
+  expect(inputs[1]).not.toContain('Windows');
+});
+
+it('[R128.3] aunque un agente declare éxito no se acepta una llamada fallida ni de otro servidor', async () => {
+  for (const [tool, ok, expected] of [['mcp__otro__leer',true,'blocked'],['mcp__inventario__leer',false,'blocked'],['mcp__inventario__leer',true,'completed']] as const) {
+    const { ports } = fixture({ ...work, tasks: [{ agentId: 'dev', task: 'Consultar', requiredMcp: 'inventario' }] }, finish);
+    const agents = ports.agents;
+    ports.agents = async () => (await agents()).map(a => ({ ...a, mcp: ['inventario'] }));
+    const subscribe = ports.runs.subscribe;
+    ports.runs.subscribe = async (...args) => {
+      const result = await subscribe(...args);
+      result.backlog.splice(1, 0, { type: 'tool.result', runId: 'run', nodeId: 't1', seq: 5, tool, ok, ts: '2026-01-01' });
+      return result;
+    };
+    const session = new TeamSession(ports, 'chat', 'Consultar', { ...limits, mode: 'auto' });
+    session.start();
+    await vi.waitFor(() => expect(session.chat.status).toBe(expected));
+    if (expected === 'blocked') expect(session.chat.rounds[0]?.verification?.status).toBe('unmet');
+  }
 });

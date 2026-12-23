@@ -83,7 +83,10 @@ export function specKitTarget(store: ProjectStore): SpecKitTarget {
 export async function handleProject(h: HandlerState, channel: string, arg: unknown): Promise<unknown> {
   switch (channel) {
     case CHANNELS.currentProject:
-      return h.store ? { name: (await h.store.info()).name } : null;
+      return h.store ? {
+        name: (await h.store.info()).name,
+        ...(h.global ? { global: true } : { folder: folderLabel(await h.store.getWorkFolder()) }),
+      } : null;
     case CHANNELS.projectTrust: {
       const s = await projectTrustState(h);
       return { items: s.items, decision: s.decision };

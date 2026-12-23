@@ -9,11 +9,12 @@ const global: ToolParam = { type: 'boolean', description: 'true para destino glo
 function summary({ chat, pending }: StudioView) {
   if (!chat) return { status: 'idle' };
   return {
-    id: chat.id, status: chat.status, tokens: chat.tokens, limits: chat.limits,
+    id: chat.id, status: chat.status, tokens: chat.tokens, limits: chat.limits, turnStart: chat.turnStart ?? 0,
     message: chat.messages.at(-1), pending: pending ?? [],
     rounds: chat.rounds.map(({ runId, status, verification, reason, tasks, records }) => ({
       runId, status, verification, reason, recordCount: records.length,
-      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn }) => ({ id, agentId, task, parent, depth, dependsOn })),
+      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary }) =>
+        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary })),
     })),
   };
 }
@@ -68,23 +69,28 @@ export function studioTools(host: TestHost): TestTool[] {
     const { contextText } = await request({ ...a, action: 'context', scope });
     return { contextText };
   });
-  add('team_start', 'Inicia un objetivo con el proveedor configurado. Por defecto exige aprobación por tanda.', {
-    goal: string('Objetivo'), allowed: { type: 'string[]', description: 'Identificadores de agentes permitidos' },
+  add('team_start', 'Envía un mensaje al proyecto. Con chatId continúa el hilo. Sin equipo explícito usa el catálogo y pide aprobación para escrituras o decisiones importantes.', {
+    goal: string('Mensaje'), chatId: string('Id del último chat para continuar tras recibir respuesta', true),
+    allowed: { type: 'string[]', optional: true, description: 'Limita el catálogo a estos agentes. Al indicarlo se pide aprobación por tanda salvo modo explícito.' },
     mode: string('assisted, guided o auto', true), parallel: number('1 a 8, por defecto 3'), depth: number('0 a 5, por defecto 2'),
     rounds: number('1 a 8, por defecto 5'), tokens: number('100 a 5000000, por defecto 200000'),
-  }, async a => summary(await request({ action: 'start', goal: String(a['goal']), limits: {
-    allowed: a['allowed'] as string[], mode: (a['mode'] ?? 'assisted') as 'assisted' | 'guided' | 'auto',
+  }, async a => summary(await request({ action: 'start', goal: String(a['goal']), ...(a['chatId'] !== undefined ? { chatId: String(a['chatId']) } : {}), limits: {
+    ...(a['allowed'] !== undefined ? { allowed: a['allowed'] as string[] } : {}),
+    mode: (a['mode'] ?? (a['allowed'] === undefined ? 'guided' : 'assisted')) as 'assisted' | 'guided' | 'auto',
     parallel: Number(a['parallel'] ?? 3), depth: Number(a['depth'] ?? 2), rounds: Number(a['rounds'] ?? 5), tokens: Number(a['tokens'] ?? 200000),
   } })));
   add('team_status', 'Estado, última respuesta, tareas, consumo, preguntas y ejecuciones del equipo.', {}, async () => summary(await request({ action: 'team' })));
+  add('team_history', 'Conversaciones del proyecto activo, de más reciente a más antigua.', {}, async () => (await request({ action: 'history' })).chats ?? []);
+  add('team_select', 'Selecciona un chat del proyecto sin iniciar trabajo.', { id: string('Identificador de team_history') },
+    async a => summary(await request({ action: 'selectChat', id: String(a['id']) })));
   add('team_control', 'Controla la conversación actual.', { action: string('approve, pause, resume o cancel') }, async a => {
     const action = a['action'];
     if (action !== 'approve' && action !== 'pause' && action !== 'resume' && action !== 'cancel') throw new Error('Acción de equipo desconocida.');
     return summary(await request({ action }));
   });
-  add('team_reply', 'Responde al coordinador o a la pregunta indicada de un agente.', {
-    text: string('Respuesta'), questionId: string('Obligatorio si responde a un agente', true),
-  }, async a => summary(await request({ action: 'reply', text: String(a['text']), ...(a['questionId'] !== undefined ? { questionId: String(a['questionId']) } : {}) })));
+  add('team_reply', 'Envía una indicación durante el trabajo o responde a una pregunta de un agente.', {
+    text: string('Respuesta'), chatId: string('Id del chat en curso', true), questionId: string('Obligatorio si responde a un agente', true),
+  }, async a => summary(await request({ ...a, action: 'reply', text: String(a['text']) })));
   add('team_save', 'Guarda el trabajo como diagrama reutilizable.', { name: string('Nombre del flujo'), global }, a => request({ action: 'save', name: String(a['name']), global: a['global'] === true }));
   add('team_wait', 'Espera hasta una pregunta, aprobación, pausa, cambio de chat o fin.', { timeoutMs: number('De 1 a 600000 ms, por defecto 60000') }, async a => {
     const limit = Math.max(1, Math.min(Number(a['timeoutMs'] ?? 60000), 600000));

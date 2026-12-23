@@ -64,6 +64,36 @@ it('[R120.2] convierte dos tandas paralelas en flujo válido sin respuestas', ()
   expect(JSON.stringify(diagram)).not.toContain('Pregunta a arte');
 });
 
+it('[R125.3] conversar no requiere catálogo, no ejecuta tareas y no equivale a certificar una entrega', () => {
+  const chat = conversation();
+  chat.limits.allowed = [];
+  const answer = { action: 'answer', message: 'Podrías organizarlo por temas.' };
+  expect(teamPlan(answer, chat, [])).toEqual({ ...answer, tasks: [], approval: false });
+  expect(() => teamPlan({ ...answer, tasks: [a] }, chat, [])).toThrow();
+  expect(() => teamPlan({ ...answer, action: 'finish' }, chat, [])).toThrow();
+  chat.rounds.push({ status: 'succeeded', tasks: [], records: [] });
+  expect(() => teamPlan(answer, chat, [])).toThrow();
+});
+
+it('[R125.4] las dependencias de otros encargos solo admiten resultados completados y conservan sus identificadores', () => {
+  const chat = conversation();
+  chat.rounds.push({ tasks: plan(chat, a).tasks, records: reports('t1'), status: 'succeeded' });
+  chat.rounds.push({ tasks: plan(chat, b).tasks, records: [], status: 'cancelled' });
+  chat.rounds.push({ tasks: plan(chat, b).tasks, records: [], status: 'succeeded', verification: { status: 'unmet', detail: 'Error' } });
+  chat.turnStart = 3;
+  chat.limits.rounds = 1;
+  const input = JSON.parse(plannerInput(chat, agents, 'Proyecto'));
+  expect(input.tasks).toEqual([]);
+  expect(input.previousTasks).toMatchObject([{ id: 't1' }]);
+  expect(input.records).toContainEqual(expect.objectContaining({ kind: 'result', taskId: 't1' }));
+  expect(() => teamPlan({ action: 'finish', message: 'Listo' }, chat, agents)).toThrow();
+  for (const id of ['t2', 't3']) expect(() => plan(chat, { ...b, dependsOn: [id] })).toThrow();
+  const tasks = plan(chat, { ...b, dependsOn: ['t1'] }).tasks;
+  expect(tasks).toMatchObject([{ id: 't4', dependsOn: ['t1'] }]);
+  chat.rounds.push({ tasks, records: [], status: 'succeeded' });
+  expect(() => plan(chat, a)).toThrow();
+});
+
 it('[R122.5] el flujo exportado y el chat combinan los mismos dos resultados sin convocar al especialista ajeno', async () => {
   const chat = conversation();
   const members: TeamAgent[] = ['sonido','arsenal','fortaleza','balance'].map(id => ({ id, name: id, description: '', permission: 'readonly', skills: [] }));
@@ -91,4 +121,43 @@ it('[R122.5] el flujo exportado y el chat combinan los mismos dos resultados sin
   expect(adapter.callsOf('sonido')).toHaveLength(0);
   expect(synthesized.output?.text).toBe('442');
   expect(flow.output?.text).toBe('442');
+});
+
+it('[R127.1] [R127.2] solo entrega campos elegidos y no recupera descartados en el siguiente salto', () => {
+  const chat = conversation();
+  const tasks = plan(chat, a, b).tasks;
+  const records = [...reports('t1'), ...reports('t2')];
+  const record = records.find(r => r.kind === 'result' && r.taskId === 't1')!;
+  record.declared = { outputs: { units: 37, batch: 'LIMA-427', big: 'z'.repeat(8500) }, issues: ['privado'] };
+  record.supervisor = { status: 'reviewed', messages: [{ seq: 5, text: 'LIMA-427', decisions: ['privado'] }],
+    alerts: [{ seq: 4, rule: 'privado', detail: 'LIMA-427', evidence: ['privado'], level: 'high', confirmed: false }] };
+  chat.rounds.push({ tasks, records, status: 'succeeded', runId: 'uno' });
+  const picked = plan(chat, { ...b, inputs: [{ taskId: 't1', outputs: ['units'] }] }).tasks[0]!;
+  expect(() => plan(chat, { ...b, inputs: [{ taskId: 't1', outputs: ['big'] }] })).toThrow(/presupuesto/);
+  expect(picked.dependsOn).toEqual(['t1']);
+  expect(JSON.parse(picked.received!)).toMatchObject([{ taskId: 't1', declared: { outputs: { units: 37 } }, supervisor: { status: 'reviewed', messages: [], alerts: [{ level: 'high', confirmed: false, evidence: [] }] } }]);
+  expect(picked.received).not.toMatch(/t2|a\.txt|LIMA-427|privado/);
+  for (const inputs of [[{ taskId: 't2', outputs: ['ausente'] }], [{ taskId: 't1', outputs: ['constructor'] }], [{ taskId: 't4' }]]) {
+    expect(() => plan(chat, { ...a, inputs })).toThrow();
+  }
+  chat.rounds.push({ tasks: [picked], status: 'succeeded', runId: 'dos', records: reports('t3') });
+  const third = plan(chat, { ...a, dependsOn: ['t3'] }).tasks[0]!;
+  expect(third.received).not.toMatch(/LIMA-427|privado/);
+  expect(JSON.stringify(teamDiagram('flujo', 'Guardado', chat.rounds))).not.toContain('units');
+});
+
+it('[R128.1] [R128.3] [R128.4] exige el MCP asignado y pide revisar toda especialización temporal', () => {
+  const chat = conversation();
+  const available = [{ ...agents[0]!, mcp: ['inventario'] }, agents[1]!];
+  const choose = (task: object) => teamPlan({ action: 'work', important: false, message: 'Consultar', tasks: [{ ...task, requiredMcp: 'inventario' }] }, chat, available);
+  expect(() => choose(b)).toThrow(/MCP habilitado/);
+  expect(choose(a).approval).toBe(true);
+  chat.limits.mode = 'auto';
+  const temp = choose({ ...a, temporary: { name: 'Auditor', instructions: 'Comprueba el total' } });
+  expect(temp.approval).toBe(true);
+  expect(() => choose({ ...a, temporary: { name: 'Auditor', instructions: 'sk-' + 'a'.repeat(30) } })).toThrow();
+  const round = { status: 'succeeded', tasks: temp.tasks, records: [], runId: 'uno' };
+  const flow = teamDiagram('vivo', 'Prueba', [round], round);
+  expect(flow.nodes[1]?.extra?.mcpIds).toEqual(['inventario']);
+  expect(() => teamDiagram('guardado','Flujo',[round])).toThrow(/permanente/);
 });

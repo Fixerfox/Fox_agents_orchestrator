@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EditorSession, createDiagram, t, type ProjectApi, type TestBridgeApi } from '@orquestador/editor';
+import { EditorSession, createDiagram, t, type ProjectApi, type ProjectInfo, type TestBridgeApi } from '@orquestador/editor';
 import { isolatesBranches, loadsClaudeConfig } from '@orquestador/core';
 import { DraftStore, type LibraryTarget, type OpenLibrary } from '../common';
 import { useAssistantTabs, type AssistantHost } from '../assistant';
@@ -60,7 +60,20 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
     },
     [fail],
   );
-  const [project, setProject] = useState<string | undefined>(initialProject);
+  const [studio, setStudio] = useState<'home' | 'projects' | 'library' | 'team'>();
+  const [opened, setOpened] = useState<ProjectInfo | undefined>(() => initialProject === undefined ? undefined : { name: initialProject });
+  const project = opened?.name;
+  const [location, setLocation] = useState<{ opened: ProjectInfo; info: ProjectInfo }>();
+  // Se identifica por apertura, incluso si dos proyectos distintos tienen el mismo nombre.
+  useEffect(() => {
+    if (!opened || opened.folder || opened.global) return;
+    let active = true;
+    void api.currentProject().then(r => {
+      if (active && r.ok && r.value) setLocation({ opened, info: r.value });
+    });
+    return () => { active = false; };
+  }, [api, opened]);
+  const projectInfo = location && location.opened === opened ? location.info : opened;
   const projectRef = useRef(project);
   projectRef.current = project;
 
@@ -130,7 +143,7 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
     const res = await (kind === 'create' ? api.createProject() : api.openProject());
     if (!res.ok) return fail(t('project.error', { message: res.error.message }));
     if (res.value) {
-      setProject(res.value.name);
+      setOpened(res.value);
       projectRef.current = res.value.name;
       setSection('diagrams');
       setMessage(undefined);
@@ -142,15 +155,15 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
     if (session.getSnapshot().dirty) await doc.save(); // se guarda antes de cerrar [R32.38]
     const res = await api.closeProject();
     if (!res.ok) return fail(t('project.error', { message: res.error.message }));
-    setProject(undefined);
+    setOpened(undefined);
     sel.clearSelection();
     setMessage(undefined);
     setSection('diagrams');
     session.load(createDiagram('principal', 'Principal'));
   };
   /** Proyecto abierto desde la pantalla de inicio. */
-  const onOpened = (name: string, path?: StartPath) => {
-    setProject(name);
+  const onOpened = (name: string, path?: StartPath, info?: ProjectInfo) => {
+    setOpened(info ?? { name });
     projectRef.current = name;
     sel.clearSelection();
     // Abrir desde el inicio carga el diagrama del disco, nunca uno en blanco que pise al guardado [R32.38].
@@ -163,7 +176,14 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
   useEffect(() => {
     if (projectRef.current !== undefined) return;
     void api.currentProject().then((res) => {
-      if (res.ok && res.value && projectRef.current === undefined) onOpened(res.value.name);
+      if (res.ok && res.value && projectRef.current === undefined) {
+        let path: StartPath | undefined;
+        try {
+          if (sessionStorage.getItem('orq:open-folder-wizard')) path = 'folder';
+          sessionStorage.removeItem('orq:open-folder-wizard');
+        } catch { /* Almacenamiento del navegador desactivado. */ }
+        onOpened(res.value.name, path, res.value);
+      }
     });
   }, [api]);
   /** Pulsar en el rail: volver a pulsar la sección abierta pliega su panel lateral [R32.13]. */
@@ -179,6 +199,7 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
 
   return {
     api, session, snap, client, run, section, setSection, runModal, setRunModal, runsNav, setRunsNav, goRuns, goDiagrams, goSection,
+    studio, setStudio, projectInfo,
     message, setMessage, fail, guard, project, onProject, closeProject, onOpened, terminals, sel, layout, assistant, trust, libVersion,
     askAssistant, runsIndex, askingIds, runningIds, lib, doc, config, launcher, libOpen, drafts, startSettings, setStartSettings, wizard,
     setWizard, openLibrary, designer, assistantHost,

@@ -14,3 +14,4 @@ export { ErrorBoundary } from './ErrorBoundary';
 export { PrLink } from './PrLink';
 export { viewerUrl } from './viewer/params';
 export { RecordList, RecordInspector } from './Records';
+export { ActiveProject, ProjectLocation } from './ProjectLocation';

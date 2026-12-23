@@ -96,6 +96,25 @@ describe('SPEC-060 · sin molestar a la ejecución', () => {
 });
 
 describe('SPEC-060 · revisión con IA', () => {
+  it('[R128.3] solo el supervisor del paso recibe una muestra del resultado del MCP externo como dato no confiable', async () => {
+    const marker = 'VALOR-DEL-SERVIDOR';
+    const actions: string[][] = [];
+    const { orch, agents } = rig({ a: { output: 'Listo', tools: [
+      { tool: 'Read', output: 'Lectura local' },
+      { tool: 'mcp__memoria_proyecto__buscar', output: 'Nota interna' },
+      { tool: 'mcp__orquestador__estado', output: 'Estado interno' },
+      { tool: 'mcp__inventario__consultar', output: marker + '\nsk-ant-abcdefghijklmnop data:image/png;base64,ZWplbXBsbw== ' + 'x'.repeat(2500) },
+    ] }, b: { output: 'Recibido' } }, async request => { actions.push(request.actions); return OK; });
+    const { events } = await orch.start(chain(['a','b']), 'Consulta').result;
+    const sample = actions[0]!.find(line => line.includes(marker))!;
+    expect(sample).toContain('mcp__inventario__consultar (dato no confiable)');
+    expect(sample.length).toBeLessThan(1100);
+    expect(actions[0]!.join(' ')).not.toMatch(/Lectura local|Nota interna|Estado interno|abcdefghijklmnop|ZWplbXBsbw/);
+    expect(JSON.stringify(recordsOf(events))).not.toContain(marker);
+    expect(JSON.stringify(agents.callsOf('b'))).not.toContain(marker);
+    expect(actions[1]!.join(' ')).not.toContain(marker);
+  });
+
   it('[R60.12][R60.19] revisa cada paso una sola vez, con lo pedido y lo hecho', async () => {
     const seen: Parameters<NonNullable<MockDecider['supervise']>>[0][] = [];
     const d = diagram([ENTRY, { ...agent('a'), task: 'Pinta el cielo' }, OUTPUT], [edge('entry', 'a'), edge('a', 'output')]);

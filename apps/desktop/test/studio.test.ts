@@ -31,7 +31,7 @@ beforeEach(async () => {
       yield { type: 'result', subtype: 'success', result: JSON.stringify(decision) };
     },
     studio: new Studio(join(dir, 'studio')),
-    pickFolder: async () => join(dir, 'p' + ++n),
+    pickFolder: async () => join(dir, 'proyectos', 'p' + ++n),
     createOrchestrator: ctx => composeOrchestrator(ctx, async function* () { yield { type: 'result', subtype: 'success', result: 'ok' }; }, async function* ({ prompt, options }) {
       prompts.push(JSON.stringify([prompt, options.systemPrompt]));
       await gate;
@@ -157,4 +157,45 @@ it('[R123.3] [R123.4] entrega a Codex el contexto propio una única vez sin pasa
   await vi.waitFor(async () => expect((await team()).status).toBe('completed'), { timeout: 5000 });
   expect(prompts[1]).not.toContain('especial-123');
   expect(prompts[1]).not.toContain('común-123');
+});
+
+it('[R126.1] [R125.6] identifica el proyecto y conversa sin configurar el equipo', async () => {
+  await invoke(CHANNELS.createProject);
+  expect(await invoke(CHANNELS.currentProject)).toEqual({ name: 'p1', folder: 'proyectos / p1' });
+  await invoke(CHANNELS.saveAgent, { ...newAgent('arte','Arte'), instructions: 'Diseña' });
+  const a = await call({ action: 'start', goal: 'Hola' });
+  expect(a.chat?.limits).toMatchObject({ allowed: expect.arrayContaining(['arte']), mode: 'guided' });
+  await vi.waitFor(async () => expect((await call({ action: 'team' })).chat?.status).toBe('completed'));
+  const { chat } = await call({ action: 'team' });
+  expect(chat?.rounds).toEqual([]);
+  expect(chat?.messages.at(-1)?.text).toContain('Arte');
+  await call({ action: 'global' });
+  expect(await invoke(CHANNELS.currentProject)).toMatchObject({ global: true });
+});
+
+it('[R126.2] [R126.3] [R125.4] selecciona y continúa sesiones sin mezclar proyectos, mensajes ni permisos', async () => {
+  await invoke(CHANNELS.createProject);
+  const a = (await call({ action: 'start', goal: 'Hola' })).chat!;
+  const completed = () => vi.waitFor(async () => expect((await call({ action: 'team' })).chat?.status).toBe('completed'));
+  await completed();
+  const b = (await call({ action: 'start', goal: '¿Qué agentes tienes?' })).chat!;
+  await completed();
+  await expect(call({ action: 'start', chatId: a.id, goal: 'Mensaje obsoleto' })).rejects.toThrow(/cambiado/);
+  const history = (await call({ action: 'history' })).chats!;
+  expect(history).toHaveLength(2);
+  expect(history[0]).not.toHaveProperty('messages');
+  expect((await call({ action: 'selectChat', id: a.id })).chat?.messages).toHaveLength(2);
+  const next: StudioRequest = { action: 'start', chatId: a.id, goal: 'Hola de nuevo', limits: { ...a.limits, allowed: [] } };
+  const attempts = await Promise.allSettled([call(next), call(next)]);
+  expect(attempts.map(x => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+  await completed();
+  const { chat } = await call({ action: 'team' });
+  expect(chat?.id).toBe(a.id);
+  expect(chat?.messages.map(m => m.text)).toContain('Hola de nuevo');
+  expect(chat?.messages.map(m => m.text)).not.toContain('¿Qué agentes tienes?');
+  await expect(call({ action: 'reply', text: 'otro', chatId: b.id })).rejects.toThrow(/cambiado/);
+  await invoke(CHANNELS.createProject);
+  expect((await call({ action: 'history' })).chats).toEqual([]);
+  await expect(call({ action: 'selectChat', id: a.id })).rejects.toThrow();
+  await expect(call({ action: 'selectChat', id: '../p1' })).rejects.toThrow();
 });

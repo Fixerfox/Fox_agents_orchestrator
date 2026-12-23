@@ -23,11 +23,11 @@ it('[R113.1] resuelve modelos de otro proveedor y mantiene las preferencias de C
   expect(normalizeSettings(settings)).toEqual(settings);
 });
 
-it('[R113.2] el supervisor usa el modelo elegido y contabiliza la caché una vez', async () => {
+it('[R113.2] [R113.6] el supervisor usa Codex empaquetado con el modelo elegido y contabiliza la caché una vez', async () => {
   const open = fake('{"ok":true,"summary":"bien"}');
-  const decider = new ClaudeDecider({ settings: () => settings, projectRoot: '.', apiKey: async () => undefined, query: createCodexQuery(open) });
+  const decider = new ClaudeDecider({ settings: () => settings, projectRoot: '.', apiKey: async () => undefined, query: createCodexQuery(open, '/bin/codex') });
   const result = await decider.supervise({ step: 'Revisor', input: { text: 'hola', files: [] }, actions: [], output: { text: 'hecho', files: [] } }, signal);
-  expect(open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ model: 'gpt-5.4-mini', sandboxMode: 'read-only' }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ codexPathOverride: '/bin/codex' }), expect.objectContaining({ model: 'gpt-5.4-mini', sandboxMode: 'read-only' }));
   expect(result).toMatchObject({ ok: true, usage: { inputTokens: 10, outputTokens: 2 } });
 });
 

@@ -1,4 +1,4 @@
-import { SECRET_NAME, isRelativeInside } from '@orquestador/core';
+import { REASONING_LEVELS, SECRET_NAME, isRelativeInside } from '@orquestador/core';
 import type { AgentDefinition, ContextDefinition, Id, ImportReport, ImportResult, LibraryFolders, McpServerDefinition, SkillDefinition } from '@orquestador/core';
 import { UNHANDLED, isObject, safeId, type RequestCheck } from './check';
 import { CHANNELS } from './contract';
@@ -87,7 +87,7 @@ export function parseKnowledgeRequest(channel: string, payload: unknown, { bad, 
       return payload;
     case CHANNELS.saveAgent: {
       if (!isObject(payload)) throw bad('se esperaba un agente');
-      exact(payload, ['id', 'schemaVersion', 'name', 'description', 'instructions', 'model', 'contextIds', 'skillIds', 'mcpIds', 'maxTurns', 'askFirst', 'keepFileMcp', 'permissions', 'icon', 'tone', 'required', 'limits', 'checks']);
+      exact(payload, ['id', 'schemaVersion', 'name', 'description', 'instructions', 'model', 'reasoning', 'contextIds', 'skillIds', 'mcpIds', 'maxTurns', 'askFirst', 'keepFileMcp', 'permissions', 'icon', 'tone', 'required', 'limits', 'checks']);
       // Límites y comprobaciones de la ficha: aquí solo la forma; el contenido lo valida `validateAgent` [R70.7][R75.2][R77.9].
       if (payload.limits !== undefined && !isObject(payload.limits)) throw bad('limits no válido');
       if (payload.checks !== undefined && (!Array.isArray(payload.checks) || payload.checks.length > 50)) throw bad('checks no válido');
@@ -97,6 +97,7 @@ export function parseKnowledgeRequest(channel: string, payload: unknown, { bad, 
       str(payload.description, 'description', 5000);
       str(payload.instructions, 'instructions', 200_000);
       str(payload.model, 'model', 200);
+      if (payload.reasoning !== undefined && !REASONING_LEVELS.some(level => level === payload.reasoning)) throw bad('Esfuerzo de razonamiento no válido');
       if (!Array.isArray(payload.contextIds) || payload.contextIds.length > 200 || !payload.contextIds.every(safeId)) throw bad('contextIds no válido');
       if (payload.skillIds !== undefined && (!Array.isArray(payload.skillIds) || payload.skillIds.length > 200 || !payload.skillIds.every(safeId))) throw bad('skillIds no válido');
       if (payload.mcpIds !== undefined && (!Array.isArray(payload.mcpIds) || payload.mcpIds.length > 50 || !payload.mcpIds.every(safeId))) throw bad('mcpIds no válido');

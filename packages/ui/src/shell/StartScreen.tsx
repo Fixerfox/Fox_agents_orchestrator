@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FolderGit2, FolderOpen, LayoutTemplate, Plus, Settings, Workflow, X } from 'lucide-react';
 import type { RecentView } from '@orquestador/core';
 import { t, type ProjectApi } from '@orquestador/editor';
@@ -18,6 +18,8 @@ function openedLabel(iso: string, now = new Date()): string {
 export type StartPath = 'empty' | 'template' | 'folder';
 
 interface Props {
+  chat?: ReactNode;
+  beforeOpen?: () => Promise<boolean>;
   api: ProjectApi;
   /** Se llama con el nombre cuando un proyecto queda abierto y el camino elegido [R32.24]. */
   onOpened: (name: string, path?: StartPath) => void;
@@ -27,7 +29,7 @@ interface Props {
 }
 
 /** Pantalla previa sin proyecto: crear, abrir o retomar uno reciente [R28.1]. */
-export function StartScreen({ api, onOpened, onSettings, engine }: Props) {
+export function StartScreen({ api, onOpened, onSettings, engine, chat, beforeOpen }: Props) {
   const [recent, setRecent] = useState<RecentView[]>();
   const [error, setError] = useState<string>();
   const [rowError, setRowError] = useState<Record<string, string>>({});
@@ -45,16 +47,24 @@ export function StartScreen({ api, onOpened, onSettings, engine }: Props) {
 
   const pick = async (kind: 'create' | 'open', path: StartPath = 'empty') => {
     setError(undefined);
+    if (beforeOpen && !await beforeOpen()) return;
     const res = await (kind === 'create' ? api.createProject() : api.openProject());
     if (!res.ok) return setError(t('start.error', { message: res.error.message }));
     if (res.value) onOpened(res.value.name, kind === 'create' ? path : undefined);
   };
   const openRecent = async (r: RecentView) => {
     setError(undefined);
+    if (beforeOpen && !await beforeOpen()) return;
     const res = await api.openRecent({ id: r.id });
     if (res.ok) return onOpened(res.value.name);
     setRowError((m) => ({ ...m, [r.id]: res.error.message }));
     void reload(); // la carpeta puede haber desaparecido: se actualiza el aviso
+  };
+  const global = async () => {
+    if (beforeOpen && !await beforeOpen()) return;
+    const r = await api.studio({ action: 'global' });
+    if (r.ok) onOpened('Mi biblioteca');
+    else setError(r.error.message);
   };
   const forget = async (r: RecentView) => {
     const res = await api.forgetRecent(r.id);
@@ -70,10 +80,8 @@ export function StartScreen({ api, onOpened, onSettings, engine }: Props) {
           <Workflow size={20} strokeWidth={1.8} aria-hidden="true" />
           {t('app.title')}
         </strong>
-        <button className="orq-btn" onClick={() => void api.studio({ action: 'global' }).then(r => {
-          if (r.ok) onOpened('Mi biblioteca');
-          else setError(r.error.message);
-        })}>Mi biblioteca global</button>
+        {chat}
+        <button className="orq-btn" onClick={() => void global()}>Mi biblioteca global</button>
         <span className="orq-topbar__gap" />
         {engine && <span className={`orq-engine is-${engine}`}>{t(engine === 'codex' ? 'engine.codex' : engine === 'claude' ? 'engine.claude' : 'engine.simulated')}</span>}
         <button type="button" className="orq-ib" aria-label={t('settings.open')} title={t('settings.open')} onClick={onSettings}>

@@ -10,15 +10,15 @@
 
 ## Encargar una tarea por chat
 
-En un proyecto, abre **Modo autónomo**, selecciona especialistas y describe el objetivo y las pruebas de aceptación. Un ejemplo sería «Diseña los ataques del esqueleto, comprueba los recursos de animación disponibles e implementa solo los ataques con animación. Indica qué pruebas has ejecutado».
+Abre **Chat** desde Inicio o desde la barra lateral izquierda. Elige un proyecto abierto o reciente, abre una carpeta o crea un proyecto. Si ya estás trabajando en uno, el chat carga su contexto, sus agentes disponibles y su última conversación. Para cambiar, pulsa el nombre del proyecto en la cabecera. La ubicación permite distinguir proyectos con el mismo nombre.
 
-El coordinador usa el motor seleccionado en Ajustes. En simulación elige por orden de catálogo y ejecuta una tanda para probar el recorrido sin red. Con IA decide después de cada tanda si necesita más información, si debe delegar o si puede terminar.
+Escribe una pregunta o explica el trabajo que necesitas. Por ejemplo, «Diseña los ataques del esqueleto, comprueba los recursos de animación disponibles e implementa solo los ataques con animación. Indica qué pruebas has ejecutado». El coordinador selecciona los especialistas y reparte las tareas. Puedes añadir indicaciones mientras trabajan o seguir conversando sobre el resultado. Para empezar otro hilo, pulsa **Nuevo chat**.
 
-| Modalidad | Cuándo se pide aprobación del plan |
-| --- | --- |
-| Asistido | Antes de cada tanda. Puedes responder con correcciones para que se vuelva a planificar. |
-| Semiautónomo | Si hay agentes con permisos superiores a lectura o la decisión puede ser importante. |
-| Autónomo | Avanza hasta terminar o alcanzar un límite. Las preguntas y permisos de herramientas siguen activos. |
+El coordinador usa el motor seleccionado en Ajustes. La simulación permite probar el recorrido sin red. Con IA, el coordinador puede responder directamente, pedir aclaraciones o delegar en los especialistas. Después de cada tanda comprueba qué falta. Pide aprobación si algún agente tiene permisos superiores a lectura o si la decisión es importante. Puedes contestar con correcciones para que revise el plan.
+
+Pulsa **Conversaciones** para retomar un hilo guardado del proyecto. Los hilos se ordenan por actividad. Para cambiar a otro hilo del mismo proyecto espera a que termine el trabajo o detenlo. Puedes pasar a otros proyectos mientras el equipo sigue trabajando.
+
+Desde el diseñador, **Inicio** abre el selector de proyectos. **Volver al proyecto** conserva el editor y las ejecuciones en curso. El nombre y la ubicación del proyecto de trabajo se muestran en la barra superior y al lanzar un diagrama.
 
 Se pueden configurar hasta ocho tandas de ocho tareas, cinco niveles de delegación y un presupuesto de tokens. El consumo se conoce al recibir los informes de uso del motor, por lo que un turno ya iniciado puede superar el presupuesto. Una tarea solo puede depender de tandas anteriores. Su responsable tampoco puede delegar en un agente con permisos superiores a los suyos.
 
@@ -38,7 +38,7 @@ Cada tanda tiene su propia ejecución. **Abrir ejecución** permite ver los even
 
 El coordinador recibe una selección acotada de registros. Puede encargar la consulta a Animación y devolver el resultado al solicitante en otra tarea. Las ramas paralelas comparten resultados tras cerrar la tanda. Los registros completos se reconstruyen a partir de los eventos de la ejecución. Para convertir una decisión en memoria permanente se mantiene la revisión de memoria del proyecto.
 
-La interfaz recupera la última conversación de cada proyecto. Tras reiniciar la aplicación, una conversación interrumpida queda detenida. Las ejecuciones permanecen en el historial. Al guardar como flujo se conservan las tareas y el orden por tandas, con todas las tareas de una tanda anterior como predecesoras. Revisa las instrucciones antes de compartirlas, porque pueden contener detalles del proyecto.
+La interfaz recupera la última conversación seleccionada en cada proyecto. Tras reiniciar la aplicación, una conversación interrumpida queda detenida. Las ejecuciones permanecen en el historial. **Guardar flujo** exporta solo las tareas del último encargo y conserva su orden por tandas, con todas las tareas de una tanda anterior como predecesoras. Revisa las instrucciones antes de compartirlas, porque pueden contener detalles del proyecto.
 
 ## Contexto desde la conversación
 
@@ -50,6 +50,26 @@ Escribe «Guarda contexto para el proyecto para Diseño: usa centímetros» o pu
 
 ## Seguimiento y entregas
 
-Antes de aprobar, revisa quién ejecutará cada tarea, su modelo y permisos. En **Equipo en vivo** abre una tarea para consultar sus acciones, resultados y mensajes del supervisor. Las alertas de un intento y la verificación de toda la tanda se muestran por separado. Una comprobación no disponible no equivale a una aprobación.
+Antes de aprobar, revisa quién ejecutará cada tarea, su modelo y permisos. En el chat, abre la tarjeta de una tarea para consultar sus acciones, resultados y mensajes del supervisor. Las alertas de un intento y la verificación de toda la tanda se muestran por separado. Una comprobación no disponible no equivale a una aprobación.
 
 Las imágenes comunicadas por las herramientas o registradas como archivos de salida aparecen en la galería del chat. Pulsa una miniatura para ampliarla. Escribir una ruta en un mensaje no concede acceso a ese archivo.
+
+## Cómo se reparte la información
+
+El chat conserva un único interlocutor. El coordinador decide si puede contestar con lo que ya sabe o si necesita delegar. Para este diseño se tomó como referencia el [patrón de coordinación de OpenAI](https://openai.github.io/openai-agents-js/guides/multi-agent/) y la [selección de contexto para subagentes de LangChain](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents).
+
+Por ejemplo, pide «Consulta el inventario y pasa a Facturación solo las unidades para calcular el precio». En la tarea de Facturación puedes inspeccionar los registros recibidos. El coordinador puede elegir campos concretos de una entrega anterior, incluso de otro encargo del mismo chat.
+
+```json
+{"agentId":"facturacion","task":"Calcula el total a tres euros por unidad","inputs":[{"taskId":"t1","outputs":["unidades"]}]}
+```
+
+- En una entrega parcial viajan los campos elegidos, su origen, el estado de revisión y la gravedad y confirmación de los avisos. Los comentarios del supervisor podrían repetir el lote y se quedan en origen. Si falta un campo o no cabe, se detiene el encargo.
+- En una entrega completa se incluyen también el resumen y las notas del supervisor dentro del presupuesto de contexto. Sin una selección explícita se siguen las dependencias, sin atravesar una entrega filtrada.
+- La selección se aplica a los registros. Los agentes también ven el encargo común del usuario y pueden tener acceso a archivos del mismo proyecto. Usa permisos y contextos dirigidos para controlar ese acceso. Los registros de un hilo no pasan automáticamente a otro.
+
+## Elegir un agente por su MCP
+
+El coordinador conoce el nombre y la descripción de los servidores habilitados de cada agente. Para una operación que necesita un servidor concreto, el plan indica su identificador en `requiredMcp`. En el chat se puede distinguir la asignación del servidor de la llamada realizada. El cliente descubre las herramientas y comprueba el resultado de cada llamada según el [protocolo MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Una llamada denegada o fallida no cumple el requisito.
+
+Si falta el servidor, el coordinador puede recomendar configurar un agente. También puede proponer un **especialista temporal** para una tarea puntual. Revisa el nombre, las instrucciones y el agente base antes de aprobar. Hereda los permisos y servidores de la base. No se guarda en la biblioteca. Para reutilizarlo en un diagrama crea antes un agente permanente.

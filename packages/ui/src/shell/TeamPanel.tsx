@@ -1,17 +1,24 @@
-import { ChatContext, wantsContext } from './ChatContext';
-import { Gallery } from '../runs';
-import { AgentAvatar, RecordList } from '../common';
-import { useEffect, useRef, useState } from 'react';
-import { inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type WorkRecord } from '@orquestador/core';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { ArrowUp, BookOpen, Check, ChevronDown, CircleAlert, CircleCheck, CircleDashed, Clock3, GitFork, Layers, MessageSquarePlus, MessagesSquare, Network, Pause, Play, ShieldCheck, SlidersHorizontal, Square, Workflow, X } from 'lucide-react';
+import { inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type WorkRecord, type PendingQuestion } from '@orquestador/core';
 import { galleryItems, type ProjectApi, type StudioRequest, type StudioView } from '@orquestador/editor';
+import { AgentAvatar, Markdown, RecordList } from '../common';
+import { Gallery } from '../runs';
+import { ChatContext, wantsContext } from './ChatContext';
 import type { StudioCall } from './StudioPanel';
+import './dialogue.css';
 
 type Member = Pick<TeamAgent, 'id' | 'name'> & Partial<TeamAgent>;
+function serverLabel(agent: Member, id: string) {
+  const server = agent.servers?.find(s => s.id === id);
+  return server && server.name !== id ? server.name + ' (' + id + ')' : id;
+}
+
 const permissions = { readonly: 'Solo lectura', ask: 'Preguntar', auto: 'Automático', full: 'Acceso completo' };
 function Identity({ agent }: { agent: Member }) {
   const model = agent.model === 'simulated' ? 'Simulado' : agent.model === 'codex-default' ? 'Codex · predeterminado' : agent.model;
   return <span className="orq-team-identity">
-    <AgentAvatar name={agent.name} icon={agent.icon} tone={agent.tone} size="sm"/>
+    <AgentAvatar name={agent.name} icon={agent.icon} tone={agent.tone}/>
     <span><strong>{agent.name}</strong>
       {model && <small>{model}{agent.permission && ' · ' + permissions[agent.permission]}</small>}
     </span>
@@ -21,27 +28,37 @@ function Identity({ agent }: { agent: Member }) {
 const status: Record<string, string> = {
   working: 'Trabajando', tool: 'Usando herramienta', checking: 'Comprobando', reviewing: 'Revisión del supervisor',
   approval: 'Pendiente de aprobación', running: 'En ejecución', paused: 'En pausa', completed: 'Completado',
-  cancelled: 'Cancelado', succeeded: 'Completado', failed: 'Fallido', planning: 'Organizando el equipo…',
+  cancelled: 'Cancelado', succeeded: 'Completado', failed: 'Fallido', planning: 'Pensando…',
   question: 'Necesita una respuesta', blocked: 'Detenido', interrupted: 'Interrumpido', waiting: 'En espera',
 };
 const fields = [['parallel', 'En paralelo', 1, 8], ['depth', 'Profundidad', 0, 5], ['rounds', 'Tandas', 1, 8], ['tokens', 'Tokens', 100, 5000000]] as const;
+const initialLimits = (agents: Member[]): TeamLimits => ({ mode: 'guided', parallel: 3, depth: 2, rounds: 5, tokens: 200000, allowed: agents.slice(0, 100).map(a => a.id) });
+const compact = 'orq-btn orq-btn--small orq-btn--ghost';
 
 export function TeamPanel({ api, agents, call, onRun, notify }: {
   api?: ProjectApi; agents: Member[]; call: StudioCall; onRun: (id: string) => void; notify: (text: string) => void;
 }) {
   const [view, set] = useState<StudioView>();
-  const [limits, configure] = useState<TeamLimits>({ mode: 'assisted', parallel: 3, depth: 2, rounds: 5, tokens: 200000, allowed: agents.slice(0, 100).map(a => a.id) });
+  const [limits, configure] = useState(() => initialLimits(agents));
   const [text, write] = useState('');
-  const [context, editContext] = useState<string>();
+  const [context, editContext] = useState<{ initial: string; chatId?: string }>();
   const [busy, wait] = useState(false);
   const [fresh, create] = useState(false);
+  const [panel, show] = useState<'team' | 'save' | 'history'>();
   const [name, rename] = useState('');
-  const [selected, inspect] = useState('');
   const seq = useRef(0);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const chat = fresh ? undefined : view?.chat;
   const ended = !!chat && ['completed','cancelled','blocked'].includes(chat.status);
+  const active = chat && !ended ? chat : undefined;
+  const ready = !!view;
+  const empty = ready && !chat;
+  const latest = chat?.rounds.at(-1);
+  const firstQuestion = view?.pending?.[0]?.questionId;
   useEffect(() => {
-    if (busy || fresh || ended || (view && !chat)) return;
+    if (busy || fresh || ended || empty) return;
     let alive = true;
     let loading = false;
     const poll = async () => {
@@ -54,7 +71,12 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
     void poll();
     const timer = setInterval(() => { void poll(); }, 1400);
     return () => { alive = false; clearInterval(timer); };
-  }, [fresh, ended, busy, !!view && !chat]);
+  }, [fresh, ended, busy, empty]);
+  useEffect(() => {
+    if (follow.current && thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [chat?.id, chat?.messages.length, chat?.status, latest?.records.length, latest?.media?.length, firstQuestion, panel, context]);
+  useEffect(() => { if (ready && !panel && context === undefined) field.current?.focus(); }, [ready, fresh, panel, context]);
+
   const send = async (request: StudioRequest) => {
     seq.current++;
     notify('');
@@ -62,127 +84,348 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
     try {
       const result = await call(request);
       if (!result) return;
-      if (request.action === 'save') { notify('Flujo guardado en ' + (request.global ? 'la biblioteca global.' : 'el proyecto.')); return; }
+      if (request.action === 'save') {
+        notify('Flujo guardado en ' + (request.global ? 'la biblioteca global.' : 'el proyecto.'));
+        show(undefined);
+        return;
+      }
+      follow.current = true;
       set(result);
       create(false);
-      if (request.action === 'start' || request.action === 'reply') write('');
+      if (request.action === 'selectChat') {
+        configure(initialLimits(agents));
+        rename('');
+        write('');
+        show(undefined);
+      }
+      if (request.action === 'start' || (request.action === 'reply' && !request.questionId)) {
+        write(current => current === text ? '' : current);
+        show(undefined);
+        field.current?.focus();
+      }
     } finally { wait(false); }
   };
   if (!view) return <p>Recuperando conversación…</p>;
-  const pending = view.pending?.[0];
-  const canReply = !!pending || chat?.status === 'approval' || chat?.status === 'question';
-  const compose = context !== undefined ? <ChatContext initial={context} call={call}
-    agents={chat ? agents.filter(a => chat.limits.allowed.includes(a.id)) : agents}
-    {...(chat ? { chatId: chat.id } : {})}
-    close={notice => {
-      if (notice) {
-        notify(notice);
-        if (context === text) write('');
-      }
-      editContext(undefined);
-    }} /> : <form className="orq-team-compose" onSubmit={e => {
-    e.preventDefault();
+  const openContext = () => { show(undefined); editContext({ initial: wantsContext(text) ? text : '', chatId: active?.id }); };
+  const submit = () => {
     if (busy || !text.trim()) return;
-    if (wantsContext(text)) return editContext(text);
-    void send(chat ? { action: 'reply', text, ...(pending ? { questionId: pending.questionId } : {}) } : { action: 'start', goal: text, limits });
-  }}>
-    <textarea aria-label={chat ? 'Responder al equipo' : 'Objetivo del equipo'} placeholder={chat ? 'Responde o pide cambios en el plan…' : 'Describe qué necesitas y cómo comprobar el resultado…'} maxLength={chat ? 5000 : 10000} required value={text} onChange={e => write(e.target.value)}/>
-    <div className="orq-studio-actions">
-      <button className="orq-btn" disabled={busy || !text.trim() || (!wantsContext(text) && !chat && !limits.allowed.length)}>{wantsContext(text) ? 'Revisar contexto' : chat ? 'Enviar respuesta' : 'Organizar equipo'}</button>
-      <button className="orq-btn" type="button" disabled={busy} onClick={() => editContext(wantsContext(text) ? text : '')}>Contexto</button>
-    </div>
-  </form>;
-  if (!chat) return <div className="orq-team-grid">
-    <article>
-      <h2>¿Qué quieres conseguir?</h2>
-      <p>El coordinador elige especialistas entre los que marques. Cada tanda usa el motor activo y los permisos de las fichas.</p>
-      {compose}
-      <small>Puedes escribir «Guarda contexto para el proyecto para todos: …» o elegir Contexto.</small>
-      <h3>Autonomía</h3>
-      {([['assisted','Asistido','Revisar cada tanda antes de ejecutarla.'],['guided','Semiautónomo','Consultar decisiones importantes y tareas con escritura.'],['auto','Autónomo','Avanzar dentro de los límites y los permisos concedidos.']] as const).map(([id,title,help]) =>
-        <label className="orq-space-row" key={id}><input type="radio" name="autonomy" checked={limits.mode === id} onChange={() => configure({ ...limits, mode: id })}/><span><b>{title}</b><br/>{help}</span></label>)}
-      <div className="orq-studio-actions">{fields.map(([id,label,min,max]) => <label key={id}>{label}<br/><input type="number" min={min} max={max} value={limits[id]} onChange={e => configure({ ...limits, [id]: Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)))) })}/></label>)}</div>
-    </article>
-    <aside><h3>Equipo disponible · {limits.allowed.length}</h3>
-      {!agents.length && <p>Crea o importa agentes desde la biblioteca para empezar.</p>}
-      {agents.map(a => <label className="orq-space-row" key={a.id}><input type="checkbox" checked={limits.allowed.includes(a.id)} onChange={e => configure({ ...limits, allowed: e.target.checked ? [...limits.allowed, a.id] : limits.allowed.filter(id => id !== a.id) })}/><span><Identity agent={a}/>{a.description && <span className="orq-team-description">{a.description}</span>}</span></label>)}
-    </aside>
-  </div>;
-  return <>
-    <div className="orq-studio-actions">
-      <strong>{status[chat.status]}</strong>
-      <span>{chat.tokens.toLocaleString('es')} / {chat.limits.tokens.toLocaleString('es')} tokens · {chat.rounds.length} / {chat.limits.rounds} tandas</span>
-      {chat.status === 'approval' && <button className="orq-btn" disabled={busy} onClick={() => void send({ action: 'approve' })}>Aprobar tanda</button>}
-      {['running','paused'].includes(chat.status) && <button className="orq-btn" disabled={busy} onClick={() => void send({ action: chat.status === 'paused' ? 'resume' : 'pause' })}>{chat.status === 'paused' ? 'Reanudar' : 'Pausar'}</button>}
-      {ended ? <button className="orq-btn" onClick={() => { create(true); inspect(''); write(''); }}>Nuevo objetivo</button> : <button className="orq-btn" disabled={busy} onClick={() => void send({ action: 'cancel' })}>Cancelar</button>}
-    </div>
-    <div className="orq-team-grid">
-      <article><h3>Conversación</h3>
-        {chat.messages.map((m,i) => <div className={'orq-team-msg ' + m.by} key={i}><strong>{m.by === 'user' ? 'Tú' : 'Coordinador'}</strong><p>{m.text}</p></div>)}
-        {api && chat.rounds.map((r,i) => r.runId && r.media && galleryItems(r.media).length > 0 && (
-          <section className="orq-team-msg" key={r.runId}>
-            <strong>Entregas visuales · Tanda {i + 1}</strong>
-            <Gallery api={api} runId={r.runId} events={r.media} labelOf={id => r.tasks.find(t => t.id === id)?.profile?.name ?? id}/>
-          </section>
-        ))}
-        {pending && <div className="orq-team-msg"><strong>{pending.nodeId}</strong><p>{pending.text}</p>{pending.options?.map(o => <button key={o} className="orq-btn" onClick={() => write(o)}>{o}</button>)}</div>}
-        {canReply && compose}
-        {ended && chat.rounds.some(r => r.runId) && <><h3>Reutilizar como flujo</h3>
-          <p>Revisa las tareas antes de compartirlas. No se copian las respuestas.</p>
-          <input value={name} onChange={e => rename(e.target.value)} maxLength={60} placeholder="Nombre del flujo" aria-label="Nombre del flujo"/>
-          <div className="orq-studio-actions">{[false,true].map(global => <button className="orq-btn" key={String(global)} disabled={busy || !name.trim()} onClick={() => void send({ action: 'save', name, global })}>{global ? 'Guardar global' : 'Guardar en proyecto'}</button>)}</div>
+    if (wantsContext(text)) return openContext();
+    if (active) void send({ action: 'reply', text, chatId: active.id });
+    else void send({ action: 'start', goal: text, limits, ...(chat && { chatId: chat.id }) });
+  };
+  const placeholder = active?.status === 'approval' ? 'Pide cambios antes de aprobar…'
+    : active?.status === 'question' ? 'Responde al orquestador…'
+    : active ? 'Añade indicaciones para la siguiente decisión…'
+    : chat ? 'Continúa la conversación…' : 'Pregunta o encarga una tarea…';
+  const displayLimits = active?.limits ?? limits;
+  const members = agents.filter(a => displayLimits.allowed.includes(a.id));
+  const currentRounds = chat?.rounds.slice(chat.turnStart ?? 0) ?? [];
+  const temporary = currentRounds.some(r => r.tasks.some(t => t.temporary));
+  const canSave = ended && !temporary && currentRounds.some(r => r.runId);
+  const running = active?.status === 'running' || active?.status === 'paused';
+  const panelOpen = panel === 'team' || panel === 'history' || (panel === 'save' && canSave);
+  const runLocked = active?.id !== context?.chatId ? 'El encargo cambió. Vuelve al chat y abre el contexto de nuevo.' :
+    running || active?.status === 'planning' ? 'Para cambiar el contexto de este encargo, espera a que el orquestador te pregunte o pida aprobación.' : undefined;
+  const canLeave = () => !busy && !active && (!text.trim() || window.confirm('¿Descartar el mensaje sin enviar?'));
+  const newChat = () => {
+    if (!canLeave()) return;
+    create(true);
+    show(undefined);
+    write('');
+    rename('');
+    notify('');
+    configure(initialLimits(agents));
+  };
+  const title = chat?.messages.find(m => m.by === 'user')?.text ?? chat?.goal;
+  return <section className="orq-dialogue" aria-label="Mensajes del proyecto">
+    <div className="orq-thread">
+      <header className="orq-thread-switch">
+        <button className={compact} aria-expanded={panel === 'history'} disabled={context !== undefined}
+          onClick={() => show(panel === 'history' ? undefined : 'history')}><MessagesSquare size={15}/>Conversaciones</button>
+        <strong title={title}>{title}</strong>
+        {chat && <button className={compact} disabled={busy || !!active || context !== undefined}
+          title={active ? 'Termina o cancela el trabajo para cambiar de conversación.' : undefined} onClick={newChat}>
+          <MessageSquarePlus size={15}/>Nuevo chat
+        </button>}
+      </header>
+      <div key={chat?.id ?? 'new'} ref={thread} className="orq-thread-scroll" onScroll={e => {
+        const scroller = e.currentTarget;
+        follow.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+      }}>
+        {!chat ? <div className="orq-thread-intro">
+          <Network size={34} strokeWidth={1.6}/>
+          <h2>¿En qué trabajamos?</h2>
+          <p>{agents.length ? 'Puedes preguntarme sobre el proyecto o pedirme que reparta el trabajo entre los agentes.' : 'Puedes consultarme sobre el proyecto. Añade agentes en la biblioteca para delegar tareas.'}</p>
+          <div>{['¿Qué sabes del proyecto?', ...(agents.length ? ['¿Qué agentes pueden ayudarme?'] : [])].map(s =>
+            <button key={s} className="orq-btn orq-btn--small" onClick={() => { write(s); field.current?.focus(); }}>{s}</button>)}</div>
+        </div> : <div className="orq-thread-feed" role="log" aria-label="Conversación">
+          <History chat={chat} api={api} agents={agents} onRun={onRun}/>
+          {view.pending?.map(q => {
+            const task = latest?.tasks.find(t => t.id === q.nodeId);
+            return <Question key={q.questionId} question={q} busy={busy} name={task?.temporary?.name ?? task?.profile?.name ?? q.nodeId}
+              answer={answer => void send({ action: 'reply', chatId: chat.id, text: answer, questionId: q.questionId })}/>;
+          })}
+        </div>}
+      </div>
+      <div className="orq-thread-bottom">
+        {context !== undefined ? <div className="orq-thread-context"><ChatContext initial={context.initial} call={call}
+          agents={members} runLocked={runLocked} chatId={active?.id}
+          close={notice => {
+            if (notice) {
+              notify(notice);
+              if (context.initial === text) write('');
+            }
+            editContext(undefined);
+          }}/></div> : <>
+          {chat && (chat.status === 'blocked' || chat.status === 'cancelled') && <small className="orq-thread-notice">
+            El trabajo se detuvo. Escribe para retomarlo sin repetir las tareas anteriores.
+          </small>}
+          {active?.status === 'approval' && latest?.tasks.some(t => t.temporary) && <small className="orq-thread-notice">
+            Revisa las instrucciones de cada especialista temporal antes de aprobar. Solo se usarán en esta tarea.
+          </small>}
+          {ended && temporary && <small className="orq-thread-notice">Este encargo incluye especialistas temporales y no se puede guardar como flujo.</small>}
+          {chat && <div className="orq-thread-state">
+            <span aria-live="polite"><Indicator state={chat.status}/>{status[chat.status]}</span>
+            <small>{chat.tokens.toLocaleString('es')} tokens{chat.rounds.length > (chat.turnStart ?? 0) && ' · ' + (chat.rounds.length - (chat.turnStart ?? 0)) + ' / ' + chat.limits.rounds + ' tandas'}</small>
+            <div className="orq-thread-tools">
+              {active?.status === 'approval' && <button className="orq-btn orq-btn--primary orq-btn--small" disabled={busy} onClick={() => void send({ action: 'approve' })}><Check size={14}/>Aprobar tanda</button>}
+              {running && <button className={compact} disabled={busy} onClick={() => void send({ action: chat.status === 'paused' ? 'resume' : 'pause' })}>
+                {chat.status === 'paused' ? <><Play size={14}/>Reanudar</> : <><Pause size={14}/>Pausar</>}</button>}
+              {active && <button className={compact} disabled={busy} onClick={() => void send({ action: 'cancel' })}><Square size={13}/>Cancelar</button>}
+              {canSave && <button className={compact} aria-expanded={panel === 'save'} onClick={() => show(panel === 'save' ? undefined : 'save')}><Workflow size={15}/>Guardar flujo</button>}
+            </div>
+          </div>}
+          <form className="orq-thread-editor" onSubmit={e => { e.preventDefault(); submit(); }}>
+            <textarea ref={field} aria-label="Mensaje al orquestador" placeholder={placeholder} rows={2} maxLength={active ? 5000 : 10000}
+              required value={text} onChange={e => write(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (!e.repeat) submit();
+                }
+              }}/>
+            <div className="orq-thread-tools">
+              <button type="button" className={compact} disabled={busy} onClick={openContext}><BookOpen size={16}/>Contexto</button>
+              <button type="button" className={compact} aria-expanded={panel === 'team'} onClick={() => show(panel === 'team' ? undefined : 'team')}><SlidersHorizontal size={16}/>Equipo y permisos</button>
+              <button type="submit" className="orq-btn orq-btn--primary" disabled={busy || !text.trim()} title="Intro para enviar · Mayús+Intro para otra línea">
+                <ArrowUp size={16}/>{wantsContext(text) ? 'Revisar contexto' : 'Enviar'}
+              </button>
+            </div>
+          </form>
         </>}
-      </article>
-      <TeamGraph chat={chat} agents={agents} selected={selected} inspect={inspect} onRun={onRun}/>
+      </div>
     </div>
+    {panelOpen && <aside className="orq-thread-drawer">
+      <header><h3>{panel === 'team' ? 'Equipo y permisos' : panel === 'history' ? 'Conversaciones' : 'Reutilizar como flujo'}</h3>
+        <button className="orq-ib" aria-label="Cerrar panel" onClick={() => show(undefined)}><X size={15}/></button>
+      </header>
+      {panel === 'history' ? <Sessions call={call} current={chat} busy={busy} active={!!active}
+        onSelect={id => { if (canLeave()) void send({ action: 'selectChat', id }); }}
+        onCreate={newChat}/> : panel === 'team' ? <>
+        <p>El orquestador elige a quién llamar. Te pedirá aprobación para escribir o tomar decisiones importantes.</p>
+        <details><summary>Límites por encargo</summary>
+          <div className="orq-studio-actions">{fields.map(([id,label,min,max]) => <label key={id}>{label}<br/>
+            <input type="number" min={min} max={max} value={displayLimits[id]} disabled={busy || !!active}
+              onChange={e => configure({ ...limits, [id]: Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)))) })}/>
+          </label>)}</div>
+        </details>
+        <h4>Agentes disponibles · {members.length}</h4>
+        {!agents.length && <p>Puedes añadir agentes en la biblioteca.</p>}
+        {agents.map(a => <label className="orq-space-row" key={a.id}><input type="checkbox" checked={displayLimits.allowed.includes(a.id)}
+          disabled={busy || !!active || (members.length >= 100 && !displayLimits.allowed.includes(a.id))}
+          onChange={e => configure({ ...limits, allowed: e.target.checked ? [...limits.allowed, a.id] : limits.allowed.filter(id => id !== a.id) })}/>
+          <span><Identity agent={a}/>{a.description && <span className="orq-team-description">{a.description}</span>}
+            {!!a.mcp?.length && <span className="orq-team-description">MCP habilitados · {a.mcp.map(id => serverLabel(a, id)).join(', ')}</span>}
+          </span>
+        </label>)}
+      </> : <>
+        <p>Se guardan las tareas del último encargo. Revisa las instrucciones antes de compartirlas.</p>
+        <input value={name} onChange={e => rename(e.target.value)} maxLength={60} placeholder="Nombre del flujo" aria-label="Nombre del flujo"/>
+        <div className="orq-studio-actions">{[false,true].map(global => <button className="orq-btn" key={String(global)} disabled={busy || !name.trim()} onClick={() => void send({ action: 'save', name, global })}>{global ? 'Guardar global' : 'Guardar en proyecto'}</button>)}</div>
+      </>}
+    </aside>}
+  </section>;
+}
+const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' });
+
+function Sessions({ call, current, busy, active, onSelect, onCreate }: {
+  call: StudioCall; current?: TeamChat | null; busy: boolean; active: boolean; onSelect: (id: string) => void; onCreate: () => void;
+}) {
+  const [sessions, set] = useState<StudioView['chats']>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void call({ action: 'history' }).then(result => {
+      if (!alive) return;
+      if (result?.chats) set(result.chats);
+      else fail(true);
+    });
+    return () => { alive = false; };
+  }, [active, current?.id]);
+  return <>
+    {active ? <p>Termina o cancela el trabajo en curso para cambiar de conversación.</p> :
+      <button className="orq-btn orq-btn--small" disabled={busy} onClick={onCreate}><MessageSquarePlus size={15}/>Iniciar otra conversación</button>}
+    {failed ? <p>No se pudo cargar el historial.</p> : !sessions ? <p>Recuperando conversaciones…</p> : !sessions.length ?
+      <p>Tus conversaciones se guardarán aquí al enviar el primer mensaje.</p> :
+      <ul className="orq-thread-sessions">{sessions.map(session => {
+        const selected = current?.id === session.id;
+        const state = selected ? current.status : session.status;
+        return <li key={session.id}>
+          <button aria-current={selected} title={session.id} disabled={busy || active || selected} onClick={() => onSelect(session.id)}>
+            <strong>{session.title}</strong>
+            <span><Indicator state={state}/>{selected && 'Actual · '}{status[state]}</span>
+            <time dateTime={session.updatedAt}>{dateFormat.format(new Date(session.updatedAt))}</time>
+            <small>{session.id}</small>
+          </button>
+        </li>;
+      })}</ul>}
   </>;
 }
 
-function TeamGraph({ chat, agents, selected, inspect, onRun }: { chat: TeamChat; agents: Member[]; selected: string; inspect: (id: string) => void; onRun: (id: string) => void }) {
-  return <aside><h3>Equipo en vivo</h3>
-    {!chat.rounds.length && <p>Las tareas aparecerán cuando el coordinador proponga una tanda.</p>}
-    {chat.rounds.map((r,i) => <section key={i} className="orq-wave">
-      <div className="orq-studio-actions"><strong>Tanda {i+1} · {status[r.status] ?? r.status}</strong>
-        {r.runId && <button className="orq-btn orq-btn--small" onClick={() => onRun(r.runId!)}>Abrir ejecución</button>}</div>
-      {r.verification && <div className="orq-team-review" data-state={r.verification.status}>
-        <strong>Supervisor · {r.verification.status === 'met' ? 'Tanda verificada' : r.verification.status === 'unmet' ? 'Requisitos pendientes' : 'Tanda sin verificar'}</strong>
-        {r.verification.detail && <p>{r.verification.detail}</p>}
-        {r.verification.forPerson && <p><b>Requiere tu intervención</b><br/>{r.verification.forPerson}</p>}
-      </div>}
-      {r.reason && r.reason !== r.verification?.detail && <p>{r.reason}</p>}
+function Question({ question, busy, name, answer }: { question: PendingQuestion; busy: boolean; name: string; answer: (text: string) => void }) {
+  const [text, write] = useState('');
+  return <section className="orq-team-msg">
+    <strong>{name} necesita tu respuesta</strong>
+    <p>{question.text}</p>
+    <div className="orq-thread-tools">{question.options?.map(o => <button key={o} className="orq-btn orq-btn--small" disabled={busy} onClick={() => write(o)}>{o}</button>)}</div>
+    <form className="orq-thread-tools" onSubmit={e => { e.preventDefault(); if (!busy && text.trim()) answer(text); }}>
+      <input aria-label={'Respuesta para ' + name} placeholder={'Responder a ' + name} value={text} onChange={e => write(e.target.value)} maxLength={5000}/>
+      <button className="orq-btn orq-btn--small" disabled={busy || !text.trim()}>Responder al agente</button>
+    </form>
+  </section>;
+}
+
+function Indicator({ state }: { state: string }) {
+  if (state === 'completed' || state === 'succeeded') return <CircleCheck size={15} color="var(--pos)"/>;
+  if (['blocked','failed','cancelled','interrupted'].includes(state)) return <CircleAlert size={15} color="var(--neg)"/>;
+  if (['approval','paused','waiting','question'].includes(state)) return <Clock3 size={15} color="var(--accent)"/>;
+  return <CircleDashed size={15} color="var(--accent)" className="orq-thread-spinner"/>;
+}
+
+interface HistoryProps { api?: ProjectApi; chat: TeamChat; agents: Member[]; onRun: (id: string) => void }
+
+function History(props: HistoryProps) {
+  const { chat } = props;
+  const references = new Map<number, number>();
+  const catalog = new Map(props.agents.map(a => [a.id, a.name]));
+  const names = new Map(chat.rounds.flatMap(w => w.tasks.map(t => [t.id, t.temporary?.name ?? t.profile?.name ?? catalog.get(t.agentId) ?? t.agentId] as const)));
+  chat.messages.forEach((m, i) => { if (m.round !== undefined) references.set(m.round, i); });
+  return <>
+    {chat.messages.map((m, i) => <Fragment key={i}>
+      {m.by === 'user' ? <p className="orq-thread-user" aria-label="Tú">{m.text}</p> : <section className="orq-thread-reply">
+        <strong><Network size={16}/> Orquestador</strong>
+        <Markdown text={m.text}/>
+      </section>}
+      {m.round !== undefined && references.get(m.round) === i && chat.rounds[m.round] && <Wave index={m.round} names={names} {...props}/>}
+    </Fragment>)}
+    {/* Conversaciones de antes de SPEC-125, sin vínculo entre mensaje y tanda. */}
+    {chat.rounds.map((_, i) => !references.has(i) && <Wave index={i} key={i} names={names} {...props}/>)}
+  </>;
+}
+
+function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index: number; names: Map<string, string> }) {
+  const [selected, inspect] = useState('');
+  const r = chat.rounds[index]!;
+  const verification = r.verification;
+  return <section className="orq-thread-wave" aria-label={'Tanda ' + (index + 1)}>
+    <header>
+      <strong><Layers size={15}/>Tanda {index + 1}{r.tasks.length > 1 && ' · ' + r.tasks.length + ' en paralelo'}</strong>
+      {r.runId && <button className={compact} onClick={() => onRun(r.runId!)}>Abrir ejecución</button>}
+    </header>
+    <div className="orq-thread-tasks">
       {r.tasks.map(t => {
         const records = r.records.filter(e => e.taskId === t.id);
         const result = [...records].reverse().find(e => e.kind === 'result' || e.kind === 'issue');
         const member = t.profile ?? agents.find(a => a.id === t.agentId) ?? { id: t.agentId, name: t.agentId };
         const activity = r.activity?.[t.id];
-        const state = result?.status ?? activity?.stage ?? (records.length ? 'running' : r.status === 'running' ? 'waiting' : r.status);
-        return <div key={t.id} className="orq-team-task">
-          <button aria-expanded={selected === t.id} onClick={() => inspect(selected === t.id ? '' : t.id)}>
-            <small>{t.dependsOn.length ? t.dependsOn.join(' + ') + ' → ' : ''}{t.id} · {status[state] ?? state}</small>
-            <Identity agent={member}/>
+        const stopped = ['cancelled','failed','interrupted'].includes(r.status) || (chat.status === 'blocked' && ['approval','running','paused'].includes(r.status));
+        const state = result?.status ?? (stopped ? 'interrupted' : activity?.stage ?? (records.length ? 'running' : r.status === 'running' ? 'waiting' : r.status));
+        const open = selected === t.id;
+        const tools = [...new Set(records.filter(e => e.kind === 'action').map(e => e.summary))];
+        return <article key={t.id} className="orq-team-task" data-open={open}>
+          <button aria-expanded={open} onClick={() => inspect(open ? '' : t.id)}>
+            <span className="orq-thread-head"><Identity agent={t.temporary ? { ...member, name: t.temporary.name } : member}/><ChevronDown size={16}/></span>
+            {t.temporary && <strong>Especialista temporal · Agente base · {member.name}</strong>}
+            <span className="orq-thread-step"><Indicator state={state}/>{status[state] ?? state} · {t.id}</span>
             {t.parent && <span>Subtarea de {t.parent} · Nivel {t.depth}</span>}
-            <span>{t.task}</span>
+            {t.dependsOn.length > 0 && <span className="orq-thread-step"><GitFork size={14}/>Tras {t.dependsOn.map(id => names.get(id) ?? id).join(' + ')}</span>}
+            {t.requiredMcp && <span className="orq-thread-step">MCP solicitado · {serverLabel(member, t.requiredMcp)}</span>}
+            <span className="orq-thread-order">{t.task}</span>
+            {tools.length > 0 && <span className="orq-team-description">Herramientas · {tools.join(', ')}</span>}
             {activity && <span className="orq-team-description">Intento {activity.attempt || 1} · {activity.tokens.toLocaleString('es')} tokens{activity.recent.length > 0 && ' · ' + activity.recent.at(-1)}</span>}
-            {result?.supervisor && <small>Supervisor · {reviewState[result.supervisor.status]} · {result.supervisor.alerts.length} avisos</small>}
+            {result?.supervisor && <small className="orq-thread-step"><ShieldCheck size={14}/>{reviewState[result.supervisor.status]} · {result.supervisor.alerts.length} avisos</small>}
           </button>
-          {selected === t.id && <>
+          {t.temporary && <p className="orq-thread-details"><b>Instrucciones temporales</b><br/>{t.temporary.instructions}</p>}
+          {result?.summary && <div className="orq-thread-outcome"><b>{result.kind === 'issue' ? 'Problema' : 'Resultado'}</b><Markdown text={result.summary}/></div>}
+          {open && <div className="orq-thread-details">
             {member.description && <p>{member.description}</p>}
             {member.skills?.length ? <p>Skills · {member.skills.join(', ')}</p> : null}
-            {member.mcp?.length ? <p>MCP · {member.mcp.join(', ')}</p> : null}
+            {member.mcp?.length ? <p>MCP habilitados · {member.mcp.map(id => serverLabel(member, id)).join(', ')}</p> : null}
+            {t.received !== undefined ? <Delivery json={t.received} names={names} sent={records.length > 0 || r.status === 'succeeded'}/> :
+              <details><summary>Antecedentes estimados</summary><RecordList records={inheritedRecords(t, chat.rounds)}/></details>}
             {activity && activity.recent.length > 0 && <ol>{activity.recent.map((line,i) => <li key={i}>{line}</li>)}</ol>}
-            {result?.summary && <p><b>Resultado</b><br/>{result.summary}</p>}
             {result?.supervisor && <ReviewPanel review={result.supervisor}/>}
-            <p>{t.parent ? 'Delegada por ' + t.parent : 'Asignada por el coordinador'}</p>
-            <details><summary>Antecedentes</summary><RecordList records={inheritedRecords(t, chat.rounds)}/></details>
-            <RecordList records={records}/></>}
-        </div>;
+            <p>{t.parent ? 'Delegada por ' + t.parent : 'Asignada por el orquestador'}</p>
+            <RecordList records={records}/>
+          </div>}
+        </article>;
       })}
-    </section>)}
-  </aside>;
+    </div>
+    {verification && <div className="orq-team-review" data-state={verification.status}>
+      <strong>Supervisor · {verification.status === 'met' ? 'Tanda verificada' : verification.status === 'unmet' ? 'Requisitos pendientes' : 'Tanda sin verificar'}</strong>
+      {verification.detail && <p>{verification.detail}</p>}
+      {verification.forPerson && <p><b>Requiere tu intervención</b><br/>{verification.forPerson}</p>}
+    </div>}
+    {r.reason && r.reason !== verification?.detail && <p>{r.reason}</p>}
+    {api && r.runId && r.media && galleryItems(r.media).length > 0 &&
+      <Gallery api={api} runId={r.runId} events={r.media} labelOf={id => names.get(id) ?? id}/>}
+  </section>;
 }
 
 const reviewState = { unreviewed: 'Sin revisión de IA', reviewing: 'Revisión en curso', unavailable: 'Revisión incompleta', reviewed: 'Revisado' };
 const levels: Record<string, string> = { info: 'Información', warning: 'Aviso', low: 'Leve', medium: 'Media', high: 'Grave' };
+
+// Las entregas compactas pueden omitir campos. La ficha solo interpreta lo que contiene el JSON guardado.
+const objectValue = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const objectList = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter(objectValue) : [];
+const displayValue = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value);
+const fieldLabels = new Map(Object.entries({
+  constraints: 'Restricciones', decisions: 'Decisiones', knowledge: 'Conocimiento', issues: 'Problemas',
+  questions: 'Preguntas', requests: 'Solicitudes', suggestedTasks: 'Tareas sugeridas', summary: 'Resumen',
+}));
+
+function Delivery({ json, names, sent }: { json: string; names: Map<string, string>; sent: boolean }) {
+  let entries: Record<string, unknown>[] | undefined;
+  try {
+    const data: unknown = JSON.parse(json);
+    if (Array.isArray(data) && data.every(objectValue)) entries = data;
+  } catch { /* Incluso si está dañado, se puede inspeccionar el original. */ }
+  const title = sent ? 'Datos recibidos' : 'Entrega prevista';
+  return <section className="orq-records" aria-label={title}>
+    <strong>{title}</strong>
+    {!entries ? <p>No se pudo interpretar la entrega guardada.</p> : !entries.length ? <p>Sin registros de otros agentes.</p> : entries.map((record, i) => {
+      const task = String(record.taskId ?? '');
+      const source = names.get(task) ?? String(record.agentId ?? 'Origen sin identificar');
+      const declared = objectValue(record.declared) ? record.declared : {};
+      const supervisor = objectValue(record.supervisor) ? record.supervisor : {};
+      const outputs = objectValue(declared.outputs) ? declared.outputs : {};
+      return <div key={i} className="orq-team-review">
+        <strong>{source}{task && ' · ' + task}</strong>
+        {(record.truncated || supervisor.truncated || declared.truncated) === true && <p>Entrega recortada por el límite de contexto.</p>}
+        {typeof record.summary === 'string' && record.summary && <p>{record.summary}</p>}
+        {Object.entries(outputs).map(([field, value]) => <p key={field}><b>{field}</b> · {displayValue(value)}</p>)}
+        {Object.entries(declared).filter(([field]) => fieldLabels.has(field)).map(([field, value]) =>
+          <p key={field}><b>{fieldLabels.get(field)}</b> · {Array.isArray(value) ? value.map(displayValue).join(' · ') : displayValue(value)}</p>)}
+        {typeof supervisor.status === 'string' && Object.hasOwn(reviewState, supervisor.status) &&
+          <p>Supervisor · {reviewState[supervisor.status as keyof typeof reviewState]}</p>}
+        {objectList(supervisor.messages).map((message, j) => <p key={j}><b>Supervisor</b> · {displayValue(message.text)}</p>)}
+        {objectList(supervisor.alerts).map((alert, j) => <p key={j}><b>Aviso del supervisor</b>
+          {alert.confirmed === true ? ' · Confirmado' : alert.confirmed === false ? ' · Sin confirmar' : ''} · {displayValue(alert.detail)}</p>)}
+      </div>;
+    })}
+    <details><summary>Ver JSON exacto</summary><pre>{json}</pre></details>
+  </section>;
+}
 
 function ReviewPanel({ review }: { review: NonNullable<WorkRecord['supervisor']> }) {
   return <section className="orq-team-review" data-state={review.alerts.length ? 'warning' : review.status}>
