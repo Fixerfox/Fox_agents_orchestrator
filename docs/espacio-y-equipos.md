@@ -75,3 +75,19 @@ Por ejemplo, pide «Consulta el inventario y pasa a Facturación solo las unidad
 El coordinador conoce el nombre y la descripción de los servidores habilitados de cada agente. Para una operación que necesita un servidor concreto, el plan indica su identificador en `requiredMcp`. En el chat se puede distinguir la asignación del servidor de la llamada realizada. El cliente descubre las herramientas y comprueba el resultado de cada llamada según el [protocolo MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Una llamada denegada o fallida no cumple el requisito.
 
 Si falta el servidor, el coordinador puede recomendar configurar un agente. También puede proponer un **especialista temporal** para una tarea puntual. Revisa el nombre, las instrucciones y el agente base antes de aprobar. Hereda los permisos y servidores de la base. No se guarda en la biblioteca. Para reutilizarlo en un diagrama crea antes un agente permanente.
+
+## Memoria automática por proyecto
+
+Abre **Chat → Memoria** para buscar recuerdos por tema, archivo o agente, comprobar la fecha y el origen o pulsar **Olvidar**. El interruptor pausa la lectura y el aprendizaje automáticos. **Vaciar memoria** elimina el índice del proyecto. Las conversaciones, los registros de ejecución y las reglas aprobadas en Proyecto se conservan. Si continúas una conversación, su historial sigue disponible en ese hilo.
+
+En un encargo nuevo puedes escribir «Prefiero tonos cálidos para los interiores» o «Usaremos centímetros para los planos». Se reconocen expresiones explícitas en español al finalizar el encargo. Los consejos de los agentes quedan como antecedentes. Para establecer una regla permanente, utiliza la memoria aprobada en Proyecto.
+
+En trabajos con tandas, el chat espera al cierre satisfactorio y la verificación de todas ellas. Los diagramas también aportan recuerdos de pasos revisados en ejecuciones verificadas. Se registran resúmenes, decisiones declaradas en el handoff y archivos observados con su ruta relativa y tarea. Si una comprobación falla y luego pasa, se asocia a la entrega comunicada. No se presupone que una ruta antigua siga existiendo ni que la entrega pruebe la causa del fallo.
+
+- Las preferencias y decisiones generales del usuario se comparten dentro del proyecto.
+- El resumen final de la conversación se reserva a la coordinación. Cada agente recupera sus propios antecedentes y no recibe los de otros agentes por esta vía.
+- Un chat con contexto temporal queda fuera del aprendizaje automático. También puedes escribir «No lo memorices» en el encargo o pausar la función antes de empezar.
+- Los recuerdos se seleccionan por términos comunes, sin distinguir acentos, y por recencia. Se incluyen hasta seis, con un máximo de 1.800 caracteres dentro del presupuesto de memoria disponible. Los trabajos ya iniciados conservan su instantánea.
+- El índice local guarda los últimos 300 recuerdos distintos en `.orquestador/memory/recall.json`. Se alimenta con trabajo nuevo. No analiza retroactivamente todos los chats ni llama a otro modelo para clasificar el historial.
+
+Un resumen puede contener datos del proyecto. Revisa los recuerdos antes de compartir la carpeta. La detección automática de posibles secretos tiene límites.

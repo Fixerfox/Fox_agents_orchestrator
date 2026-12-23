@@ -50,6 +50,7 @@ export function studioTools(host: TestHost): TestTool[] {
   function add(name: string, description: string, params: Record<string, ToolParam>, run: (args: Record<string, unknown>) => Promise<unknown>) {
     tools.push({ name, description, params, run: async args => ({ text: await run(args) }) });
   }
+  add('project_recall', 'Recuerdos automáticos del proyecto actual, sus orígenes y destinatarios.', {}, async () => (await request({ action: 'recall' })).recall);
   add('studio_overview', 'Proyectos abiertos, ejecuciones, versiones, recursos, contexto y roles del ámbito actual.', {}, () => request({ action: 'overview' }));
   add('studio_global', 'Abre la biblioteca global y recarga la ventana.', {}, () => change({ action: 'global' }));
   add('studio_switch', 'Cambia de proyecto y recarga la ventana. Para crear o abrir una carpeta usa open_project.', { id: string('Identificador de studio_overview') }, a => change({ action: 'switch', id: String(a['id']) }));

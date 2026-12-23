@@ -56,6 +56,8 @@ export class RunService {
   private readonly observer: RunObserver | undefined;
   /** Propuestas pendientes, para esperar a ellas (pruebas y cierre). */
   private readonly proposing = new Map<string, Promise<unknown>>();
+  // Solo el cierre del encargo completo puede consolidar los recuerdos de las tandas.
+  private readonly teamRounds = new WeakSet<Diagram>();
   private readonly memoryWatchers = new Set<(n: { runId: string; diagramName: string; count: number }) => void>();
 
   /** Al terminar, qué recordar; un fallo aquí no afecta a la ejecución [R76.5]. */
@@ -65,7 +67,7 @@ export class RunService {
     if (!this.memory && !(tracksGit && this.git)) return;
     const memory = this.memory;
     const job = ended
-      .then(() => (memory ? memory.afterRun(runId) : []))
+      .then(() => (memory ? memory.afterRun(runId, undefined, !this.teamRounds.has(diagram)) : []))
       .then((ps) => {
         if (ps.length > 0) for (const w of this.memoryWatchers) w({ runId, diagramName: diagram.name, count: ps.length });
       })
@@ -175,6 +177,7 @@ export class RunService {
         instructions: base.instructions + '\n\nEspecialización aprobada para esta tarea:\n' + task.temporary.instructions });
       node.agentId = id;
     }
+    this.teamRounds.add(run.diagram);
     return this.queue.launchPrepared(run).handle.runId;
   }
 

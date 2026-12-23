@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [131](131-recuerdos.md) | Recuerdos automáticos de proyecto | M23 | Implementada |
 | [130](130-consumo-chat.md) | Consumo de cada encargo del chat | M23 | Implementada |
 | [129](129-consumo-codex.md) | Consumo de Codex y control de calidad | M23 | Implementada |
 | [128](128-capacidades-mcp.md) | Delegación por capacidades y especialistas temporales | M23 | Implementada |

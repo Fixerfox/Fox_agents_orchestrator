@@ -281,3 +281,25 @@ it('[R128.3] [R128.4] distingue el servidor pedido de la herramienta y evita exp
   expect(screen.queryByText('Guardar flujo')).toBeNull();
   expect(screen.getByText(/no se puede guardar como flujo/)).toBeTruthy();
 });
+
+it('[R131.5] consulta, busca, pausa y olvida desde el panel de recuerdos', async () => {
+  const item = { id: 'm1', kind: 'resource' as const, file: 'arte/atlas.png', text: 'Escudos', agentId: 'arte', at: '2026-12-01', source: 'r' };
+  const recall = { enabled: true, items: [item] };
+  render(<TeamPanel agents={[]} notify={vi.fn()} onRun={vi.fn()} call={async request => {
+    if (request.action === 'recall') {
+      if (request.enabled !== undefined) recall.enabled = request.enabled;
+      if (request.forget === item.id) recall.items = [];
+    }
+    return { projects: [], global: false, recall: structuredClone(recall) };
+  }}/>);
+  fireEvent.click(await screen.findByText('Memoria'));
+  expect(await screen.findByText('arte/atlas.png')).toBeTruthy();
+  const search = screen.getByLabelText('Buscar recuerdos');
+  fireEvent.change(search, { target: { value: 'música' } });
+  expect(screen.queryByText('Escudos')).toBeNull();
+  fireEvent.change(search, { target: { value: 'atlas' } });
+  fireEvent.click(screen.getByLabelText('Recordar automáticamente'));
+  expect(await screen.findByText(/En pausa/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Olvidar'));
+  await waitFor(() => expect(screen.queryByText('Escudos')).toBeNull());
+});

@@ -1,4 +1,4 @@
-import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, observerMax, observerModel, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type ConfirmRequest, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type MediaStore, type RunOptions } from '@orquestador/core';
+import { AgentError, DEFAULT_REVIEW_CRITERIA, Orchestrator, PROJECT_MEMORY_TOKENS, recallFor, memoryFor, renderProjectMemory, ruleProposals, BURN_RATE_USD_PER_MIN, TOKEN_GROUP_CHARS, TOKEN_GROUP_MS, scopesFor, effectivePermission, observerMax, observerModel, isolatesBranches, supervisorStopAt, supervisorUnverified, type BranchSpaces, type CheckRunner, type ConfirmRequest, type EvidenceSource, supervisorHumanChecks, supervisorModel, supervisorReviews, type AgentEngine, type AgentProfile, type AppSettings, type Decider, type Id, type KnowledgeExtra, type LibraryReader, type MediaStore, type RunOptions } from '@orquestador/core';
 import { createDemoParts } from './demo';
 import type { AppResources } from './resources';
 
@@ -138,7 +138,9 @@ export function createEngineOrchestrator(ctx: EngineContext, engines: readonly A
     projectMemory: async (runId, o) => {
       const entries = (await ctx.library.projectMemory?.(runId)) ?? [];
       const r = renderProjectMemory(entries, o, ctx.settings().projectMemoryTokens ?? PROJECT_MEMORY_TOKENS);
-      return r ? { ...r, scopes: scopesFor(o) } : undefined;
+      const remaining = Math.floor((ctx.settings().projectMemoryTokens ?? PROJECT_MEMORY_TOKENS) * 3.5) - (r?.text.length ?? 0);
+      const history = recallFor(await ctx.library.recollections?.(runId).catch(() => []) ?? [], o.query, o.agentId, remaining);
+      return r || history ? { text: r?.text ?? '', ids: r?.ids ?? [], scopes: scopesFor(o), history } : undefined;
     },
     falseAlarms: async (runId, o) => memoryFor((await ctx.library.projectMemory?.(runId)) ?? [], o, ['false-alarm']).map((e) => `${e.title}: ${e.text}`),
     // Comprobaciones: las de la ficha del agente se suman a las del paso [R75.2].

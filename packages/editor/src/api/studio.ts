@@ -17,8 +17,10 @@ export interface StudioView {
   records?: WorkRecord[];
   contextText?: string;
   profiles?: TeamAgent[];
+  recall?: import('@orquestador/core').RecallIndex;
 }
 export type StudioRequest =
+  | { action: 'recall'; enabled?: boolean; forget?: string; clear?: true }
   | { action: 'overview' | 'global' | 'publish' | 'team' | 'approve' | 'pause' | 'resume' | 'cancel' | 'history' }
   | { action: 'switch' | 'records'; id: string }
   | { action: 'selectChat'; id: string }
@@ -41,6 +43,12 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
   switch (op) {
     case 'overview': case 'global': case 'publish': case 'team': case 'approve': case 'pause': case 'resume': case 'cancel': case 'history': keys(); break;
     case 'switch': case 'records': case 'selectChat': keys('id'); checkId(value.id); break;
+    case 'recall':
+      keys('enabled','forget','clear');
+      if (Object.keys(value).length > 2 || (value.enabled !== undefined && typeof value.enabled !== 'boolean') ||
+          (value.clear !== undefined && value.clear !== true)) throw bad('Cambio de memoria no válido');
+      if (value.forget !== undefined) checkId(value.forget);
+      break;
     case 'context':
       keys('scope','agentId','chatId','text','replace');
       if (value.scope !== 'project' && value.scope !== 'run') throw bad('Ámbito de contexto desconocido');

@@ -95,3 +95,7 @@ Para probar con Claude de verdad, cambia el motor en Ajustes (`ui_click` en «Aj
 - El servidor escucha solo en `127.0.0.1` y exige el token.
 - Rechaza cualquier petición que traiga cabecera `Origin`, así que ninguna web abierta en el navegador puede llamarlo.
 - No arranca en la app instalada y nunca toca los datos de la app normal.
+
+## Comprobar la memoria entre chats
+
+La herramienta `project_recall` muestra los recuerdos automáticos del proyecto actual, sus orígenes y el estado de la captura. La prueba simulada `npm run test:studio` comprueba el guardado. Con el escritorio ya compilado, `node scripts/test-studio-mcp.mjs --recall` abre tres chats con Codex real en un proyecto temporal y consume tokens. Guarda un color aleatorio, comprueba que un segundo chat lo recupera, borra el recuerdo y verifica que el tercero desconoce el color.

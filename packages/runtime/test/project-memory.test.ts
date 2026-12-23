@@ -167,3 +167,21 @@ describe('SPEC-076 · lo que reciben los agentes', () => {
     expect(m1.lastUsedAt).toBeDefined();
   });
 });
+
+it('[R131.4] el agente recibe recuerdos pertinentes de disco en el diagrama y respeta la pausa', async () => {
+  await store.recall({ add: [
+    { kind: 'result', agentId: 'a', source: 'r', text: 'Atlas de cobre' },
+    { kind: 'decision', agentId: 'otro', source: 'r', text: 'Atlas privado' },
+  ] });
+  const { svc, agents } = app();
+  const run = async () => {
+    const { runId } = await svc.start({ diagramId: 'p', order: 'Documenta el atlas' });
+    await svc.memoryProposed(runId);
+    return agents.calls.at(-1) as AgentRequest;
+  };
+  const first = await run();
+  expect(first.memory).toContain('Atlas de cobre');
+  expect(first.memory).not.toContain('privado');
+  await store.recall({ enabled: false });
+  expect((await run()).memory ?? '').not.toContain('Atlas de cobre');
+});

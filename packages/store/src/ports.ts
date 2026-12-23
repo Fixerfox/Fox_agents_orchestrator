@@ -45,6 +45,10 @@ export function libraryReaderOf(store: ProjectStore): LibraryReader {
     mcp: () => store.listMcp(),
     diagram: (id) => store.diagrams.load(id),
     diagramIds: () => store.diagrams.list(),
+    recollections: async () => {
+      const index = await store.recall();
+      return index.enabled ? index.items : [];
+    },
     projectMemory: () => store.loadProjectMemory(),
   };
 }

@@ -88,8 +88,9 @@ export const agentHandler: NodeHandler = {
       const flow = flowOf(step, node, path);
       if (flow) turn.flow = flow;
       // Y la del proyecto, tal como estaba al lanzar la ejecución [R76.13][R76.14].
-      const known = node.agentId && step.projectMemory ? await step.projectMemory(node.agentId) : undefined;
-      if (known) turn.projectMemory = known;
+      const known = node.agentId && step.projectMemory ? await step.projectMemory(node.agentId, node.task?.split('\nRegistros anteriores')[0] || input.text) : undefined;
+      if (known?.text) turn.projectMemory = known;
+      if (known?.history) turn.memory = [turn.memory, known.history].filter(Boolean).join('\n\n');
       // Otra pasada del mismo paso (un bucle o una vuelta de revisión): continúa la sesión de la anterior [R109.5].
       const before = step.sessions?.get(pathKey(path, node.id));
       if (before && !turn.followUp) {

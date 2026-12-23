@@ -1,4 +1,4 @@
-// Integración con Electron. Solo --codex, --handoff, --inventory, --order y --complex usan el proveedor real.
+// Integración con Electron. Solo --codex, --handoff, --inventory, --recall, --order y --complex usan el proveedor real.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -254,6 +254,33 @@ async function codexCheck(complex = false) {
     permissions: 'ask', maxParallel: 2, supervisorReview: true,
   } });
   assert.equal(settings.ok, true, JSON.stringify(settings.error));
+  if (process.argv.includes('--recall')) {
+    const color = '#' + randomBytes(3).toString('hex');
+    const ask = async goal => {
+      await call('team_start', { goal, allowed: [], tokens: 30000 });
+      let state;
+      for (let i = 0; i < 5; i++) {
+        state = await call('team_wait', { timeoutMs: 20000 });
+        if (!state.timedOut) break;
+      }
+      assert.equal(state.status, 'completed', state.message?.text);
+      console.log('Respuesta', state.message.text, state.tokens);
+      return state;
+    };
+    const first = await ask('Prefiero el color ' + color + ' para los títulos de este proyecto. Responde solo entendido, sin realizar tareas.');
+    const saved = (await call('project_recall')).items.find(i => i.text.includes(color));
+    assert.equal(saved?.kind, 'preference');
+    const question = '¿Cuál es mi color preferido para los títulos? Responde solo con el hexadecimal o DESCONOCIDO si no está registrado.';
+    const second = await ask(question);
+    assert.notEqual(second.id, first.id);
+    assert.ok(second.message.text.toLowerCase().includes(color));
+    const removed = await call('call_api', { method: 'studio', payload: { action: 'recall', forget: saved.id } });
+    assert.equal(removed.ok, true);
+    assert.equal((await call('project_recall')).items.length, 0);
+    const third = await ask(question);
+    assert.match(third.message.text, /DESCONOCIDO/i);
+    return;
+  }
   if (process.argv.includes('--order')) return testOrder(call, readOnly);
   if (process.argv.includes('--handoff') || process.argv.includes('--inventory')) return checkHandoff();
   if (complex) return checkComplex();
@@ -289,7 +316,7 @@ try {
   const { tools } = await rpc('tools/list');
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   assert.equal((await call('app_state')).screen, 'start');
-  if (['--codex','--complex','--handoff','--inventory','--order'].some(flag => process.argv.includes(flag))) {
+  if (['--codex','--complex','--handoff','--inventory','--recall','--order'].some(flag => process.argv.includes(flag))) {
     await codexCheck(process.argv.includes('--complex'));
   } else {
   await call('studio_global');
@@ -393,6 +420,9 @@ try {
   const transcript = (await call('run_records', { runId: answered.rounds[0].runId })).records;
   assert.ok(transcript.some(r => r.kind === 'decision' && r.summary === 'Pixel art'));
   assert.ok(transcript.some(r => r.kind === 'result' && r.summary === 'Borrador listo con el estilo elegido.'));
+  await call('team_start', { goal: 'Prefiero los entornos de cobre.', allowed: [] });
+  assert.equal((await call('team_wait')).status, 'completed');
+  assert.ok((await call('project_recall')).items.some(i => i.kind === 'preference' && i.text.includes('cobre')));
   await call('team_start', { goal: 'Objetivo descartable', allowed });
   assert.equal((await call('team_wait')).status, 'approval');
   assert.equal((await call('team_control', { action: 'cancel' })).status, 'cancelled');

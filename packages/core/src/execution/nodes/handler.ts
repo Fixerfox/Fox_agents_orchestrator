@@ -98,7 +98,7 @@ export interface RunServices {
   /** El diff de lo que tocó un paso, para el Supervisor y para los pasos que reciben de él [R75.7][R109.10]. */
   evidence?: EvidenceSource;
   /** Memoria del proyecto que recibe un agente [R76.14]. */
-  projectMemory?(agentId: Id): Promise<{ text: string; ids: Id[]; scopes?: string[] } | undefined>;
+  projectMemory?(agentId: Id, query: string): Promise<{ text: string; ids: Id[]; scopes?: string[]; history?: string } | undefined>;
   /** Comprobaciones de la ficha de un agente [R75.2]. */
   agentChecks?(agentId: Id): Promise<StepCheck[] | undefined>;
   /** Espacios de las ramas en paralelo, si la app las aísla [R73.2]. */

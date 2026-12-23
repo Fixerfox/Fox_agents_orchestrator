@@ -31,6 +31,7 @@ import {
   type LibraryFolders,
 } from '@orquestador/core';
 import { atomicWrite } from './fs-util';
+import { projectRecall } from './recall';
 import * as memory from './project-memory';
 import { ensureProjectGitignore, skillFilePath } from './fs-guards';
 import { StoreError } from './errors';
@@ -354,7 +355,7 @@ export class ProjectStore {
     return files.readRunFile(this, runId, rel, opts);
   }
 
-  /** Memoria del proyecto [R76.2]. */
+  recall = (change?: Parameters<typeof projectRecall>[1]) => projectRecall(this.paths, change);
   loadProjectMemory = () => memory.loadProjectMemory(this.paths);
   saveProjectMemory = (entries: Parameters<typeof memory.saveProjectMemory>[1]) => memory.saveProjectMemory(this.paths, entries);
 

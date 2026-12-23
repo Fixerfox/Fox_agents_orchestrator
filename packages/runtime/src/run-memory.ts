@@ -1,5 +1,5 @@
 import {
-  MAX_PROPOSALS,
+  MAX_PROPOSALS, runRecollections, type Recollection,
   MEMORY_LOOKBACK_RUNS,
   MEMORY_MAX_ACTIVE,
   applyProposal,
@@ -17,6 +17,7 @@ import { RunError } from './errors';
 
 /** Dónde se lee y guarda la memoria del proyecto [R76.2]. */
 export interface ProjectMemoryPort {
+  remember?(items: Recollection[]): Promise<unknown>;
   load(): Promise<MemoryEntry[]>;
   save(entries: readonly MemoryEntry[]): Promise<void>;
 }
@@ -44,8 +45,9 @@ export class RunMemory {
    * Al terminar una ejecución (también fallida o cancelada): suma los usos de lo que recibieron sus pasos [R76.16] y,
    * si la persona dijo algo que valga, propone qué recordar [R76.5]–[R76.9]. Devuelve las propuestas.
    */
-  async afterRun(runId: string, signal: AbortSignal = new AbortController().signal): Promise<MemoryProposal[]> {
+  async afterRun(runId: string, signal: AbortSignal = new AbortController().signal, capture = true): Promise<MemoryProposal[]> {
     const events = await this.runs.readEvents(runId);
+    if (capture) await this.memory.remember?.(runRecollections(events)).catch(() => undefined);
     const entries = await this.memory.load();
     const used = markUsed(entries, events, this.now().toISOString());
     if (used.some((e, i) => e !== entries[i])) await this.memory.save(used).catch(() => undefined);

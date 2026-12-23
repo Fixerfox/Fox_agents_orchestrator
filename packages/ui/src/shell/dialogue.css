@@ -212,3 +212,11 @@
 .orq-thread-sessions button time { font-size: 12px; color: var(--text2) }
 .orq-thread-sessions button small { font: 10px var(--mono); color: var(--muted) }
 .orq-thread-notice { display: block; color: var(--text2); margin: 0 0 6px }
+
+.orq-recall { display: grid; gap: 12px; font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.orq-recall article { display: grid; gap: 6px; border-top: 1px solid currentColor; padding-block: 12px; }
+.orq-recall article button { justify-self: start; }
+.orq-recall small { opacity: .8; }
+.orq-recall p { margin: 0; line-height: 1.5; }
+.orq-recall > div { display: flex; justify-content: space-between; align-items: center; }
+.orq-recall input[type=search] { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid currentColor; color: inherit; background: transparent; }

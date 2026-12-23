@@ -1,0 +1,48 @@
+import { expect, it } from 'vitest';
+import { chatRecollections, recallFor, runRecollections, type Recollection, type RunEvent, type TeamChat } from '../src';
+
+it('[R131.1] toma preferencias y decisiones del encargo actual y separa el cierre de la conversación', () => {
+  const goal = 'Prefiero los tonos cálidos. Usaremos atlas de texturas. Solo esta vez usa rojo.';
+  const chat = { status: 'completed', goal, id: 'chat-1', messages: [
+    { by: 'user', text: 'Prefiero lo antiguo' }, { by: 'user', text: goal }, { by: 'planner', text: 'Atlas de cobre publicado' },
+  ], rounds: [{ status: 'succeeded', records: [], verification: { status: 'met' } }] } as unknown as TeamChat;
+  const items = chatRecollections(chat);
+  expect(items.map(i => i.kind)).toEqual(['preference', 'decision', 'conversation']);
+  expect(recallFor(items, 'Atlas')).toContain('publicado');
+  expect(recallFor(items, 'Atlas', 'a')).not.toContain('publicado');
+  expect(chatRecollections({ ...chat, messages: [...chat.messages, { by: 'user', text: 'No lo memorices' }] })).toEqual([]);
+  expect(chatRecollections({ ...chat, status: 'cancelled' })).toEqual([]);
+  expect(chatRecollections({ ...chat, contexts: [['a', 'privado']] })).toEqual([]);
+  chat.rounds[0]!.verification!.status = 'unmet';
+  expect(chatRecollections(chat)).toEqual([]);
+});
+
+it('[R131.2] solo conserva evidencias revisadas y vincula la solución, el recurso y el paso', () => {
+  const events = [
+    { type: 'agent.request', agentId: 'arte', attempt: 1, task: 'Pintar', input: { files: [] } },
+    { type: 'file.produced', path: 'arte/atlas.png' },
+    { type: 'file.produced', path: 'secreto.txt', uncertain: true },
+    ...[false, true].map(ok => ({ type: 'check.result', checkId: 'pixel', label: 'Textura cuadrada', detail: '', ok })),
+    { type: 'supervisor.note', reviewed: true, text: 'correcto' },
+    { type: 'node.finished', status: 'succeeded', output: { text: '<handoff>{"summary":"Reescalado del atlas","decisions":["Paleta cálida","token=privado"],"outputs":{"lote":"INTERNAL"}}</handoff>' } },
+    { type: 'supervisor.verified', met: true }, { type: 'run.finished', status: 'succeeded' },
+  ].map((e, seq) => ({ ...e, runId: 'r', nodeId: 't', seq })) as unknown as RunEvent[];
+  const items = runRecollections(events);
+  expect(items).toContainEqual(expect.objectContaining({ file: 'arte/atlas.png', agentId: 'arte', taskId: 't', source: 'r' }));
+  expect(items.map(i => i.kind)).toEqual(['result', 'decision', 'resource', 'solution']);
+  expect(JSON.stringify(items)).not.toMatch(/INTERNAL|secreto|privado/);
+  expect(runRecollections(events.slice(0, -1))).toEqual([]);
+  expect(runRecollections(events.filter(e => e.type !== 'supervisor.verified'))).toEqual([]);
+});
+
+it('[R131.4] relevancia sin acentos, aislamiento entre agentes y límites de contexto', () => {
+  const items: Recollection[] = Array.from({ length: 10 }, (_, n) => ({
+    kind: 'result', text: 'Iluminación ' + n + 'x'.repeat(310), source: 'r', agentId: 'arte',
+  }));
+  expect(recallFor(items, 'iluminacion', 'arte')).toContain('Iluminación 0');
+  expect(recallFor(items, 'iluminacion', 'arte').length).toBeLessThanOrEqual(1800);
+  expect(recallFor(items, 'iluminacion', 'arte', 100)).toBe('');
+  expect(recallFor(items, 'iluminacion', 'otro')).toBe('');
+  expect(recallFor(items, 'iluminacion')).toBe('');
+  expect(recallFor(items, 'música', 'arte')).toBe('');
+});
