@@ -18,7 +18,7 @@ import { TerminalService, withClaudeOnPath, type SpawnPty } from './terminal';
 import { isViewerUrl, parseWindowTone, secureWebContents, titleBarOverlay, windowOptions, TITLEBAR, WINDOW_TONE_CHANNEL } from './window';
 import { APP_USER_MODEL_ID, appIdRegistration } from './windows-app-id';
 import { ConsoleLog, DialogQueue, RendererBridge, consoleEntry } from './test-mcp/bridge';
-import { TEST_DATA_FOLDER, testMode } from './test-mcp/mode';
+import { TEST_DATA_FOLDER, testMode, testProfile } from './test-mcp/mode';
 import { APP_NAME, migrateDataFolder } from './data-folder';
 import { isSmoke, runSmoke, smokeLine } from './smoke';
 
@@ -28,7 +28,9 @@ declare const __ORQ_TEST_MCP__: boolean;
 // Modo prueba: con sus propios datos, antes de pedir la instancia única, para convivir con la app normal [R82.1][R82.2].
 const test = testMode(process.argv, app.isPackaged);
 const smoke = isSmoke(process.argv);
-if (test) app.setPath('userData', join(app.getPath('appData'), TEST_DATA_FOLDER));
+const profile = test && testProfile(process.argv);
+if (profile) app.setPath('userData', join(app.getPath('temp'), profile));
+else if (test) app.setPath('userData', join(app.getPath('appData'), TEST_DATA_FOLDER));
 else {
   // El nombre de la app es el de su carpeta de datos; lo de antes se copia una vez [R91.1][R91.2].
   app.setName(APP_NAME);
@@ -285,6 +287,7 @@ const startTestMcp = __ORQ_TEST_MCP__ ? async (port: number): Promise<void> => {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   });
   try {
+    await bridge.nextReady(60_000);
     const token = await loadToken(file, url);
     await startTestServer(port, token, () => tools);
     console.log(`[modo prueba] MCP en ${url} · token en ${file}`);

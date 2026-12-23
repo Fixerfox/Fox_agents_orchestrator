@@ -1,0 +1,306 @@
+// Integración real con Electron y el servidor local de desarrollo. Solo --codex y --complex usan el proveedor real.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import electron from 'electron';
+
+const profile = randomBytes(16).toString('hex');
+const root = join(tmpdir(), 'orq-test-' + profile);
+const server = createServer().listen(0, '127.0.0.1');
+await once(server, 'listening');
+const { port } = server.address();
+await new Promise(resolve => server.close(resolve));
+await mkdir(root);
+const env = { ...process.env };
+delete env.ELECTRON_RUN_AS_NODE;
+const child = spawn(electron, ['apps/desktop', '--test-mcp', '--test-mcp-profile=' + profile, '--test-mcp-port=' + port], { env, stdio: 'ignore', windowsHide: true });
+const exited = once(child, 'exit');
+const url = 'http://127.0.0.1:' + port + '/mcp';
+let token;
+let id = 0;
+async function rpc(method, params) {
+  const response = await fetch(url, {
+    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', method, params, id: ++id }), signal: AbortSignal.timeout(35000),
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.result;
+}
+async function call(name, args = {}) {
+  const start = performance.now();
+  const result = await rpc('tools/call', { name, arguments: args });
+  const text = result.content[0].text;
+  if (result.isError) throw new Error(name + ' · ' + text);
+  console.log(name, Math.round(performance.now() - start) + ' ms', Buffer.byteLength(text) + ' bytes');
+  try { return JSON.parse(text); } catch { return text; }
+}
+async function measure(name, args) {
+  const times = [];
+  let bytes = 0;
+  for (let i = 0; i < 21; i++) {
+    const start = performance.now();
+    const result = await rpc('tools/call', { name, arguments: args });
+    assert.ok(!result.isError);
+    if (i) times.push(performance.now() - start);
+    bytes = Buffer.byteLength(result.content[0].text);
+  }
+  times.sort((a,b) => a - b);
+  console.log(name, '20 consultas · mediana', ((times[9]+times[10])/2).toFixed(1), 'ms · p95', times[18].toFixed(1), 'ms ·', bytes, 'bytes');
+  return bytes;
+}
+async function ready() {
+  for (let i = 0; i < 300; i++) {
+    if (child.exitCode !== null) throw new Error('Electron terminó durante el arranque.');
+    try {
+      const file = JSON.parse(await readFile(join(root, 'test-mcp.json'), 'utf8'));
+      assert.equal(file.url, url);
+      token = file.token;
+      await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'studio-test', version: '1' } });
+      return;
+    } catch { await sleep(200); }
+  }
+  throw new Error('El servidor no arrancó. Compila el escritorio de desarrollo antes de probar.');
+}
+async function project(name) {
+  const path = join(root, name);
+  await mkdir(path);
+  await call('open_project', { path, create: true });
+  assert.equal((await call('app_state')).project, name);
+  return (await call('studio_overview')).projects.find(p => p.current).id;
+}
+async function readOnly(id) {
+  const agent = (await call('call_api', { method: 'listAgents' })).value.find(a => a.id === id);
+  assert.ok(agent);
+  const saved = await call('call_api', { method: 'saveAgent', payload: { ...agent, permissions: 'readonly' } });
+  assert.equal(saved.ok, true, JSON.stringify(saved.error));
+}
+async function checkComplex() {
+  const members = [
+    ['Sonido', 'Composición de música y efectos de audio', 'Solo diseñas sonido.'],
+    ['Arsenal', 'Calcula la potencia de ataque de armas y flechas', 'Tus datos de referencia son cuatro espadas de 17 y dos flechas de 11. Suma el ataque. Etiqueta el total ATAQUE.'],
+    ['Balance', 'Combina los resultados anteriores para obtener el índice final de combate', 'Usa las dos entregas previas. Calcula el índice y muestra ATAQUE, DEFENSA e INDICE.'],
+    ['Fortaleza', 'Calcula la defensa de escudos y barreras', 'Tus datos de referencia son cinco escudos de 13 y tres barreras de 7. Suma la defensa. Etiqueta el total DEFENSA.'],
+  ];
+  const allowed = [];
+  for (const [name, description, instructions] of members) {
+    const scoped = process.argv.includes('--contexts') && ['Arsenal','Fortaleza'].includes(name);
+    const { id } = await call('create_agent', { name, description, model: 'codex-default',
+      instructions: (scoped ? 'Usa tus datos de referencia del contexto asignado.' : instructions) + ' Explica tu cálculo en una línea. Incluye resultado numérico en el resumen y en outputs del handoff. No uses archivos ni herramientas.' });
+    await readOnly(id);
+    if (scoped) {
+      const scope = name === 'Fortaleza' && !process.argv.includes('--flow-only') ? 'run' : 'project';
+      const stored = await call('team_context', { scope, agentId: id, text: instructions });
+      assert.equal(stored.contextText, instructions);
+    }
+    allowed.push(id);
+  }
+  const goal = 'Calcula el índice de combate. Primero obtén en paralelo los totales de ataque de armas y defensa de escudos, cada especialista tiene sus propios datos de referencia en sus instrucciones. Luego un tercer especialista combinará ambas entregas. Fórmula INDICE = 3 × ATAQUE + 2 × DEFENSA. Expón los dos totales y el índice en el resumen final. Solo texto. No uses herramientas ni archivos.';
+  const op = async (method, payload) => {
+    const response = await call('call_api', { method, payload });
+    assert.ok(response.ok, JSON.stringify(response.error));
+    return response.value;
+  };
+  async function checkResults(runId) {
+    const events = await op('subscribeRun', { runId, fromSeq: 1 });
+    await op('unsubscribeRun', { value: runId });
+    const output = (await call('run_records', { runId, limit: 100 })).records.filter(r => r.kind === 'result');
+    const final = events.find(e => e.type === 'supervisor.verified');
+    console.log('Revisión de ejecución', final?.met, final?.detail);
+    for (const record of output) {
+      console.log(record.agentId, record.summary, record.supervisor.status, record.supervisor.alerts.map(a => a.rule));
+      const expected = { arsenal: 90, fortaleza: 86, balance: 442 }[record.agentId];
+      assert.ok(expected);
+      assert.ok((record.summary + JSON.stringify(record.declared ?? {})).split(/[^0-9]+/).includes(String(expected)));
+      assert.equal(record.supervisor.status, 'reviewed');
+    }
+    assert.equal(final?.met, true);
+    assert.ok(!events.some(e => e.type === 'file.produced'));
+    return output;
+  }
+  const flow = { id: 'combate', name: 'Combate', schemaVersion: 1,
+    nodes: [
+      { id: 'entrada', kind: 'entry' },
+      { id: 'a', kind: 'agent', agentId: 'arsenal', task: 'Calcula solo ATAQUE con tus datos de referencia.' },
+      { id: 'd', kind: 'agent', agentId: 'fortaleza', task: 'Calcula solo DEFENSA con tus datos de referencia.' },
+      { id: 'b', kind: 'agent', agentId: 'balance', task: 'Con los dos valores previos calcula INDICE = 3 × ATAQUE + 2 × DEFENSA.' },
+      { id: 'salida', kind: 'output' },
+    ], edges: [['entrada','a'],['entrada','d'],['a','b'],['d','b'],['b','salida']].map(([from,to],i) => ({ id: 'e'+i, from, to })),
+  };
+  if (!process.argv.includes('--flow-only')) {
+    await call('team_start', { goal, allowed, mode: 'auto', parallel: 2, rounds: 2, tokens: 350000 });
+    let state;
+    for (let i = 0; i < 15; i++) {
+      state = await call('team_wait', { timeoutMs: 20000 });
+      if (!state.timedOut) break;
+    }
+    console.log('Chat', state.status, state.message.text, state.tokens, state.rounds.map(r => r.tasks.map(t => [t.agentId,t.dependsOn])));
+    const [one,two] = state.rounds;
+    assert.deepEqual(one?.tasks.map(t => t.agentId).sort(), ['arsenal','fortaleza']);
+    assert.equal((await checkResults(one.runId)).length, 2);
+    assert.deepEqual(two?.tasks.map(t => t.agentId), ['balance']);
+    assert.deepEqual([...two.tasks[0].dependsOn].sort(), one.tasks.map(t => t.id).sort());
+    assert.equal((await checkResults(two.runId)).length, 1);
+    assert.equal(state.status, 'completed');
+    for (const n of ['90','86','442']) assert.ok(state.message.text.split(/[^0-9]+/).includes(n));
+  }
+  if (process.argv.includes('--chat-only')) return;
+  if (process.argv.includes('--contexts') && !process.argv.includes('--flow-only')) {
+    assert.equal((await call('team_context', { scope: 'run', agentId: 'fortaleza' })).contextText, '');
+    await call('team_context', { scope: 'project', agentId: 'fortaleza', text: members[3][2] });
+  }
+  await op('saveDiagram', flow);
+  const { runId } = await op('startRun', { diagramId: flow.id, order: goal, maxTokens: 350000 });
+  let end;
+  for (let i = 0; i < 12; i++) {
+    end = await call('wait_run', { runId, timeoutMs: 20000 });
+    if (!end.timedOut) break;
+  }
+  console.log('Flujo', end.status, end.reason);
+  const output = await checkResults(runId);
+  assert.deepEqual(output.map(r => r.agentId).sort(), ['arsenal','balance','fortaleza']);
+  assert.equal(end.status, 'succeeded');
+}
+
+async function codexCheck(complex = false) {
+  await project('Calculo');
+  const settings = await call('call_api', { method: 'saveSettings', payload: {
+    schemaVersion: 2, engine: 'codex', authMode: 'claude-code', defaultModel: 'codex-default',
+    permissions: 'ask', maxParallel: 2, supervisorReview: true,
+  } });
+  assert.equal(settings.ok, true, JSON.stringify(settings.error));
+  if (complex) return checkComplex();
+  const { id } = await call('create_agent', {
+    name: 'Calculista', model: 'codex-default', description: 'Resuelve operaciones aritméticas en texto',
+    instructions: 'Resuelve la operación mentalmente. No uses herramientas ni archivos. Devuelve únicamente el número.',
+  });
+  await readOnly(id);
+  await call('team_start', { goal: 'Calcula 127 multiplicado por 43. El agente debe entregar solo el número en texto. No uses herramientas, ni leas ni escribas archivos. Es una tarea de un único paso. En tu resumen final incluye el resultado.', allowed: [id], mode: 'auto', parallel: 1, rounds: 1, tokens: 120000 });
+  let state;
+  for (let i = 0; i < 10; i++) {
+    state = await call('team_wait', { timeoutMs: 20000 });
+    if (!state.timedOut) break;
+  }
+  const round = state.rounds?.[0];
+  console.log('Resultado de Codex', state.status, state.message?.text, state.tokens, round?.verification);
+  if (round?.runId) {
+    const { records } = await call('run_records', { runId: round.runId });
+    const output = records.find(r => r.kind === 'result');
+    console.log('Entrega y revisión', output?.summary, output?.supervisor);
+    assert.equal(output?.summary.trim(), String(127 * 43));
+    assert.equal(output.supervisor.status, 'reviewed');
+    assert.equal(round.verification?.status, 'met');
+    assert.equal(records.some(r => r.kind === 'artifact'), false);
+  }
+  assert.ok(round?.runId);
+  assert.equal(state.status, 'completed');
+  assert.match(state.message.text, /5[ .,_]?461/);
+}
+
+try {
+  await ready();
+  const { tools } = await rpc('tools/list');
+  assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
+  assert.equal((await call('app_state')).screen, 'start');
+  if (process.argv.includes('--codex') || process.argv.includes('--complex')) {
+    await codexCheck(process.argv.includes('--complex'));
+  } else {
+  await call('studio_global');
+  await call('ui_wait', { text: 'Mi biblioteca' });
+  for (const name of ['Arte','Pruebas']) await call('create_agent', { name, description: 'Especialista en ' + name, instructions: 'Describe el resultado.' });
+  const published = await call('studio_publish');
+  assert.deepEqual(published.versions, [1]);
+  const allowed = published.resources.filter(r => r.kind === 'agents').map(r => r.id);
+  assert.equal(allowed.length, 2);
+  await assert.rejects(call('team_start', { goal: 'Fuera de proyecto', allowed }), /proyecto/);
+  const first = await project('Uno');
+  const config = { version: 1, context: 'Proyecto Uno', roles: [] };
+  assert.deepEqual((await call('studio_configure', { config })).config, config);
+  const scoped = { scope: 'project', agentId: allowed[0] };
+  await call('team_context', { ...scoped, text: 'Convención individual' });
+  assert.equal((await call('team_context', scoped)).contextText, 'Convención individual');
+  assert.equal((await call('team_context', { ...scoped, agentId: allowed[1] })).contextText, '');
+  assert.equal((await call('team_context', { ...scoped, replace: true, text: '' })).contextText, '');
+  await call('studio_copy', { id: allowed[0], kind: 'agents', global: false });
+  await call('ui_click', { name: 'Modo autónomo' });
+  await call('ui_wait', { text: 'Organizar equipo' });
+  assert.match(await call('ui_snapshot'), /Objetivo del equipo/);
+  await call('ui_click', { name: 'Cerrar espacio de trabajo' });
+  await call('team_start', { goal: 'Analiza dos opciones', allowed, parallel: 2 });
+  const approval = await call('team_wait');
+  assert.equal(approval.status, 'approval');
+  assert.equal(approval.rounds[0].tasks.length, 2);
+  await call('team_reply', { text: 'Comprueba también los límites' });
+  assert.equal((await call('team_wait')).status, 'approval');
+  await project('Dos');
+  assert.equal((await call('team_status')).status, 'idle');
+  assert.equal((await call('studio_overview')).config.context, '');
+  await call('studio_switch', { id: first });
+  await call('ui_wait', { text: 'Uno' });
+  assert.equal((await call('team_status')).id, approval.id);
+  await call('team_control', { action: 'approve' });
+  const done = await call('team_wait', { timeoutMs: 20000 });
+  assert.equal(done.status, 'completed', JSON.stringify(done));
+  assert.equal(done.rounds[0].verification.status, 'unverified');
+  const runId = done.rounds[0].runId;
+  const page = await call('run_records', { runId, limit: 1 });
+  assert.equal(page.next, 1);
+  for (const task of done.rounds[0].tasks) {
+    const { records } = await call('run_records', { runId, taskId: task.id });
+    const output = records.find(r => r.kind === 'result' && r.agentId === task.agentId);
+    assert.equal(output.status, 'succeeded');
+    assert.equal(output.supervisor.status, 'unreviewed');
+    assert.match(output.summary, /Analiza dos opciones/);
+    assert.match(output.summary, /Comprueba también los límites/);
+    assert.ok(records.every(r => r.taskId === task.id));
+  }
+  const full = await measure('call_api', { method: 'studio', payload: { action: 'team' } });
+  const compact = await measure('team_status', {});
+  assert.ok(compact < full);
+  await measure('run_records', { runId, limit: 1 });
+  const saved = await call('team_save', { name: 'Flujo local', global: false });
+  const diagramId = saved.resources.find(r => r.name === 'Flujo local' && r.local).id;
+  const replay = await call('call_api', { method: 'startRun', payload: { diagramId, order: 'Nueva entrada' } });
+  assert.equal(replay.ok, true, JSON.stringify(replay.error));
+  const rerun = replay.value.runId;
+  assert.equal((await call('wait_run', { runId: rerun })).status, 'succeeded');
+  const results = (await call('run_records', { runId: rerun })).records.filter(r => r.kind === 'result');
+  assert.equal(results.length, 2);
+  for (const result of results) {
+    assert.equal(result.summary, '[' + result.agentId + '] Nueva entrada');
+    assert.equal(result.supervisor.status, 'unreviewed');
+  }
+  await call('team_save', { name: 'Flujo compartido', global: true });
+  await call('create_agent', { name: 'Creador', description: 'Prueba de interacción', instructions: 'Consulta el estilo' });
+  await call('team_start', { goal: 'Prepara el borrador', mode: 'auto', allowed: ['creador'] });
+  const question = await call('team_wait', { timeoutMs: 12000 });
+  assert.equal(question.pending[0].text, '¿Qué estilo prefieres?');
+  await call('team_control', { action: 'pause' });
+  assert.equal((await call('team_status')).status, 'paused');
+  await call('team_control', { action: 'resume' });
+  await call('team_reply', { questionId: question.pending[0].questionId, text: 'Pixel art' });
+  const answered = await call('team_wait', { timeoutMs: 12000 });
+  assert.equal(answered.status, 'completed');
+  const transcript = (await call('run_records', { runId: answered.rounds[0].runId })).records;
+  assert.ok(transcript.some(r => r.kind === 'decision' && r.summary === 'Pixel art'));
+  assert.ok(transcript.some(r => r.kind === 'result' && r.summary === 'Borrador listo con el estilo elegido.'));
+  await call('team_start', { goal: 'Objetivo descartable', allowed });
+  assert.equal((await call('team_wait')).status, 'approval');
+  assert.equal((await call('team_control', { action: 'cancel' })).status, 'cancelled');
+  await call('studio_global');
+  assert.ok((await call('studio_overview')).resources.some(r => r.name === 'Flujo compartido'));
+  }
+  console.log('Avisos de la interfaz', await call('logs', { limit: 5 }));
+  console.log('Integración MCP correcta.');
+} finally {
+  if (child.exitCode === null) child.kill();
+  await exited;
+  await rm(root, { recursive: true, force: true, maxRetries: 6 });
+}

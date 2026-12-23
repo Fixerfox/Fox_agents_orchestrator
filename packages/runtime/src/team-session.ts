@@ -1,4 +1,4 @@
-import { plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent } from '@orquestador/core';
+import { plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 interface TeamPorts {
@@ -11,6 +11,43 @@ interface TeamPorts {
 
 const cost = (events: RunEvent[]) => events.reduce((n, e) => n + (e.type === 'agent.usage' || e.type === 'observer.usage' ? e.inputTokens + e.outputTokens : 0), 0);
 
+function projectRound(round: TeamRound, events: RunEvent[]) {
+  round.records = recordsOf(events);
+  round.media = events.filter((e): e is Extract<RunEvent, { type: 'file.produced' | 'tool.media' }> => e.type === 'file.produced' || e.type === 'tool.media');
+  const activity: NonNullable<TeamRound['activity']> = {};
+  for (const e of events) {
+    if (!('nodeId' in e) || !e.nodeId || !round.tasks.some(t => t.id === e.nodeId)) continue;
+    const state = activity[e.nodeId] ??= { stage: 'waiting', tokens: 0, attempt: 0, recent: [] as string[] };
+    const note = (text: string) => {
+      state.recent.push(redactString(text.slice(0, 180)));
+      if (state.recent.length > 4) state.recent.shift();
+    };
+    switch (e.type) {
+      case 'agent.request': state.stage = e.kind === 'verify' ? 'checking' : 'working'; state.attempt = e.attempt; break;
+      case 'agent.usage': state.tokens += e.inputTokens + e.outputTokens; break;
+      case 'agent.question': state.stage = 'question'; break;
+      case 'agent.answer': state.stage = 'working'; break;
+      case 'file.produced': note('Archivo · ' + e.path); break;
+      case 'tool.called': state.stage = 'tool'; note('Herramienta · ' + e.tool); break;
+      case 'tool.result': state.stage = 'working'; note((e.ok ? 'Correcto · ' : 'Error · ') + e.tool); break;
+      case 'check.result': note((e.ok ? 'Prueba superada · ' : 'Prueba fallida · ') + e.label); break;
+      case 'supervisor.reviewing': state.stage = 'reviewing'; break;
+      case 'node.finished': state.stage = e.status; break;
+    }
+  }
+  round.activity = activity;
+  const verified = events.find(e => e.type === 'supervisor.verified');
+  if (verified) {
+    round.verification = {
+      seq: verified.seq, status: verified.met ? 'met' : 'unmet', detail: redactString(verified.detail),
+      ...(verified.forPerson ? { forPerson: redactString(verified.forPerson) } : {}),
+    };
+  } else if (events.some(e => e.type === 'run.finished')) {
+    const skipped = events.find(e => e.type === 'supervisor.alert' && !e.nodeId && e.rule === 'unchecked');
+    round.verification = { status: 'unverified', detail: skipped?.type === 'supervisor.alert' ? redactString(skipped.detail) : '' };
+  }
+}
+
 /** Una conversación por proyecto. El proceso principal sigue trabajando al cambiar de pantalla. */
 export class TeamSession {
   readonly chat: TeamChat;
@@ -19,12 +56,18 @@ export class TeamSession {
   private catalog = '';
   private launching = false;
 
-  constructor(private readonly ports: TeamPorts, id: string, goal: string, limits: TeamLimits) {
-    this.chat = { schemaVersion: 1, id, goal: redactString(goal), limits, messages: [{ by: 'user', text: redactString(goal) }], rounds: [], status: 'planning', tokens: 0 };
+  constructor(private readonly ports: TeamPorts, id: string, goal: string, limits: TeamLimits, contexts: [string, string][] = []) {
+    this.chat = { schemaVersion: 1, id, contexts, goal: redactString(goal), limits, messages: [{ by: 'user', text: redactString(goal) }], rounds: [], status: 'planning', tokens: 0 };
   }
 
   get active() { return !['blocked','cancelled','completed'].includes(this.chat.status); }
   get run() { return this.chat.rounds.at(-1)?.runId; }
+
+  async changeContexts(contexts: [string, string][]) {
+    if (!['approval','question'].includes(this.chat.status)) throw new Error('Espera a una pregunta o aprobación.');
+    this.chat.contexts = contexts;
+    await this.persist();
+  }
 
   private persist() {
     const copy = structuredClone(this.chat);
@@ -48,7 +91,7 @@ export class TeamSession {
     if (chat.messages.length >= 50 || chat.tokens >= chat.limits.tokens) throw new Error('Límite de conversación o tokens alcanzado.');
     const agents = (await this.ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
     if (!agents.length) throw new Error('Selecciona al menos un agente disponible.');
-    const context = await this.ports.context();
+    const context = [await this.ports.context(), new Map(chat.contexts).get('*')].filter(Boolean).join('\n\n');
     this.catalog = JSON.stringify(agents);
     this.abort.signal.throwIfAborted();
     const response = await this.ports.decide(plannerInput(chat, agents, context), this.abort.signal);
@@ -77,20 +120,29 @@ export class TeamSession {
       const current = (await ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
       if (this.catalog !== JSON.stringify(current)) throw new Error('El equipo o sus permisos han cambiado. Revisa el plan.');
       const diagram = teamDiagram(chat.id + '-' + chat.rounds.length, 'Equipo · tanda ' + chat.rounds.length, chat.rounds, round);
-      const order = [chat.goal, ...chat.messages.slice(1).filter(m => m.by === 'user').map(m => m.text)].join('\n').slice(0, 18000);
-      const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal);
+      const context = chat.messages.filter(m => m.by === 'user').map(m => m.text).join('\n').slice(0, 18000);
+      const order = [
+        'Entrega parcial. Evalúa solo las tareas de esta tanda. El coordinador comprobará el objetivo global.',
+        ...round.tasks.map(t => t.id + ' · ' + t.task),
+        'Contexto general del usuario para orientar el trabajo:', context,
+      ].join('\n');
+      const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal, chat.contexts);
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }
       await this.persist();
       await ports.runs.settled(runId);
       const events = await this.events(runId);
-      round.records = recordsOf(events);
+      projectRound(round, events);
       chat.tokens += cost(events);
       const end = events.find(e => e.type === 'run.finished');
       round.status = end?.status ?? 'interrupted';
       if (this.abort.signal.aborted) return await this.persist();
-      if (round.status !== 'succeeded') throw new Error('La tanda no terminó correctamente. Consulta la ejecución antes de continuar.');
+      if (end?.reason) round.reason = redactString(end.reason);
+      if (round.status !== 'succeeded' || round.verification?.status === 'unmet') {
+        const reason = round.verification?.detail || round.reason || 'Consulta la ejecución antes de continuar.';
+        throw new Error('La tanda no terminó correctamente. ' + reason);
+      }
       await this.plan();
     } finally { this.launching = false; }
   }
@@ -107,7 +159,7 @@ export class TeamSession {
     const round = chat.rounds.at(-1);
     if (!round?.runId || !['running','paused'].includes(chat.status)) return { chat, pending: [] };
     const events = await this.events(round.runId);
-    round.records = recordsOf(events);
+    projectRound(round, events);
     chat.tokens += cost(events);
     return { chat, pending: events.some(e => e.type === 'run.finished') ? [] : this.ports.runs.pending(round.runId) };
   }

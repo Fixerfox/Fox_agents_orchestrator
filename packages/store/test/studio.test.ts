@@ -70,3 +70,15 @@ it('[R115.2] conserva los archivos de contexto de la versión elegida', async ()
   await studio.copy(project,'contexts','art',false);
   expect(await fs.readFile(join(project.paths.root,value),'utf8')).toBe('original');
 });
+
+it('[R123.2] el contexto personal del proyecto solo llega al destinatario, incluso al reabrir', async () => {
+  await project.saveAgent({ ...agent, id: 'dev' });
+  await studio.setProjectContext(project, undefined, 'Convención general');
+  await studio.setProjectContext(project, 'design', 'Usa centímetros');
+  const reopened = await ProjectStore.open(project.paths.root);
+  await studio.configure(reopened);
+  const agents = await reopened.runtimeAgents();
+  expect(agents.every(a => a.instructions.includes('Convención general'))).toBe(true);
+  expect(agents.filter(a => a.instructions.includes('Usa centímetros')).map(a => a.id)).toEqual(['design']);
+  expect((await global.runtimeAgents())[0]?.instructions).toBe('Diseña');
+});

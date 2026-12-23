@@ -116,6 +116,7 @@ export class ProjectStore {
 
   private inherited: ProjectStore | undefined;
   baseContext = '';
+  agentContexts = new Map<string, string>();
   roles = new Map<string, string>();
 
   inherit(source: ProjectStore | undefined) {
@@ -132,7 +133,7 @@ export class ProjectStore {
       const replacement = this.roles.get(a.id);
       const selected = replacement ? agents.find(v => v.id === replacement) : a;
       if (!selected) throw new StoreError('invalid', 'Falta el agente asignado al rol ' + a.name);
-      return { ...selected, id: a.id, instructions: [this.baseContext, selected.instructions].filter(Boolean).join('\n\n') };
+      return { ...selected, id: a.id, instructions: [this.baseContext, this.agentContexts.get(a.id), selected.instructions].filter(Boolean).join('\n\n') };
     });
   }
 

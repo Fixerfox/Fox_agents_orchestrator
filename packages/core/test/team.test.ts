@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inheritedRecords, handoffOf, plannerInput, recordContext, recordsOf, teamDiagram, teamPlan, validateDiagram, type RunEvent, type TeamAgent, type TeamChat } from '../src';
+import { MockAgent, MockDecider, Orchestrator, inheritedRecords, handoffOf, plannerInput, recordContext, recordsOf, teamDiagram, teamPlan, validateDiagram, type RunEvent, type TeamAgent, type TeamChat } from '../src';
 
 const agents: TeamAgent[] = ['a','b'].map(id => ({ id, name: id, description: '', permission: id === 'a' ? 'readonly' : 'auto', skills: [] }));
 function conversation(): TeamChat {
@@ -62,4 +62,33 @@ it('[R120.2] convierte dos tandas paralelas en flujo válido sin respuestas', ()
   expect(validateDiagram(diagram)).toEqual([]);
   expect(diagram.nodes).toHaveLength(6);
   expect(JSON.stringify(diagram)).not.toContain('Pregunta a arte');
+});
+
+it('[R122.5] el flujo exportado y el chat combinan los mismos dos resultados sin convocar al especialista ajeno', async () => {
+  const chat = conversation();
+  const members: TeamAgent[] = ['sonido','arsenal','fortaleza','balance'].map(id => ({ id, name: id, description: '', permission: 'readonly', skills: [] }));
+  chat.limits.allowed = members.map(m => m.id);
+  const propose = (tasks: unknown[]) => teamPlan({ action: 'work', message: 'Plan', tasks }, chat, members).tasks;
+  const adapter = new MockAgent({
+    arsenal: { latencyMs: 20, output: 'ATAQUE=90' },
+    fortaleza: { latencyMs: 20, output: 'DEFENSA=86' },
+    balance: { output: req => {
+      const data = [req.task, req.input.text].join(' ');
+      return String(3 * Number(/ATAQUE=(\d+)/.exec(data)?.[1]) + 2 * Number(/DEFENSA=(\d+)/.exec(data)?.[1]));
+    } },
+  });
+  const orch = new Orchestrator({ getAdapter: () => adapter, decider: new MockDecider() });
+  const run = async (tasks: ReturnType<typeof propose>) => {
+    const round = { status: 'running', tasks, records: [] };
+    const result = await orch.start(teamDiagram('wave','Tanda',chat.rounds,round), 'Calcula').result;
+    chat.rounds.push({ ...round, runId: result.runId, status: result.status, records: recordsOf(result.events) });
+    return result;
+  };
+  await run(propose([{ agentId: 'arsenal', task: 'Ataque' }, { agentId: 'fortaleza', task: 'Defensa' }]));
+  const synthesized = await run(propose([{ agentId: 'balance', task: 'Combina', dependsOn: ['t1','t2'] }]));
+  const flow = await orch.start(teamDiagram('replay','Combate',chat.rounds), 'Calcula').result;
+  expect(adapter.maxActive).toBe(2);
+  expect(adapter.callsOf('sonido')).toHaveLength(0);
+  expect(synthesized.output?.text).toBe('442');
+  expect(flow.output?.text).toBe('442');
 });

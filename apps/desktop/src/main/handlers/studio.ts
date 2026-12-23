@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { askOnce, extractJson } from '@orquestador/claude';
-import { effectivePermission, recordsOf, teamDiagram, TEAM_PLANNER, type TeamAgent } from '@orquestador/core';
+import { containsSecrets, modelFor, effectivePermission, recordsOf, teamDiagram, TEAM_PLANNER, type TeamAgent } from '@orquestador/core';
 import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { TeamSession } from '@orquestador/runtime';
 import { projectKey, publishDiagram, StoreError } from '@orquestador/store';
@@ -12,15 +12,25 @@ function count(h: HandlerState) {
   return running + (h.runs?.queued().length ?? 0) + (h.team?.active && !running ? 1 : 0);
 }
 
+async function profiles(h: HandlerState): Promise<TeamAgent[]> {
+  const { engine, defaultModel } = h.settings;
+  return (await requireStore(h).runtimeAgents()).map(a => ({
+    id: a.id, name: a.name, description: a.description.slice(0, 500), permission: effectivePermission(a, h.settings), skills: a.skillIds,
+    engine, model: engine === 'simulated' ? 'simulated' : modelFor(engine, a.model, defaultModel),
+    mcp: a.mcpIds ?? [], icon: a.icon, tone: a.tone,
+  }));
+}
+
 function start(h: HandlerState, req: Extract<StudioRequest, { action: 'start' }>) {
   const studio = h.deps.studio!;
   const store = requireStore(h);
   const runs = requireRuns(h);
   const settings = h.settings;
   const query = activeQuery(h);
-  const agents = async (): Promise<TeamAgent[]> => (await store.runtimeAgents()).map(a => ({
-    id: a.id, name: a.name, description: a.description, permission: effectivePermission(a, h.settings), skills: a.skillIds,
-  }));
+  const agents = () => profiles(h);
+  if (h.nextContexts?.some(([id]) => id !== '*' && !req.limits.allowed.includes(id))) {
+    throw new StoreError('invalid', 'Hay contexto preparado para un agente no seleccionado. Inclúyelo o borra su contexto de encargo.');
+  }
   const session = new TeamSession({
     runs, agents, context: async () => store.baseContext,
     save: chat => studio.saveChat(store, chat),
@@ -40,9 +50,33 @@ function start(h: HandlerState, req: Extract<StudioRequest, { action: 'start' }>
         return { proposal: extractJson(reply.text), tokens: (reply.usage?.inputTokens ?? 0) + (reply.usage?.outputTokens ?? 0) };
       } catch (e) { throw new Error(scrubPaths(e instanceof Error ? e.message : 'Error del planificador', h.root), { cause: e }); }
     },
-  }, 'chat-' + randomUUID(), req.goal, req.limits);
+  }, 'chat-' + randomUUID(), req.goal, req.limits, h.nextContexts);
+  delete h.nextContexts;
   h.team = session;
   session.start();
+}
+
+async function context(h: HandlerState, req: Extract<StudioRequest, { action: 'context' }>) {
+  const store = requireStore(h);
+  const target = req.agentId ?? '*';
+  if (req.agentId && !await store.agents.exists(req.agentId)) throw new StoreError('invalid', 'Agente no disponible.');
+  if (req.chatId && (!h.team?.active || h.team.chat.id !== req.chatId)) throw new StoreError('invalid', 'La conversación ha cambiado.');
+  const session = req.chatId ? h.team : undefined;
+  if (session && req.agentId && !session.chat.limits.allowed.includes(req.agentId)) throw new StoreError('invalid', 'Agente ajeno al equipo.');
+  const notes = new Map(session ? session.chat.contexts : h.nextContexts);
+  const previous = req.scope === 'project' ? (req.agentId ? store.agentContexts.get(target) : store.baseContext) : notes.get(target);
+  if (req.text === undefined) return previous ?? '';
+  const text = [req.replace ? '' : previous, req.text.trim()].filter(Boolean).join('\n\n');
+  if (text.length > 12000 || containsSecrets(text)) throw new StoreError('invalid', 'El contexto contiene posibles secretos o supera 12.000 caracteres.');
+  if (req.scope === 'project') {
+    await h.deps.studio!.setProjectContext(store, req.agentId, text);
+  } else {
+    if (text) notes.set(target, text);
+    else notes.delete(target);
+    if (session) await session.changeContexts([...notes]);
+    else h.nextContexts = [...notes];
+  }
+  return text;
 }
 
 /** Cada servicio conserva su propio estado incluso si se abre otra carpeta [R114.2]. */
@@ -111,6 +145,7 @@ export class Workspaces {
       if (!h.global) data.config = await studio.configure(h.store);
       data.versions = await studio.versions();
       data.resources = await studio.resources(h.store);
+      if (!h.global) data.profiles = await profiles(h);
     }
     return data;
   }
@@ -137,6 +172,7 @@ export class Workspaces {
       return this.overview(true);
     }
     const view: StudioView = { projects: [], global: false };
+    if (req.action === 'context') return { ...view, contextText: await context(h, req) };
     if (req.action === 'records') {
       const { backlog, unsubscribe } = await requireRuns(h).subscribe(req.id, 1, () => undefined);
       unsubscribe();

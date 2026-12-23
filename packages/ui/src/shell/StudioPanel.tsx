@@ -34,6 +34,10 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch }: {
   const call: StudioCall = async request => {
     const res = await api.studio(request);
     if (!res.ok) { fail(res.error.message); return; }
+    if (request.action === 'context' && request.scope === 'project' && !request.agentId && request.text !== undefined) {
+      const context = res.value.contextText;
+      if (context !== undefined) change(current => current && { ...current, context });
+    }
     return res.value;
   };
   const refresh = (data: StudioView) => { set(data); change(data.config); };
@@ -105,7 +109,7 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch }: {
           }}>{r.local ? 'Copiar a global' : 'Crear variante local'}</button>}
         </div>)}
       </> : view.global ? <p>Elige un proyecto en la pestaña Proyectos para ejecutar el equipo.</p> :
-        <TeamPanel call={call} agents={agents} onRun={onRun} notify={notify} />}
+        <TeamPanel api={api} call={call} agents={view.profiles ?? agents} onRun={onRun} notify={notify} />}
     </div>
   </dialog>;
 }

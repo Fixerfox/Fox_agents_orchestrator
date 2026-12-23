@@ -84,6 +84,7 @@ export const UNHANDLED = Symbol('unhandled');
 export interface HandlerState {
   team?: import('@orquestador/runtime').TeamSession;
   global?: boolean;
+  nextContexts?: [string, string][];
   readonly deps: DesktopDeps;
   store: ProjectStore | undefined;
   root: string | undefined;

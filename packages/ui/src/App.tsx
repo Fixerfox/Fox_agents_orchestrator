@@ -13,32 +13,27 @@ export function App(props: AppProps) {
 
 function Shell(props: AppProps) {
   const app = useApp(props);
-  if (app.project === undefined)
-    return (
-      <>
-        <AppTestBridge app={app} test={props.test} />
-        <StartView app={app} />
-      </>
-    );
-  return (
-    <div className="orq-app orq-shell">
-      <AppTestBridge app={app} test={props.test} />
-      <AppNav app={app} />
-      <div className="orq-shell__main">
-        <AppToolbar app={app} />
-        <ErrorBoundary>
-          <AppRunModal app={app} />
-        </ErrorBoundary>
-        <AppAlert app={app} />
-        <div className="orq-shell__work">
+  return <>
+    <AppTestBridge app={app} test={props.test} />
+    {app.project === undefined ? <StartView app={app} /> : (
+      <div className="orq-app orq-shell">
+        <AppNav app={app} />
+        <div className="orq-shell__main">
+          <AppToolbar app={app} />
           <ErrorBoundary>
-            <AppSections app={app} />
+            <AppRunModal app={app} />
           </ErrorBoundary>
-          <AssistantDock app={app} />
+          <AppAlert app={app} />
+          <div className="orq-shell__work">
+            <ErrorBoundary>
+              <AppSections app={app} />
+            </ErrorBoundary>
+            <AssistantDock app={app} />
+          </div>
+          <TerminalDock app={app} />
         </div>
-        <TerminalDock app={app} />
+        <AppDialogs app={app} />
       </div>
-      <AppDialogs app={app} />
-    </div>
-  );
+    )}
+  </>;
 }

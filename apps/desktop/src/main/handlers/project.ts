@@ -129,6 +129,7 @@ export async function handleProject(h: HandlerState, channel: string, arg: unkno
     case CHANNELS.closeProject: {
       if (h.team?.active) h.team.control('cancel');
       delete h.team;
+      delete h.nextContexts;
       delete h.global;
       h.runs?.cancelAll();
       disposeHandlers(h);

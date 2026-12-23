@@ -16,6 +16,10 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [124](124-chat-visual.md) | Agentes y entregas visuales en el chat | M23 | Implementada |
+| [123](123-contexto-chat.md) | Contexto dirigido desde el chat | M23 | Implementada |
+| [122](122-supervisor-equipos.md) | Mensajes del supervisor en diagramas y chat | M23 | Implementada |
+| [121](121-mcp-equipos.md) | Pruebas MCP de proyectos y equipos | M23 | Implementada |
 | [120](120-equipo-en-vivo.md) | Equipo en vivo y reutilización | M23 | Implementada |
 | [119](119-delegacion.md) | Delegación y comunicación | M23 | Implementada |
 | [118](118-chat-autonomo.md) | Chat de orquestación | M23 | Implementada |

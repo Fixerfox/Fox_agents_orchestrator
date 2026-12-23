@@ -39,3 +39,17 @@ Cada tanda tiene su propia ejecución. **Abrir ejecución** permite ver los even
 El coordinador recibe una selección acotada de registros. Puede encargar la consulta a Animación y devolver el resultado al solicitante en otra tarea. Las ramas paralelas comparten resultados tras cerrar la tanda. Los registros completos se reconstruyen a partir de los eventos de la ejecución. Para convertir una decisión en memoria permanente se mantiene la revisión de memoria del proyecto.
 
 La interfaz recupera la última conversación de cada proyecto. Tras reiniciar la aplicación, una conversación interrumpida queda detenida. Las ejecuciones permanecen en el historial. Al guardar como flujo se conservan las tareas y el orden por tandas, con todas las tareas de una tanda anterior como predecesoras. Revisa las instrucciones antes de compartirlas, porque pueden contener detalles del proyecto.
+
+## Contexto desde la conversación
+
+Escribe «Guarda contexto para el proyecto para Diseño: usa centímetros» o pulsa **Contexto**. Revisa la duración, el destinatario y el texto antes de confirmar. Si el mensaje es ambiguo, elige el agente en el selector. Puedes consultar, añadir, sustituir o borrar las notas.
+
+- **Proyecto** conserva la nota para futuras tareas tanto en chat como en diagrama. El contexto general también se edita en Biblioteca y roles.
+- **Ejecución** se aplica al siguiente equipo o a las siguientes intervenciones de la conversación en espera de aprobación o respuesta. No modifica tareas ya iniciadas ni se copia como contexto al guardar el flujo.
+- **Todos** incluye al coordinador. Una nota dirigida se entrega al especialista seleccionado. Su respuesta y los archivos que produzca pueden compartir información con el resto del equipo. Evita guardar secretos.
+
+## Seguimiento y entregas
+
+Antes de aprobar, revisa quién ejecutará cada tarea, su modelo y permisos. En **Equipo en vivo** abre una tarea para consultar sus acciones, resultados y mensajes del supervisor. Las alertas de un intento y la verificación de toda la tanda se muestran por separado. Una comprobación no disponible no equivale a una aprobación.
+
+Las imágenes comunicadas por las herramientas o registradas como archivos de salida aparecen en la galería del chat. Pulsa una miniatura para ampliarla. Escribir una ruta en un mensaje no concede acceso a ese archivo.

@@ -293,3 +293,14 @@ describe('SPEC-075 · calibración', () => {
     expect(caseAgrees({ person: { verdict: 'confirmed' } }, { ok: false, severity: 'low' })).toBe(true);
   });
 });
+
+it('[R122.6] la verificación final se recupera de una respuesta ilegible sin duplicar la entrega', async () => {
+  let count = 0;
+  const { go } = rig({ a: { output: 'Listo' } }, { verifyRun: async () => {
+    if (++count === 1) throw new Error('Respuesta ilegible');
+    return { met: true, missing: '' };
+  } });
+  const result = await go(chain(['a']));
+  expect(count).toBe(2);
+  expect(result.events.filter(e => e.type === 'supervisor.verified')).toMatchObject([{ met: true }]);
+});

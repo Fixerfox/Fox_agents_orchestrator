@@ -1,3 +1,4 @@
+import { checkSaved, studioTools } from './studio';
 import { ASSISTANT_TOOLS, CHANNELS, type ApiResult, type InvokeMethod } from '@orquestador/editor';
 import type { TestTool, ToolParam, ToolResult } from './protocol';
 
@@ -74,6 +75,7 @@ export function testTools(host: TestHost): TestTool[] {
       description: 'Abre el proyecto de una carpeta (o lo crea, con create) como los botones de la pantalla de inicio. Usa una carpeta de pruebas, no un proyecto real.',
       params: { path: str('Ruta absoluta de la carpeta'), create: bool('Crear el proyecto en esa carpeta') },
       run: async (args) => {
+        await checkSaved(host);
         host.queueDialog([String(args['path'])]);
         return text(await host.renderer('open_project', { create: args['create'] === true }, UI_TIMEOUT_MS));
       },
@@ -118,7 +120,7 @@ export function testTools(host: TestHost): TestTool[] {
       },
     },
   ];
-  return [...tools, ...app];
+  return [...tools, ...studioTools(host), ...app];
 }
 
 interface RunRow {

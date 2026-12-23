@@ -22,7 +22,7 @@ dialog.orq-studio {
 .orq-studio p { color: var(--text2); white-space: pre-wrap; overflow-wrap: anywhere }
 .orq-studio [role=alert], .orq-studio [role=status] { padding: 8px 26px; background: var(--raised); color: var(--accent) }
 .orq-studio-actions { margin: 14px 0 }
-.orq-space-row span { flex: 1; overflow-wrap: anywhere }
+.orq-space-row > span { flex: 1; overflow-wrap: anywhere }
 .orq-studio :is(input:not([type=checkbox],[type=radio]),select,textarea) { padding: 8px; background: var(--bg-deep); border: 1px solid var(--ctrl-border); color: var(--text); border-radius: 7px; max-width: 100% }
 .orq-studio input[type=number] { width: 98px }
 .orq-studio textarea { display: block; width: 100%; min-height: 120px; resize: vertical; font: inherit; margin: 12px 0 }
@@ -36,3 +36,18 @@ dialog.orq-studio {
 .orq-records { overflow-wrap: anywhere; max-height: 360px; overflow-y: auto }
 .orq-records summary { cursor: pointer; padding: 6px }
 .orq-records pre { font-size: 12px; white-space: pre-wrap; user-select: text }
+
+.orq-team-review { border-left: 3px solid var(--ctrl-border); padding: 8px 12px; margin-block: 10px; background: var(--bg-deep); border-radius: 6px }
+.orq-team-review[data-state=met], .orq-team-review[data-state=reviewed] { border-color: var(--accent) }
+.orq-team-review[data-state=warning], .orq-team-review[data-state=unmet] { border-color: var(--warn, var(--text2)) }
+.orq-team-review p { margin: 4px 0 8px; user-select: text }
+.orq-team-review summary { cursor: pointer }
+
+.orq-team-identity { display: flex; align-items: center; gap: 10px; min-width: 0 }
+.orq-team-identity strong, .orq-team-identity small, .orq-team-description { display: block }
+.orq-team-description, .orq-team-identity small, .orq-team-task .orq-team-identity small { font-size: 12px; color: var(--text2); line-height: 1.5 }
+.orq-team-description { margin-top: 6px }
+.orq-team-task > button { gap: 9px }
+.orq-team-task > button[aria-expanded=true] { background: var(--raised) }
+.orq-team-task ol { padding-left: 24px; overflow-wrap: anywhere }
+.orq-team-grid .orq-space-row { padding-inline: 8px }

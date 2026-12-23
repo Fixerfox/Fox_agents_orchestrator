@@ -133,6 +133,7 @@ describe('SPEC-082 · el puente en la interfaz', () => {
     expect((await ask('app_state')).result).toMatchObject({ screen: 'start', project: null });
     expect(await ask('open_project', { create: true })).toMatchObject({ ok: true, result: { opened: 'Proyecto de prueba' } });
     await waitFor(async () => expect(((await ask('app_state')).result as { screen: string }).screen).not.toBe('start'));
+    expect(bridge.ready).toHaveBeenCalledTimes(1);
     const created = await ask('app:create_agent', { name: 'Escritor', description: 'Escribe', instructions: 'Escribe bien' });
     expect(created.ok).toBe(true);
     expect((await ask('app:list_agents')).result).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Escritor' })]));

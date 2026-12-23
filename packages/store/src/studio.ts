@@ -124,7 +124,23 @@ export class Studio {
     store.inherit(source);
     store.roles = new Map(config.roles);
     store.baseContext = config.context;
+    store.agentContexts = new Map(await read<[string,string][]>(this.path(store, 'agent-contexts.json'), []));
     return { version: config.version, context: config.context, roles: config.roles };
+  }
+
+  async setProjectContext(store: ProjectStore, agentId: string | undefined, text: string) {
+    if (containsSecrets(text) || text.length > 12000) throw invalid('El contexto contiene posibles secretos o es demasiado largo.');
+    if (!agentId) {
+      const current = await this.configure(store);
+      await this.configure(store, { ...current, context: text });
+      return;
+    }
+    if (!await store.agents.exists(agentId)) throw invalid('Agente no disponible.');
+    const next = new Map(store.agentContexts);
+    if (text) next.set(agentId, text);
+    else next.delete(agentId);
+    await atomicWrite(this.path(store, 'agent-contexts.json'), JSON.stringify([...next]));
+    store.agentContexts = next;
   }
 
   async resources(store: ProjectStore) {

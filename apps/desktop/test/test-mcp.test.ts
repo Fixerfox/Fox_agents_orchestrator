@@ -1,3 +1,4 @@
+import { testProfile } from '../src/main/test-mcp/mode';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -166,7 +167,7 @@ describe('SPEC-082 · herramientas', () => {
     const order: string[] = [];
     const { tools, queued } = fakeHost({ queueDialog: (p) => void order.push(`queue:${p.join(',')}`), renderer: async (tool, args) => (order.push(`${tool}:${JSON.stringify(args)}`), { opened: 'P' }) });
     expect(await call(tools, 'open_project', { path: 'C:/pruebas/p1', create: true })).toEqual({ text: { opened: 'P' } });
-    expect(order).toEqual(['queue:C:/pruebas/p1', 'open_project:{"create":true}']);
+    expect(order).toEqual(['app_state:{}', 'queue:C:/pruebas/p1', 'open_project:{"create":true}']);
     const q = fakeHost();
     await call(q.tools, 'queue_dialog', { paths: [] });
     expect(q.queued).toEqual([[]]);
@@ -281,5 +282,52 @@ describe('SPEC-082 · desarrollo', () => {
     const doc = join(__dirname, '../../../docs/07-modo-prueba.md');
     expect(existsSync(doc)).toBe(true);
     expect(readFileSync(doc, 'utf8')).toContain('claude mcp add --transport http');
+  });
+});
+
+describe('SPEC-121 · proyectos y equipos por MCP', () => {
+  it('[R121.1] protege diagramas pendientes y recarga tras cambiar de ámbito', async () => {
+    const reload = vi.fn(async () => undefined);
+    const dirty = fakeHost({ renderer: async () => ({ dirty: true }), reload });
+    await expect(call(dirty.tools, 'studio_global')).rejects.toThrow(/Guarda/);
+    await expect(call(dirty.tools, 'open_project', { path: 'otro' })).rejects.toThrow(/Guarda/);
+    expect(dirty.queued).toHaveLength(0);
+    expect(dirty.invoked).toHaveLength(0);
+    const invoked: unknown[] = [];
+    const { tools } = fakeHost({ reload, invoke: async (channel, arg) => {
+      invoked.push([channel, arg]);
+      return { ok: true, value: { projects: [] } };
+    } });
+    await call(tools, 'studio_switch', { id: 'uno' });
+    expect(invoked).toEqual([[CHANNELS.studio, { action: 'switch', id: 'uno' }]]);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('[R121.2] solicita aprobación por defecto, acota la espera y para al cambiar de chat', async () => {
+    let id = 'a';
+    const invoke = async () => ({ ok: true as const, value: { chat: { id, status: 'running', messages: [], rounds: [{ records: [1,2] }] } } });
+    const first = fakeHost({ invoke });
+    expect(await call(first.tools, 'team_wait', { timeoutMs: 1 })).toMatchObject({ text: { timedOut: true, rounds: [{ recordCount: 2 }] } });
+    const second = fakeHost({ invoke, sleep: async () => { id = 'b'; } });
+    expect(await call(second.tools, 'team_wait')).toEqual({ text: { status: 'changed' } });
+    const start = vi.fn(invoke);
+    await call(fakeHost({ invoke: start }).tools, 'team_start', { goal: 'Prueba', allowed: ['dev'] });
+    expect(start).toHaveBeenCalledWith(CHANNELS.studio, expect.objectContaining({ action: 'start', limits: expect.objectContaining({ mode: 'assisted', allowed: ['dev'] }) }));
+  });
+
+  it('[R121.3] filtra antes de paginar y rechaza acciones o argumentos ajenos', async () => {
+    const { tools } = fakeHost({ invoke: async () => ({ ok: true, value: { records: [{ taskId: 'b' }, { taskId: 'a', seq: 2 }, { taskId: 'a', seq: 3 }] } }) });
+    expect(await call(tools, 'run_records', { runId: 'run', taskId: 'a', limit: 1 })).toEqual({ text: { total: 2, next: 1, records: [{ taskId: 'a', seq: 2 }] } });
+    await expect(call(tools, 'team_control', { action: 'publish' })).rejects.toThrow();
+    await expect(call(tools, 'run_records', { runId: 'run', limit: -1 })).rejects.toThrow();
+    expect(await handleMcp(rpc('tools/call', { name: 'team_status', arguments: { constructor: true } }), tools)).toHaveProperty('error');
+  });
+
+  it('[R121.4] el perfil de integración no admite rutas y el servidor espera la interfaz', () => {
+    const id = 'a'.repeat(32);
+    expect(testProfile(['--test-mcp-profile=' + id])).toBe('orq-test-' + id);
+    expect(() => testProfile(['--test-mcp-profile=../real'])).toThrow();
+    const main = readFileSync(join(__dirname, '../src/main/main.ts'), 'utf8');
+    expect(main).toMatch(/await bridge.nextReady\(60_000\);[^]*await startTestServer/);
   });
 });

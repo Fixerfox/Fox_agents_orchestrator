@@ -1,4 +1,4 @@
-import type { PendingQuestion, TeamChat, TeamLimits, WorkRecord } from '@orquestador/core';
+import type { PendingQuestion, TeamAgent, TeamChat, TeamLimits, WorkRecord } from '@orquestador/core';
 import { isObject, safeId, UNHANDLED, type RequestCheck } from './check';
 import { CHANNELS } from './contract';
 
@@ -13,12 +13,15 @@ export interface StudioView {
   chat?: TeamChat | null;
   pending?: PendingQuestion[];
   records?: WorkRecord[];
+  contextText?: string;
+  profiles?: TeamAgent[];
 }
 export type StudioRequest =
   | { action: 'overview' | 'global' | 'publish' | 'team' | 'approve' | 'pause' | 'resume' | 'cancel' }
   | { action: 'switch' | 'records'; id: string }
   | { action: 'configure'; config: StudioConfig }
   | { action: 'copy'; id: string; kind: Resource; global: boolean }
+  | { action: 'context'; scope: 'project' | 'run'; agentId?: string; chatId?: string; text?: string; replace?: boolean }
   | { action: 'start'; goal: string; limits: TeamLimits }
   | { action: 'save'; name: string; global: boolean }
   | { action: 'reply'; text: string; questionId?: string };
@@ -35,6 +38,14 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
   switch (op) {
     case 'overview': case 'global': case 'publish': case 'team': case 'approve': case 'pause': case 'resume': case 'cancel': keys(); break;
     case 'switch': case 'records': keys('id'); checkId(value.id); break;
+    case 'context':
+      keys('scope','agentId','chatId','text','replace');
+      if (value.scope !== 'project' && value.scope !== 'run') throw bad('Ámbito de contexto desconocido');
+      if (value.agentId !== undefined) checkId(value.agentId);
+      if (value.chatId !== undefined) checkId(value.chatId);
+      if (value.text !== undefined) str(value.text, 'contexto', 12000);
+      if (value.replace !== undefined && typeof value.replace !== 'boolean') throw bad('Sustitución no válida');
+      break;
     case 'configure': {
       keys('config');
       const c = value.config;

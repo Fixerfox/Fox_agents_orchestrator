@@ -1,6 +1,6 @@
 # Modo prueba: probar la app con un agente
 
-El modo prueba arranca la app de escritorio con un servidor MCP local. Con él, Claude Code (u otro cliente MCP) puede usar la app como una persona y comprobar que un cambio funciona de verdad. Lo define [SPEC-082](../specs/082-modo-prueba-mcp.md).
+El modo prueba arranca la app de escritorio con un servidor MCP local. Con él, Codex, Claude Code o cualquier cliente MCP compatible puede usar la app como una persona y comprobar que un cambio funciona de verdad. Lo define [SPEC-082](../specs/082-modo-prueba-mcp.md).
 
 ## Arrancar
 
@@ -33,6 +33,33 @@ claude mcp add --transport http orquestador-test http://127.0.0.1:47321/mcp --he
 ```
 
 Después, en una sesión de Claude Code, las herramientas aparecen como `mcp__orquestador-test__*`.
+
+## Probar proyectos y equipos con Codex o cualquier cliente MCP
+
+Ejecuta `npm run test:studio` desde la raíz para compilar y probar la aplicación de desarrollo. Requiere un escritorio gráfico. Arranca Electron con un perfil temporal vacío, usa el motor simulado y se conecta por HTTP al puerto local de esa instancia. El script lee el token de su propio perfil, crea dos proyectos de prueba y al salir elimina ese perfil. Para repetir solo las llamadas tras compilar, ejecuta `node scripts/test-studio-mcp.mjs`.
+
+El comando mide 20 consultas por operación tras una de calentamiento. Informa de mediana, percentil 95 y bytes de texto de la respuesta. Los tiempos incluyen la comunicación HTTP local. El coste del modelo, el rendimiento de repositorios grandes y la calidad de la planificación real requieren otras pruebas.
+
+En una sesión manual con `npm run start:test`, configura en el cliente MCP la URL y la autenticación Bearer del perfil de prueba. Mantén el secreto fuera del repositorio. Antes de usar un perfil ya existente, comprueba el motor configurado en Ajustes.
+
+| Herramienta | Uso |
+| --- | --- |
+| `studio_overview` | Consulta proyectos abiertos, ejecuciones, versiones, configuración y recursos disponibles. |
+| `studio_global`, `studio_switch` | Abre la biblioteca de la app o vuelve a un proyecto con su `id`. Usa `open_project` para crear uno. Guarda el diagrama antes de cambiar. |
+| `studio_publish` | Publica una versión desde la biblioteca. |
+| `studio_configure` | Envía la configuración completa del proyecto en `config`, con `context`, `version` y `roles`. La versión 0 sigue los cambios globales. |
+| `studio_copy` | Copia un recurso por `kind` e `id`. El destino es global cuando `global` vale true. |
+| `team_context` | Usa `scope` igual a `project` o `run` y, si procede, `agentId`. Sin `text` consulta. Con texto añade. Con `replace: true` sustituye y con texto vacío borra. Usa `chatId` para la conversación activa. |
+| `team_start` | Envía `goal` y los identificadores permitidos en `allowed`. Admite `mode`, `rounds`, `depth`, `parallel` y `tokens`. |
+| `team_status`, `team_wait` | Obtén el resumen inmediatamente o espera una decisión. Si cambia la conversación, la espera devuelve `changed`. |
+| `team_reply` | Envía `text` al coordinador o incluye `questionId` para contestar al agente que pregunta. |
+| `team_control` | Usa `action` con `approve`, `pause`, `resume` o `cancel`. |
+| `run_records` | Consulta por `runId`, con filtro opcional `taskId`. Usa `next` como siguiente `offset` hasta que sea nulo. La página admite de 1 a 100 registros. |
+| `team_save` | Guarda el flujo por `name` con destino `global` verdadero o falso. |
+
+Para probar el circuito completo, ejecuta `npm run test:studio`. Arranca Electron con perfil y proyectos temporales y agentes simulados. Tras compilar, `node scripts/test-studio-mcp.mjs --codex` prueba una operación con Codex y `node scripts/test-studio-mcp.mjs --complex --contexts` compara la selección autónoma con un diagrama explícito. Ambas opciones reales usan la sesión local y consumen tokens.
+
+El control por MCP actúa sobre el proyecto activo. Antes de aprobar, comprueba el proyecto y el identificador de conversación. Las acciones de datos se reflejan al volver a abrir el panel. El resumen omite el contenido de los registros y la paginación limita la respuesta al cliente. El proceso principal todavía reconstruye los registros desde los eventos de la ejecución al consultar cada página.
 
 ## Herramientas
 
