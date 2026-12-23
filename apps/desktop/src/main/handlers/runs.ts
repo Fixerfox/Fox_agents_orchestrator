@@ -40,6 +40,9 @@ function requireGit(h: HandlerState): GitService {
 export async function handleRuns(h: HandlerState, channel: string, arg: unknown): Promise<unknown> {
   switch (channel) {
     case CHANNELS.startRun:
+      if (h.settings.engine === 'codex' && (arg as StartRunRequest).maxCostUsd !== undefined) {
+        throw new StoreError('invalid', 'El SDK de Codex no informa del coste en dólares. Usa el límite de tokens.');
+      }
       return requireRuns(h).submit(arg as StartRunRequest);
     case CHANNELS.gitOverview:
       return (await requireRuns(h).git?.overview()) ?? null;

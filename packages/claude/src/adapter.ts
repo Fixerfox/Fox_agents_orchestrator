@@ -51,7 +51,7 @@ const withMcp =
   async (tool: string, input: Record<string, unknown>): Promise<PermissionResult> =>
     (await mcp(tool, input)) ?? rest(tool, input);
 
-export class ClaudeAdapter implements AgentAdapter {
+export class ProviderAdapter implements AgentAdapter {
   /** Comandos permitidos «en esta ejecución», por ejecución; se olvidan las más antiguas [R47.3]. */
   private readonly grants = new Map<string, Set<string>>();
   /** Quién trabaja en cada carpeta, entre todos los pasos en marcha [R107.5]. */
@@ -79,11 +79,12 @@ export class ClaudeAdapter implements AgentAdapter {
     }
     // Lo del agente más lo añadido por el diagrama y por el paso, sin repetir [R33.3].
     const known = mergeExtra({ skillIds: agent.skillIds, contextIds: agent.contextIds, mcpIds: agent.mcpIds ?? [], ...(agent.required ? { required: agent.required } : {}) }, request.extra);
+    if (this.env.settings().engine === 'codex' && known.required?.mcpIds?.length) throw new AgentError('Codex no admite los MCP externos obligatorios de este agente.', false);
     const [contexts, skills, apiKey, mcp] = await Promise.all([
       this.env.loadContexts(known.contextIds ?? [], request.runId),
       this.env.loadSkills(known.skillIds ?? [], request.runId),
       this.env.apiKey(),
-      known.mcpIds && this.env.loadMcp ? this.env.loadMcp(known.mcpIds, request.runId) : Promise.resolve([] as ResolvedMcp[]),
+      this.env.settings().engine !== 'codex' && known.mcpIds && this.env.loadMcp ? this.env.loadMcp(known.mcpIds, request.runId) : Promise.resolve([] as ResolvedMcp[]),
     ]);
     const mcpServers: Record<string, SdkMcpServer> = sdkMcpConfig(mcp);
     // La memoria del proyecto, para leer bajo demanda lo que no cabe en el prompt [R76.15].
@@ -176,6 +177,7 @@ export class ClaudeAdapter implements AgentAdapter {
           claudeCode: true,
           projectTrusted: (await this.env.projectConfigTrusted?.(folder ?? this.env.projectRoot)) ?? true,
         }),
+        ...(settings.engine === 'codex' && agent.reasoning ? { reasoning: agent.reasoning } : {}),
         ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
         // El prompt de Claude Code, con lo del agente al final [R50.1].
         systemPrompt: claudeCodePrompt(
@@ -383,3 +385,5 @@ export function withPause<P extends (tool: string, input: Record<string, unknown
     return policy(tool, input, id);
   }) as P;
 }
+
+export { ProviderAdapter as ClaudeAdapter };

@@ -1,5 +1,5 @@
 import { DEFAULT_MODEL, LIMITS, MODELS, containsSecrets, slugify } from '../shared';
-import { type AgentDefinition, validateAgent } from './agents';
+import { type AgentDefinition, REASONING_LEVELS, validateAgent } from './agents';
 import { MCP_SCHEMA_VERSION, type McpServerDefinition, SECRET_NAME } from './mcp';
 import { SKILL_LIMITS, type SkillDefinition, parseFrontmatter, validateSkill } from './skills';
 
@@ -88,7 +88,7 @@ function normalize(files: SourceFile[]): SourceFile[] {
   if (out.length > 0 && tops.size === 1 && out.every((f) => f.path.includes('/')) && !['agents', 'skills', '.claude'].includes([...tops][0]!)) {
     out = out.map((f) => ({ path: f.path.slice(f.path.indexOf('/') + 1), data: f.data }));
   }
-  return out.map((f) => (f.path.startsWith('.claude/') ? { path: f.path.slice(8), data: f.data } : f));
+  return out.map((f) => (/^\.(claude|codex)\//.test(f.path) ? { path: f.path.slice(f.path.indexOf('/') + 1), data: f.data } : f));
 }
 
 function mapModel(raw: string | undefined): { model: string; warn?: string } {
@@ -108,7 +108,7 @@ const names = (list: string[], max = 3) => list.slice(0, max).join(', ') + (list
  * Analiza un paquete sin ejecutar nada [R25.2][R25.4][R25.5]. `existing` son los ids ya usados en el proyecto.
  * Devuelve el informe (para la pantalla de revisión) y el plan de instalación.
  */
-export function analyzeImport(tree: SourceTree, existing: { agentIds: ReadonlySet<string>; skillIds: ReadonlySet<string> }): ImportPlan {
+export function analyzeImport(tree: SourceTree, existing: { agentIds: ReadonlySet<string>; skillIds: ReadonlySet<string> }, parseToml?: (text: string) => Record<string, unknown>): ImportPlan {
   const files = normalize(tree.files);
   const report: ImportReport = { items: [], mcp: [], ignored: 0 };
   const plan: ImportPlan = { report, agents: new Map(), skills: new Map() };
@@ -156,9 +156,19 @@ export function analyzeImport(tree: SourceTree, existing: { agentIds: ReadonlySe
   // --- agentes: .md en agents/ o en la raíz ---
   for (const f of files) {
     if (claimed.has(f.path)) continue;
-    const m = /^(?:agents\/)?([^/]+)\.md$/i.exec(f.path);
+    const m = /^(?:agents\/)?([^/]+)\.(md|toml)$/i.exec(f.path);
     if (!m || SKIP_MD.has(baseName(f.path).toLowerCase())) continue;
-    const { data, body } = parseFrontmatter(decode(f.data));
+    const native = m[2]!.toLowerCase() === 'toml';
+    let data: Record<string, string>;
+    let body: string;
+    if (native) {
+      if (!parseToml) continue;
+      let raw: Record<string, unknown>;
+      try { raw = parseToml(decode(f.data)); } catch { continue; }
+      if (typeof raw['developer_instructions'] !== 'string' || typeof raw['name'] !== 'string') continue;
+      data = Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+      body = raw['developer_instructions'];
+    } else ({ data, body } = parseFrontmatter(decode(f.data)));
     if (!data['name'] && !f.path.toLowerCase().startsWith('agents/')) continue;
     claimed.add(f.path);
     const name = (data['name'] ?? m[1]!).trim() || m[1]!;
@@ -178,6 +188,13 @@ export function analyzeImport(tree: SourceTree, existing: { agentIds: ReadonlySe
     const description = (data['description'] ?? '').trim();
     if (name.length > LIMITS.name || description.length > LIMITS.description) warnings.push({ code: 'trimmed', message: 'El nombre o la descripción se han recortado al límite' });
     const agent: AgentDefinition = { id, schemaVersion: 1, name: name.slice(0, LIMITS.name), description: description.slice(0, LIMITS.description), instructions: body.replace(/\s+$/, ''), model: model.model, contextIds: [], skillIds: [] };
+    if (native) {
+      if (model.warn || !data['model'] || agent.model.startsWith('claude-')) agent.model = 'codex-default';
+      const effort = REASONING_LEVELS.find(level => level === data['model_reasoning_effort']);
+      if (effort) agent.reasoning = effort;
+      if (data['sandbox_mode'] === 'read-only') agent.permissions = 'readonly';
+      warnings.push({ code: 'tools', message: 'Agente Codex. Se importan la ficha y las instrucciones. No se activan servidores, hooks ni permisos de escritura del TOML.' });
+    }
     const problems = validateAgent(agent, { contextIds: new Set() });
     const key = `agent:${f.path}`;
     const skillKeys = skillNames.filter((s) => skillKeyByName.has(s.toLowerCase())).map((s) => skillKeyByName.get(s.toLowerCase())!);

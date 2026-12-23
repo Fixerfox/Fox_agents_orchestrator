@@ -2,7 +2,7 @@ import {
   AgentError,
   DEFAULT_MODEL,
   LIMITS,
-  MODELS,
+  MODELS, modelsFor,
   SKILL_LIMITS,
   validateAgent,
   validateContext,
@@ -35,7 +35,7 @@ const STRING_KEYS = new Set(['name', 'description', 'instructions', 'model', 'bo
  * Prompt de sistema: solo nombres y descripciones de contextos y skills, nunca sus valores,
  * archivos ni la clave [R26.4].
  */
-export function buildDraftSystem(kind: DraftKind, contexts: ContextDefinition[], skills: SkillDefinition[]): string {
+export function buildDraftSystem(kind: DraftKind, contexts: ContextDefinition[], skills: SkillDefinition[], engine = 'simulated'): string {
   const rules =
     kind === 'agent'
       ? [
@@ -44,7 +44,7 @@ export function buildDraftSystem(kind: DraftKind, contexts: ContextDefinition[],
           `- "name": nombre corto (máximo ${LIMITS.name} caracteres).`,
           `- "description": qué hace, en una frase (máximo ${LIMITS.description} caracteres).`,
           `- "instructions": instrucciones claras en Markdown (máximo ${LIMITS.instructions} caracteres).`,
-          `- "model": uno de ${MODELS.map((m) => m.id).join(', ')}.`,
+          `- "model": uno de ${modelsFor(engine).map((m) => m.id).join(', ')}.`,
           '- "contextIds": ids de contextos existentes que le convengan (puede ser []).',
           '- "skillIds": ids de skills existentes que le convengan (puede ser []).',
         ]
@@ -128,7 +128,7 @@ export async function draftWithClaude(a: DraftArgs): Promise<DraftResult> {
     settings: a.settings,
     apiKey: a.apiKey,
     cwd: a.cwd,
-    system: buildDraftSystem(a.kind, a.contexts, a.skills),
+    system: buildDraftSystem(a.kind, a.contexts, a.skills, a.settings.engine),
     prompt: buildDraftPrompt(a.kind, a.instruction, a.current),
     ...(a.signal ? { signal: a.signal } : {}),
   });

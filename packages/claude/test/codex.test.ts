@@ -1,0 +1,78 @@
+import { expect, it, vi } from 'vitest';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defaultSettings, normalizeSettings, newAgent, modelFor } from '@orquestador/core';
+import { codexServer, createCodexQuery } from '../src/codex';
+import { buildEnv } from '../src/connection';
+import { ClaudeAdapter, ClaudeDecider, runAssistantTurn, testConnection } from '../src';
+import { runLocal } from '../src/codex-files';
+
+const settings = normalizeSettings({ ...defaultSettings(), engine: 'codex', supervisorModel: 'gpt-5.4-mini' });
+const signal = new AbortController().signal;
+const fake = (...answers: string[]) => vi.fn(async () => ({
+  run: vi.fn(async () => ({ finalResponse: answers.shift()!, usage: { input_tokens: 10, cached_input_tokens: 3, cache_write_input_tokens: 0, reasoning_output_tokens: 0, output_tokens: 2 } })),
+}));
+const finish = (value: string) => JSON.stringify({ action: 'finish', value });
+
+it('[R113.1] resuelve modelos de otro proveedor y mantiene las preferencias de Codex', () => {
+  expect(settings.engine).toBe('codex');
+  expect(settings.defaultModel).toBe('codex-default');
+  expect(modelFor('codex', 'claude-sonnet-5-5', 'gpt-5.4')).toBe('gpt-5.4');
+  expect(modelFor('claude', 'gpt-5.4')).toBe(defaultSettings().defaultModel);
+  expect(normalizeSettings(settings)).toEqual(settings);
+});
+
+it('[R113.2] el supervisor usa el modelo elegido y contabiliza la caché una vez', async () => {
+  const open = fake('{"ok":true,"summary":"bien"}');
+  const decider = new ClaudeDecider({ settings: () => settings, projectRoot: '.', apiKey: async () => undefined, query: createCodexQuery(open) });
+  const result = await decider.supervise({ step: 'Revisor', input: { text: 'hola', files: [] }, actions: [], output: { text: 'hecho', files: [] } }, signal);
+  expect(open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ model: 'gpt-5.4-mini', sandboxMode: 'read-only' }));
+  expect(result).toMatchObject({ ok: true, usage: { inputTokens: 10, outputTokens: 2 } });
+});
+
+it('[R113.2] transmite modelo, esfuerzo e instrucciones del agente y cancela antes de abrir otro hilo', async () => {
+  const open = fake(finish('Listo'));
+  const query = createCodexQuery(open);
+  const adapter = new ClaudeAdapter({ settings: () => settings, projectRoot: '.', apiKey: async () => undefined,
+    loadAgent: async () => ({ ...newAgent('uno', 'Uno'), instructions: 'Contesta en verso', model: 'gpt-5.4', reasoning: 'high' }),
+    loadSkills: async () => [], loadContexts: async () => [],
+  }, query);
+  const events = [];
+  for await (const event of adapter.run({ nodeId: 'n', agentId: 'uno', attempt: 1, input: { text: 'hola', files: [] }, previousAnswers: [], ask: async () => '' }, signal)) events.push(event);
+  expect(open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ model: 'gpt-5.4', modelReasoningEffort: 'high' }));
+  expect((await open.mock.results[0]!.value).run).toHaveBeenCalledWith(expect.stringContaining('Contesta en verso'), expect.anything());
+  expect(events).toContainEqual(expect.objectContaining({ type: 'result', text: 'Listo' }));
+  const abortController = new AbortController();
+  abortController.abort();
+  await expect(query({ prompt: 'hola', options: { abortController } })[Symbol.asyncIterator]().next()).rejects.toThrow();
+  expect(open).toHaveBeenCalledOnce();
+});
+
+it('[R113.3] el asistente llama a la interfaz y recibe su resultado sin abrir Claude', async () => {
+  const open = fake(JSON.stringify({ action: 'mcp__orquestador__list_agents', value: '{}' }), finish('Listo'), 'OK');
+  const query = createCodexQuery(open);
+  const callTool = vi.fn(async () => ({ ok: true, result: ['uno'] }));
+  const emit = vi.fn();
+  await runAssistantTurn({ settings, apiKey: undefined, cwd: '.', signal, query, emit, callTool, newId: () => 'id',
+    messages: [{ role: 'user', text: 'lista' }], tools: [{ name: 'list_agents', params: {}, description: 'Lista' }],
+    createServer: codexServer });
+  expect(callTool).toHaveBeenCalledWith('id', 'list_agents', {});
+  expect(emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'done', text: 'Listo' }));
+  expect(await testConnection({ query, settings, apiKey: undefined, cwd: '.' })).toMatchObject({ ok: true, message: 'Codex responde correctamente.' });
+});
+
+it('[R113.4] separa las claves y respeta las denegaciones, rutas y escrituras', async () => {
+  const env = buildEnv({ ...settings, authMode: 'api-key' }, 'privada', { ANTHROPIC_API_KEY: 'otra' });
+  expect(env).toEqual({ CODEX_API_KEY: 'privada' });
+  expect(buildEnv(settings, undefined, env)).toEqual({});
+  const cwd = await mkdtemp(join(tmpdir(), 'orq-codex-'));
+  try {
+    const options = { cwd, tools: ['Write'], canUseTool: async () => ({ behavior: 'allow' as const, updatedInput: {} }) };
+    const input = { file_path: 'nota.txt', content: 'hola' };
+    await expect(runLocal({ cwd, tools: ['Write'] }, 'Write', input, 'a')).rejects.toThrow();
+    await expect(runLocal(options, 'Write', { ...input, file_path: '../secreto' }, 'b')).rejects.toThrow();
+    await runLocal(options, 'Write', input, 'c');
+    expect(await readFile(join(cwd, 'nota.txt'), 'utf8')).toBe('hola');
+  } finally { await rm(cwd, { force: true, recursive: true }); }
+});

@@ -70,6 +70,8 @@ export async function storeAssistantSecret(host: AssistantHost, args: Record<str
 
 /** «Pregunta antes de actuar», icono y tono que pide el asistente [R39.2][R39.8]. */
 const lookOf = (args: Record<string, unknown>): Partial<AgentDefinition> => ({
+  ...(typeof args['model'] === 'string' ? { model: args['model'] } : {}),
+  ...(typeof args['reasoning'] === 'string' ? { reasoning: args['reasoning'] as AgentDefinition['reasoning'] } : {}),
   ...(args['askFirst'] === true ? { askFirst: true } : {}),
   ...(args['keepFileMcp'] === true ? { keepFileMcp: true } : {}),
   ...(typeof args['icon'] === 'string' && args['icon'] ? { icon: args['icon'] as AgentDefinition['icon'] } : {}),

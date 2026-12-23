@@ -26,6 +26,8 @@ export interface DesktopDeps {
   createOrchestrator(ctx: OrchestratorContext): Orchestrator;
   /** Consulta al SDK de Claude; se inyecta para probar sin red [R27.12]. */
   claudeQuery?: QueryFn;
+  codexQuery?: QueryFn;
+  codexVault?: ApiKeyVault;
   /** Versión y sistema, para Ajustes [R91.11]. */
   appInfo?: AppInfo;
   /** Ajustes globales y clave API cifrada (carpeta de datos de la app) [R23.2][R23.3]. */
@@ -150,3 +152,6 @@ export async function projectConfigTrusted(h: HandlerState, dir?: string): Promi
   const s = await projectTrustState(h, dir);
   return s.items.length === 0 || s.decision === 'trusted';
 }
+
+export const activeVault = (h: HandlerState) => h.settings.engine === 'codex' ? h.deps.codexVault : h.deps.vault;
+export const activeQuery = (h: HandlerState) => h.settings.engine === 'codex' ? h.deps.codexQuery : h.deps.claudeQuery;

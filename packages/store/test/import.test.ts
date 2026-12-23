@@ -60,7 +60,9 @@ describe('SPEC-025 · lectura segura de paquetes', () => {
     await fs.mkdir(path.join(dir, '.git'));
     await fs.writeFile(path.join(dir, '.git', 'config'), 'x');
     expect((await readFolder(dir)).files.map((f) => f.path)).toEqual(['agents/a.md']);
-    await fs.symlink('/etc/hostname', path.join(dir, 'enlace.md'));
+    // Windows permite crear un enlace de directorio NTFS sin privilegios de administrador.
+    if (process.platform === 'win32') await fs.symlink(path.join(dir, 'agents'), path.join(dir, 'enlace.md'), 'junction');
+    else await fs.symlink('/etc/hostname', path.join(dir, 'enlace.md'));
     await expect(readFolder(dir)).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/enlace simbólico/) });
     const big = await tmp();
     await fs.writeFile(path.join(big, 'a.bin'), new Uint8Array(2 * 1024 * 1024 + 1));

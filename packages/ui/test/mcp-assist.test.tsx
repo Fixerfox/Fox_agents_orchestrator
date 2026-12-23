@@ -112,7 +112,7 @@ describe('SPEC-030 · alta asistida de MCP (interfaz)', () => {
     const field = card.getByLabelText('Valor de GITHUB_TOKEN') as HTMLInputElement;
     expect(field.type).toBe('password');
     await userEvent.type(field, 'ghp_supersecreto123{Enter}');
-    expect(await card.findByText('GITHUB_TOKEN guardado y cifrado. Claude no ha visto el valor.')).toBeTruthy();
+    expect(await card.findByText('GITHUB_TOKEN guardado y cifrado. El asistente no ha visto el valor.')).toBeTruthy();
     expect(api.mcpSecrets.get('github')).toEqual({ GITHUB_TOKEN: 'ghp_supersecreto123' });
     expect(api.mcp.get('github')!.secretNames).toEqual(['Authorization', 'GITHUB_TOKEN']);
     expect(await p.findByText('Listo.')).toBeTruthy();

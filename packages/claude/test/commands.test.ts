@@ -89,7 +89,7 @@ describe('SPEC-047 · qué comando es sencillo', () => {
   });
 
   it('[R47.1] fuera de la carpeta, en carpetas internas o por un enlace que sale, no es sencillo', async () => {
-    await symlink(dir, join(work, 'salida'), 'dir');
+    await symlink(dir, join(work, 'salida'), process.platform === 'win32' ? 'junction' : 'dir');
     for (const c of ['mkdir ../fuera', `mkdir ${join(dir, 'x')}`, 'mkdir /tmp/x', 'cat ../secreto.txt', 'mkdir salida/x', 'mkdir .git/hooks2', 'touch node_modules/a', 'mkdir .orquestador/x', 'cd .. && mkdir x', 'cd', 'cd noexiste', 'grep x ../otro', 'find .. -name x']) {
       expect(await safe(c), c).toBe(false);
     }

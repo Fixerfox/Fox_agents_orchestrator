@@ -97,7 +97,7 @@ describe('SPEC-077 · Ajustes', () => {
     const api = createMemoryApi([], {});
     render(<SettingsDialog api={api} onSaved={() => undefined} />);
     const page = within(screen.getByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
+    await page.findByRole('heading', { name: 'Motor de IA' });
     const index = within(page.getByRole('navigation', { name: 'Ajustes' }));
     await userEvent.click(index.getByRole('button', { name: /^Ejecución y presupuesto/ }));
     const total = page.getByLabelText('Agentes a la vez en toda la app') as HTMLInputElement;

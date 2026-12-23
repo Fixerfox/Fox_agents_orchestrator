@@ -36,7 +36,7 @@ describe('SPEC-109 · la interfaz', () => {
     const api = createMemoryApi([], {});
     render(<SettingsDialog api={api} onSaved={() => undefined} />);
     const page = within(screen.getByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
+    await page.findByRole('heading', { name: 'Motor de IA' });
     await userEvent.click(within(page.getByRole('navigation', { name: 'Ajustes' })).getByRole('button', { name: /^Ejecución y presupuesto/ }));
     const field = page.getByLabelText('Tope de la salida de los comandos (caracteres)') as HTMLInputElement;
     expect(field.value).toBe('15000');

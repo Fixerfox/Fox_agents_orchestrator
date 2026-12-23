@@ -233,8 +233,8 @@ describe('SPEC-032 · M7b panel del nodo, inicio y ajustes', () => {
     render(<App api={api} confirm={() => true} />);
     await userEvent.click(screen.getByRole('button', { name: 'Ajustes' }));
     const page = within(await screen.findByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
-    expect([...document.querySelectorAll('.orq-setnav__title')].map((a) => a.textContent)).toEqual(['Claude', 'Permisos de los agentes', 'Supervisor', 'Modo desarrollador', 'Ejecución y presupuesto', 'Límites de tiempo', 'Memoria', 'Apariencia']);
+    await page.findByRole('heading', { name: 'Motor de IA' });
+    expect([...document.querySelectorAll('.orq-setnav__title')].map((a) => a.textContent)).toEqual(['Motor de IA', 'Permisos de los agentes', 'Supervisor', 'Modo desarrollador', 'Ejecución y presupuesto', 'Límites de tiempo', 'Memoria', 'Apariencia']);
     expect(page.getByText(/Los cambios se guardan al momento/)).toBeTruthy();
     await userEvent.click(await page.findByRole('radio', { name: /Claude \(real\)/ }));
     await settingsSaved();

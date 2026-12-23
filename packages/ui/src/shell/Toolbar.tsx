@@ -13,7 +13,7 @@ interface Props extends DiagramControlsProps {
   /** Nombre del proyecto abierto: abre el menú de proyecto [R32.12]. */
   projectName?: string;
   /** Motor activo, siempre visible [R32.11]. */
-  engine?: 'simulated' | 'claude';
+  engine?: 'simulated' | 'claude' | 'codex';
   /** Problemas del diagrama: contador junto a Ejecutar con la lista desplegable [R32.23]. */
   problems?: ProblemsView;
   /** Estado de la ejecución: medidor, preguntas y controles [R32.20]. */
@@ -65,7 +65,7 @@ export function Toolbar(p: Props) {
   const tokens = live.usage.inputTokens + live.usage.outputTokens;
   const left = p.maxTokens !== undefined ? budgetRemaining(live, { maxTokens: p.maxTokens }).tokens : undefined;
   const statusKey: MessageKey = live.paused && running ? 'run.status.paused' : (`run.status.${live.status}` as MessageKey);
-  const engineName = t(p.engine === 'claude' ? 'engine.claude' : 'engine.simulated');
+  const engineName = t(p.engine === 'codex' ? 'engine.codex' : p.engine === 'claude' ? 'engine.claude' : 'engine.simulated');
   const runnable = p.problems?.runnable ?? true;
   const pending = p.pendingCount ?? live.pending.length;
   const runInfo = (

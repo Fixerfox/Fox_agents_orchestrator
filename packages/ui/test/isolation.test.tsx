@@ -89,7 +89,7 @@ describe('SPEC-073 · ramas aisladas en la interfaz', () => {
     const api = createMemoryApi();
     render(<SettingsDialog api={api} onSaved={() => undefined} />);
     const page = within(screen.getByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
+    await page.findByRole('heading', { name: 'Motor de IA' });
     await userEvent.click(within(page.getByRole('navigation', { name: 'Ajustes' })).getByRole('button', { name: /^Ejecución y presupuesto/ }));
     const toggle = page.getByLabelText('Aislar las ramas en paralelo') as HTMLInputElement;
     expect(toggle.checked).toBe(true);

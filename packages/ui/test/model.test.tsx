@@ -3,7 +3,7 @@ import './setup';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { RunEvent } from '@orquestador/core';
+import { MODELS, type RunEvent } from '@orquestador/core';
 import { deriveLive } from '@orquestador/editor';
 import { App } from '../src/App';
 import { NodePanel } from '../src/runs/NodePanel';
@@ -21,7 +21,7 @@ describe('SPEC-040 · modelo por paso en la interfaz', () => {
     await stepTab('Agente');
     const select = screen.getByLabelText('Modelo') as HTMLSelectElement;
     expect(select.value).toBe('');
-    expect([...select.options].map((o) => o.textContent)).toEqual(['El del agente (Sonnet 5.5)', 'Sonnet 5.5', 'Opus 5.5', 'Haiku 5.5']);
+    expect([...select.options].map((o) => o.textContent)).toEqual(['El del agente (Sonnet 5.5)', ...MODELS.map(m => m.name)]);
     await userEvent.selectOptions(select, 'Opus 5.5');
     expect((screen.getByLabelText('Modelo') as HTMLSelectElement).value).toBe('claude-opus-5-5');
     // El paso se llama como su agente: solo el modelo [R63.25].

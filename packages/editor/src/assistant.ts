@@ -1,4 +1,4 @@
-import { AGENT_ICONS, AGENT_TONES } from '@orquestador/core';
+import { AGENT_ICONS, AGENT_TONES, MODELS, REASONING_LEVELS } from '@orquestador/core';
 /** Tipo de un parámetro de herramienta del asistente (se traduce a zod en el proceso principal) [R29.1]. */
 export type AssistantParam = { type: 'string' | 'number' | 'boolean' | 'string[]'; description: string; optional?: boolean };
 
@@ -72,6 +72,8 @@ export const ASSISTANT_TOOLS: readonly AssistantToolSpec[] = [
       name: s('Nombre corto'),
       description: s('Para qué sirve (una frase)'),
       instructions: s('Instrucciones en Markdown'),
+      model: s('Modelo del motor activo. Valores posibles: ' + MODELS.map(m => m.id).join(', '), true),
+      reasoning: s('Esfuerzo de Codex: ' + REASONING_LEVELS.join(', '), true),
       skillIds: list('Ids de skills existentes', true),
       contextIds: list('Ids de contextos existentes', true),
       mcpIds: list('Ids de servidores MCP existentes', true),
@@ -89,6 +91,8 @@ export const ASSISTANT_TOOLS: readonly AssistantToolSpec[] = [
       name: s('Nombre', true),
       description: s('Para qué sirve', true),
       instructions: s('Instrucciones en Markdown', true),
+      model: s('Modelo del motor activo. Valores posibles: ' + MODELS.map(m => m.id).join(', '), true),
+      reasoning: s('Esfuerzo de Codex: ' + REASONING_LEVELS.join(', '), true),
       skillIds: list('Lista completa de skills', true),
       contextIds: list('Lista completa de contextos', true),
       mcpIds: list('Lista completa de servidores MCP', true),

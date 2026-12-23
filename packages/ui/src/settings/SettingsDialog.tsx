@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Brain, Clock, Eye, FlaskConical, Folder, Gauge, KeyRound, Palette, ShieldCheck, Sparkles } from 'lucide-react';
-import { BURN_RATE_USD_PER_MIN, DEFAULT_OUTPUT_CHARS, MEMORY_TOKENS, OUTPUT_CHARS_MAX, OUTPUT_CHARS_MIN, PROJECT_MEMORY_TOKENS, agentsTotal, delegateModel, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, UNANSWERED_ACTIONS, loadsClaudeConfig, observerModel, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
+import { BURN_RATE_USD_PER_MIN, DEFAULT_OUTPUT_CHARS, MEMORY_TOKENS, OUTPUT_CHARS_MAX, OUTPUT_CHARS_MIN, PROJECT_MEMORY_TOKENS, agentsTotal, delegateModel, isolatesBranches, DEFAULT_IDLE_MINUTES, DEFAULT_TOOL_MINUTES, DEFAULT_UNANSWERED, MODELS, modelsFor, modelFor, settingsForEngine, UNANSWERED_ACTIONS, loadsClaudeConfig, observerModel, projectPermission, type AppSettings, type AuthMode, type Engine, type StopAt, supervisorHumanChecks, supervisorModel, supervisorReviews, supervisorStopAt, supervisorUnverified, supervisorVerifyModel } from '@orquestador/core';
 import { PermissionPicker, permissionName } from '../common';
 import { t, type ConnectionResult, type MessageKey, type ProjectApi, type SettingsView, type WorkFolderView } from '@orquestador/editor';
 import { fieldErrors } from '../common';
@@ -31,7 +31,7 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
   const [work, setWork] = useState<WorkFolderView | undefined>();
   const [probe, setProbe] = useState<{ running: boolean; result?: ConnectionResult; error?: string }>({ running: false });
-  const [section, setSection] = useState<SectionId>('claude');
+  const [section, setSection] = useState<SectionId>('engine');
   /** Cambios del usuario pendientes de guardar (el primer valor cargado no cuenta). */
   const touched = useRef(false);
   const saveRef = useRef<() => Promise<void>>(async () => undefined);
@@ -54,7 +54,7 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
 
   if (!draft || !view) {
     return (
-      <Shell onClose={onClose} items={[]} current="claude" onPick={() => undefined}>
+      <Shell onClose={onClose} items={[]} current="engine" onPick={() => undefined}>
         {errors['_'] && (
           <p className="orq-field__error" role="alert">
             {errors['_']}
@@ -83,9 +83,13 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
     setView(res.value);
     setStatus(t('settings.saved'));
     onSaved(res.value);
+    return true;
   };
-  saveRef.current = save;
+  saveRef.current = async () => { await save(); };
   const test = async () => {
+    if (draft.engine !== view.engine || draft.defaultModel !== view.defaultModel || draft.authMode !== view.authMode) {
+      if (!(await save())) return;
+    }
     setProbe({ running: true });
     const res = await api.testConnection();
     setProbe(res.ok ? { running: false, result: res.value } : { running: false, error: res.error.message });
@@ -112,16 +116,16 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
   const failure = probe.result && !probe.result.ok ? probe.result.message : probe.error;
   const sections: Section[] = [
     {
-      id: 'claude',
+      id: 'engine',
       group: 'general',
       icon: Sparkles,
-      label: t('settings.section.claude'),
+      label: t('settings.section.engine'),
       summary:
         draft.engine === 'simulated'
           ? t('settings.sum.sim')
           : probe.result?.ok
             ? t('settings.sum.ok', { model: modelName(draft.defaultModel) })
-            : t('settings.sum.claude', { auth: t(`settings.auth.${draft.authMode}` as MessageKey), model: modelName(draft.defaultModel) }),
+            : t('settings.sum.claude', { auth: draft.engine === 'codex' && draft.authMode === 'claude-code' ? 'Codex' : t(`settings.auth.${draft.authMode}` as MessageKey), model: modelName(draft.defaultModel) }),
       intro: t('settings.claude.intro'),
       content: (
         <>
@@ -133,7 +137,7 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
                 {probe.running
                   ? t('settings.status.running')
                   : probe.result?.ok
-                    ? t('settings.status.ok')
+                    ? draft.engine === 'codex' ? 'Codex responde' : t('settings.status.ok')
                     : failure
                       ? t('settings.status.fail')
                       : draft.engine === 'simulated'
@@ -160,20 +164,20 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
             legend={t('settings.engine')}
             name="engine"
             value={draft.engine}
-            options={(['simulated', 'claude'] as Engine[]).map((m) => ({ value: m, label: t(`settings.engine.${m}` as MessageKey), hint: t(`settings.engine.${m}.hint` as MessageKey) }))}
-            onChange={(engine) => set({ engine })}
+            options={(['simulated', 'codex', 'claude'] as Engine[]).map((m) => ({ value: m, label: t(`settings.engine.${m}` as MessageKey), hint: t(`settings.engine.${m}.hint` as MessageKey) }))}
+            onChange={(engine) => { setKey(''); setProbe({ running: false }); setDraft(settingsForEngine(draft, engine)); touched.current = true; setStatus(t('settings.saving')); }}
             error={errors['engine']}
           />
           <Choice
             legend={t('settings.auth')}
             name="auth"
             value={draft.authMode}
-            options={(['claude-code', 'api-key'] as AuthMode[]).map((m) => ({ value: m, label: t(`settings.auth.${m}` as MessageKey), hint: t(`settings.auth.${m}.hint` as MessageKey) }))}
+            options={(['claude-code', 'api-key'] as AuthMode[]).map((m) => ({ value: m, label: draft.engine === 'codex' && m === 'claude-code' ? 'Sesión de Codex' : t(`settings.auth.${m}` as MessageKey), hint: t(`settings.auth.${m}.hint` as MessageKey) }))}
             onChange={(authMode) => set({ authMode })}
             error={errors['authMode']}
             list
           />
-          {draft.authMode === 'api-key' && (
+          {draft.authMode === 'api-key' && view.engine === draft.engine && (
             <div className="orq-field">
               <span className="orq-field__label">{t('settings.apikey')}</span>
               {view.apiKeyStored && !changingKey ? (
@@ -206,17 +210,17 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
           <div className="orq-setrows">
             <Row id="set-model" label={t('settings.model')} hint={t('settings.model.hint')} error={errors['defaultModel']}>
               <select id="set-model" value={draft.defaultModel} onChange={(e) => set({ defaultModel: e.target.value })}>
-                {MODELS.map((m) => (
+                {modelsFor(draft.engine).map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
                   </option>
                 ))}
               </select>
             </Row>
-            <Row id="set-cc" label={t('settings.claudeConfig')} hint={t('settings.claudeConfig.hint')}>
+            {draft.engine !== 'codex' && <Row id="set-cc" label={t('settings.claudeConfig')} hint={t('settings.claudeConfig.hint')}>
               <input id="set-cc" type="checkbox" className="orq-toggle" checked={loadsClaudeConfig(draft)} onChange={(e) => set({ claudeConfig: e.target.checked })} />
-            </Row>
-            {loadsClaudeConfig(draft) && <TrustRow api={api} />}
+            </Row>}
+            {draft.engine !== 'codex' && loadsClaudeConfig(draft) && <TrustRow api={api} />}
           </div>
         </>
       ),
@@ -262,8 +266,8 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
             <input id="set-sup-review" type="checkbox" className="orq-toggle" checked={supervisorReviews(draft)} onChange={(e) => set({ supervisorReview: e.target.checked })} />
           </Row>
           <Row id="set-sup-model" label={t('settings.sup.model')} error={errors['supervisorModel']}>
-            <select id="set-sup-model" value={supervisorModel(draft)} onChange={(e) => set({ supervisorModel: e.target.value })}>
-              {MODELS.map((m) => (
+            <select id="set-sup-model" value={modelFor(draft.engine, supervisorModel(draft), draft.defaultModel)} onChange={(e) => set({ supervisorModel: e.target.value })}>
+              {modelsFor(draft.engine).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -272,8 +276,8 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
           </Row>
           {/* Quién decide cuando se pulsa «Que decida un agente» [R106.3]. */}
           <Row id="set-sup-delegate" label={t('settings.sup.delegate')} hint={t('settings.sup.delegate.hint')} error={errors['delegateModel']}>
-            <select id="set-sup-delegate" value={delegateModel(draft)} onChange={(e) => set({ delegateModel: e.target.value })}>
-              {MODELS.map((m) => (
+            <select id="set-sup-delegate" value={modelFor(draft.engine, delegateModel(draft), draft.defaultModel)} onChange={(e) => set({ delegateModel: e.target.value })}>
+              {modelsFor(draft.engine).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -296,8 +300,8 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
             </select>
           </Row>
           <Row id="set-sup-vmodel" label={t('set.sup.vmodel')} hint={t('set.sup.vmodel.hint')} error={errors['supervisorVerifyModel']}>
-            <select id="set-sup-vmodel" value={supervisorVerifyModel(draft)} onChange={(e) => set({ supervisorVerifyModel: e.target.value })}>
-              {MODELS.map((m) => (
+            <select id="set-sup-vmodel" value={modelFor(draft.engine, supervisorVerifyModel(draft), draft.defaultModel)} onChange={(e) => set({ supervisorVerifyModel: e.target.value })}>
+              {modelsFor(draft.engine).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
@@ -410,9 +414,9 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
           <Row id="set-pmemtokens" label={t('settings.memory.project')} error={errors['projectMemoryTokens']}>
             <input id="set-pmemtokens" type="number" min={300} max={6000} step={100} value={draft.projectMemoryTokens ?? PROJECT_MEMORY_TOKENS} onChange={(e) => set({ projectMemoryTokens: Number(e.target.value) })} />
           </Row>
-          <Row id="set-automem" label={t('settings.memory.auto')} hint={t('settings.memory.auto.hint')}>
+          {draft.engine !== 'codex' && <Row id="set-automem" label={t('settings.memory.auto')} hint={t('settings.memory.auto.hint')}>
             <input id="set-automem" type="checkbox" className="orq-toggle" checked={draft.claudeAutoMemory === true} onChange={(e) => set({ claudeAutoMemory: e.target.checked })} />
-          </Row>
+          </Row>}
         </div>
       ),
     },

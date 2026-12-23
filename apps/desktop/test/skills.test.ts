@@ -121,7 +121,9 @@ describe('SPEC-025 · IPC de instalación', () => {
     expect(r).toMatchObject({ ok: false, error: { code: 'invalid' } });
     expect(JSON.stringify(r)).not.toContain(dir);
     const pkg = await packageDir(FILES);
-    await symlink('/etc/hostname', join(pkg, 'enlace.md'));
+    // Windows permite crear un enlace de directorio NTFS sin privilegios de administrador.
+    if (process.platform === 'win32') await symlink(await packageDir({ 'a.md': 'x' }), join(pkg, 'enlace.md'), 'junction');
+    else await symlink('/etc/hostname', join(pkg, 'enlace.md'));
     imports.push(pkg);
     const s = await h.invoke(CHANNELS.inspectImport, 'folder');
     expect(s).toMatchObject({ ok: false, error: { code: 'invalid' } });
@@ -178,7 +180,9 @@ describe('SPEC-024 · IPC de archivos de referencia', () => {
   it('[R24.10] rechaza enlaces simbólicos y archivos enormes sin filtrar rutas', async () => {
     await withSkill();
     const src = await packageDir({ 'real.txt': 'x' });
-    await symlink(join(src, 'real.txt'), join(src, 'enlace.txt'));
+    // Windows permite crear un enlace de directorio NTFS sin privilegios de administrador.
+    if (process.platform === 'win32') await symlink(await packageDir({ 'a.md': 'x' }), join(src, 'enlace.txt'), 'junction');
+    else await symlink(join(src, 'real.txt'), join(src, 'enlace.txt'));
     refPicks.push([join(src, 'enlace.txt')]);
     const r = await h.invoke(CHANNELS.addSkillFiles, { id: 'pixel', kind: 'files' });
     expect(r).toMatchObject({ ok: false, error: { code: 'invalid' } });

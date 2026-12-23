@@ -1,7 +1,7 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { GitCli, connectReviewHost, type CliRunner, type FetchFn } from '@orquestador/git';
-import { MEMORY_SERVER, claudePathPolicy, createClaudeEngine, type AppToolDef, type ClaudeEnvironment, type CreateAppServer, type QueryFn } from '@orquestador/claude';
+import { createCodexEngine, codexQuery, codexServer, MEMORY_SERVER, claudePathPolicy, createClaudeEngine, type AppToolDef, type ClaudeEnvironment, type CreateAppServer, type QueryFn } from '@orquestador/claude';
 import { agentsTotal, defaultSettings, searchMemory, type MemoryEntry } from '@orquestador/core';
 import type { AppSettings, BranchGuardPort, LibraryReader, Orchestrator } from '@orquestador/core';
 import { AppResources, createEngineOrchestrator, snapshotLibrary, withBuiltinAgents, type RunPorts, type RunSnapshots } from '@orquestador/runtime';
@@ -133,12 +133,15 @@ let appSettings: () => AppSettings = defaultSettings;
 /** Uno por app: agentes y decisiones a la vez y enfriamiento del proveedor, para todas las ejecuciones [R77.1][R77.4]. */
 export const appResources = new AppResources({ maxAgents: () => agentsTotal(appSettings()), provider: () => appSettings().engine });
 
-/** Orquestador del proyecto con el motor de Claude y el de demostración [R27.1][R56.5]. */
-export function composeOrchestrator(ctx: OrchestratorContext, query: QueryFn): Orchestrator {
+/** Orquestador del proyecto con Codex, Claude y el motor de demostración [R27.1][R56.5]. */
+export function composeOrchestrator(ctx: OrchestratorContext, query: QueryFn, queryCodex: QueryFn = codexQuery): Orchestrator {
   appSettings = ctx.settings;
   return createEngineOrchestrator(
     { ...(ctx.secretValues ? { secretValues: ctx.secretValues } : {}), library: libraryOf(ctx), settings: ctx.settings, media: mediaStoreOf(ctx.store), resources: appResources, restoreFiles: restoreAttemptFiles(ctx.store), spaces: branchSpacesFor(ctx), checkRunner: checkRunnerFor(ctx.store, ctx.checksApprovalsFile), evidence: evidenceFor(ctx.store) },
-    [createClaudeEngine(claudeEnvironment(ctx), query)],
+    [
+      createClaudeEngine(claudeEnvironment(ctx), query),
+      createCodexEngine(claudeEnvironment({ ...ctx, createAppServer: codexServer }), queryCodex),
+    ],
   );
 }
 

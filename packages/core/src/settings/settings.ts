@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL, DEFAULT_PERMISSION, type FieldProblem, LIMITS, MODELS, PROJECT_PERMISSIONS, STOP_AT, type StopAt, type PermissionLevel, type ProjectPermission, type StepLimits, type UnansweredPolicy, limitProblems, readUnanswered } from '../shared';
+import { modelFor, DEFAULT_MODEL, DEFAULT_PERMISSION, type FieldProblem, LIMITS, MODELS, PROJECT_PERMISSIONS, STOP_AT, type StopAt, type PermissionLevel, type ProjectPermission, type StepLimits, type UnansweredPolicy, limitProblems, readUnanswered } from '../shared';
 
 /** v2: el nivel de permisos pasa a «Sin preguntar nunca» al migrar [R51.1]. */
 export const SETTINGS_SCHEMA_VERSION = 2;
@@ -6,7 +6,7 @@ export const SETTINGS_SCHEMA_VERSION = 2;
 export type AuthMode = 'claude-code' | 'api-key';
 
 /** Motor de los agentes: simulado (demo) o Claude real [R27.1]. */
-export type Engine = 'simulated' | 'claude';
+export type Engine = 'simulated' | 'claude' | 'codex';
 
 /** Ajustes globales de la app [R23.1]. Nunca incluyen secretos. */
 /** Tope de la salida de los comandos que llega al modelo [R109.15]. */
@@ -100,23 +100,23 @@ export const JUDGE_MODEL = 'claude-haiku-5-5';
 
 /** Modelo del Delegado [R106.3]. */
 export const DELEGATE_MODEL = 'claude-sonnet-5-5';
-export const delegateModel = (settings: Pick<AppSettings, 'delegateModel'>): string => settings.delegateModel ?? DELEGATE_MODEL;
+export const delegateModel = (settings: Pick<AppSettings, 'delegateModel'> & Partial<Pick<AppSettings, 'engine' | 'defaultModel'>>): string => settings.delegateModel ?? (settings.engine === 'codex' ? modelFor('codex', settings.defaultModel) : DELEGATE_MODEL);
 
 /** Modelo y consultas del Observador [R105.1]. */
 export const OBSERVER_MODEL = 'claude-sonnet-5-5';
 export const OBSERVER_MAX = 20;
 export const OBSERVER_MAX_RANGE = [1, 100] as const;
-export const observerModel = (settings: Pick<AppSettings, 'observerModel'>): string => settings.observerModel ?? OBSERVER_MODEL;
+export const observerModel = (settings: Pick<AppSettings, 'observerModel'> & Partial<Pick<AppSettings, 'engine' | 'defaultModel'>>): string => settings.observerModel ?? (settings.engine === 'codex' ? modelFor('codex', settings.defaultModel) : OBSERVER_MODEL);
 export const observerMax = (settings: Pick<AppSettings, 'observerMax'>): number => settings.observerMax ?? OBSERVER_MAX;
 const observerMaxOk = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= OBSERVER_MAX_RANGE[0] && (v as number) <= OBSERVER_MAX_RANGE[1];
 
 /** ¿Revisa con IA el Supervisor? Activado salvo que se apague [R60.14]. */
 export const supervisorReviews = (settings: Pick<AppSettings, 'supervisorReview'>): boolean => settings.supervisorReview !== false;
 
-export const supervisorModel = (settings: Pick<AppSettings, 'supervisorModel'>): string => settings.supervisorModel ?? SUPERVISOR_MODEL;
+export const supervisorModel = (settings: Pick<AppSettings, 'supervisorModel'> & Partial<Pick<AppSettings, 'engine' | 'defaultModel'>>): string => settings.supervisorModel ?? (settings.engine === 'codex' ? modelFor('codex', settings.defaultModel) : SUPERVISOR_MODEL);
 /** Modelo de la comprobación final por defecto [R75.19]. */
 export const SUPERVISOR_VERIFY_MODEL = 'claude-sonnet-5-5';
-export const supervisorVerifyModel = (settings: Pick<AppSettings, 'supervisorVerifyModel'>): string => settings.supervisorVerifyModel ?? SUPERVISOR_VERIFY_MODEL;
+export const supervisorVerifyModel = (settings: Pick<AppSettings, 'supervisorVerifyModel'> & Partial<Pick<AppSettings, 'engine' | 'defaultModel'>>): string => settings.supervisorVerifyModel ?? (settings.engine === 'codex' ? modelFor('codex', settings.defaultModel) : SUPERVISOR_VERIFY_MODEL);
 export const supervisorStopAt = (settings: Pick<AppSettings, 'supervisorStopAt'>): StopAt => settings.supervisorStopAt ?? 'high';
 export const supervisorUnverified = (settings: Pick<AppSettings, 'supervisorUnverified'>): HumanChecks => settings.supervisorUnverified ?? 'warn';
 
@@ -146,7 +146,7 @@ export function validateSettings(s: unknown): FieldProblem[] {
   if (!isObject(s)) return [{ field: 'settings', message: 'Los ajustes no son válidos' }];
   const out: FieldProblem[] = [];
   if (s.authMode !== 'claude-code' && s.authMode !== 'api-key') out.push({ field: 'authMode', message: 'Elige cómo se conecta Claude' });
-  if (s.engine !== 'simulated' && s.engine !== 'claude') out.push({ field: 'engine', message: 'Elige el motor de los agentes' });
+  if (s.engine !== 'simulated' && s.engine !== 'claude' && s.engine !== 'codex') out.push({ field: 'engine', message: 'Elige el motor de los agentes' });
   if (!known(s.defaultModel)) out.push({ field: 'defaultModel', message: 'Elige un modelo de la lista' });
   if (!(Number.isInteger(s.maxParallel) && (s.maxParallel as number) >= 1 && (s.maxParallel as number) <= LIMITS.maxParallel)) {
     out.push({ field: 'maxParallel', message: `Los agentes en paralelo van de 1 a ${LIMITS.maxParallel}` });
@@ -186,7 +186,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
   if (!isObject(raw)) return base;
   const out: AppSettings = { ...base };
   if (raw.authMode === 'claude-code' || raw.authMode === 'api-key') out.authMode = raw.authMode;
-  if (raw.engine === 'simulated' || raw.engine === 'claude') out.engine = raw.engine;
+  if (raw.engine === 'simulated' || raw.engine === 'claude' || raw.engine === 'codex') out.engine = raw.engine;
   if (known(raw.defaultModel)) out.defaultModel = raw.defaultModel as string;
   if (Number.isInteger(raw.maxParallel) && (raw.maxParallel as number) >= 1 && (raw.maxParallel as number) <= LIMITS.maxParallel) out.maxParallel = raw.maxParallel as number;
   if (Number.isInteger(raw.defaultMaxTokens) && (raw.defaultMaxTokens as number) > 0) out.defaultMaxTokens = raw.defaultMaxTokens as number;
@@ -223,5 +223,13 @@ export function normalizeSettings(raw: unknown): AppSettings {
   if (agentsTotalOk(raw.maxAgentsTotal)) out.maxAgentsTotal = raw.maxAgentsTotal;
   if ((ON_BUDGET as readonly unknown[]).includes(raw.onBudget)) out.onBudget = raw.onBudget as NonNullable<AppSettings['onBudget']>;
   if (burnRateOk(raw.burnRateUsdPerMin)) out.burnRateUsdPerMin = raw.burnRateUsdPerMin;
-  return out;
+  return settingsForEngine(out, out.engine);
+}
+
+export function settingsForEngine(settings: AppSettings, engine: Engine): AppSettings {
+  const next = { ...settings, engine, defaultModel: modelFor(engine, settings.defaultModel) };
+  for (const key of ['delegateModel', 'observerModel', 'supervisorModel', 'supervisorVerifyModel'] as const) {
+    if (next[key] && modelFor(engine, next[key]) !== next[key]) delete next[key];
+  }
+  return next;
 }

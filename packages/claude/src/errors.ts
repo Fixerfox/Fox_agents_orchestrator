@@ -52,7 +52,7 @@ function statusOf(e: unknown): number | undefined {
 }
 
 /** Tipo por el texto, solo cuando no hay nada mejor [R71.2]. */
-function kindOfText(raw: string): AgentErrorKind {
+export function kindOfText(raw: string): AgentErrorKind {
   if (/rate.?limit|\b429\b/i.test(raw)) return 'rate_limit';
   if (/overloaded|\b529\b/i.test(raw)) return 'overloaded';
   return RETRIABLE.test(raw) ? 'transient' : 'fatal';

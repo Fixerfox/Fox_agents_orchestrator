@@ -164,10 +164,10 @@ describe('SPEC-026 · redactar con Claude en la interfaz', () => {
     const s = await openAgents();
     await userEvent.click(s.getByRole('button', { name: 'Nuevo agente' }));
     await userEvent.click(s.getByRole('button', { name: 'Escribir' }));
-    expect(s.queryByRole('button', { name: 'Redactar con Claude' })).toBeNull();
-    await userEvent.click(s.getByRole('button', { name: 'Escribir con Claude' }));
+    expect(s.queryByRole('button', { name: 'Redactar con IA' })).toBeNull();
+    await userEvent.click(s.getByRole('button', { name: 'Escribir con IA' }));
     await ask(s, 'Describe el agente que quieres', 'Revisa contratos');
-    expect(await s.findByRole('region', { name: 'Propuesta de Claude' })).toBeTruthy();
+    expect(await s.findByRole('region', { name: 'Propuesta del asistente' })).toBeTruthy();
     expect(api.agents.size).toBe(0);
     await userEvent.click(s.getByRole('button', { name: 'Aceptar cambios' }));
     expect(value(s.getByLabelText('Nombre'))).toBe('Revisor');
@@ -184,7 +184,7 @@ describe('SPEC-026 · redactar con Claude en la interfaz', () => {
     await userEvent.click(s.getByRole('button', { name: /^Alfa/ }));
     await userEvent.click(s.getByRole('button', { name: 'Mejorar' }));
     await ask(s, '¿Qué quieres cambiar?', 'más estricto');
-    const region = within(await s.findByRole('region', { name: 'Propuesta de Claude' }));
+    const region = within(await s.findByRole('region', { name: 'Propuesta del asistente' }));
     const del = document.querySelector('.orq-aidiff__line.is-del');
     expect(del?.textContent).toBe('Quitado: Antiguo');
     expect(document.querySelectorAll('.orq-aidiff__line.is-add').length).toBeGreaterThan(0);
@@ -200,13 +200,13 @@ describe('SPEC-026 · redactar con Claude en la interfaz', () => {
     await goLib('skills');
     await userEvent.click(s.getByRole('button', { name: 'Nueva skill' }));
     await userEvent.click(s.getByRole('button', { name: 'Escribir' }));
-    await userEvent.click(s.getByRole('button', { name: 'Escribir con Claude' }));
+    await userEvent.click(s.getByRole('button', { name: 'Escribir con IA' }));
     await ask(s, 'Describe la skill que quieres', 'Resumir');
     expect(await s.findByText('Versión 1')).toBeTruthy();
     await userEvent.click(s.getByRole('button', { name: 'Otra versión' }));
     expect(await s.findByText('Versión 2')).toBeTruthy();
     await userEvent.click(s.getByRole('button', { name: 'Descartar' }));
-    expect(s.queryByRole('region', { name: 'Propuesta de Claude' })).toBeNull();
+    expect(s.queryByRole('region', { name: 'Propuesta del asistente' })).toBeNull();
     expect(value(s.getByLabelText('Nombre'))).toBe('');
   });
 
@@ -216,7 +216,7 @@ describe('SPEC-026 · redactar con Claude en la interfaz', () => {
     await userEvent.click(s.getByRole('button', { name: 'Nuevo agente' }));
     await userEvent.click(s.getByRole('button', { name: 'Escribir' }));
     await userEvent.type(s.getByLabelText('Nombre'), 'Mío');
-    await userEvent.click(s.getByRole('button', { name: 'Escribir con Claude' }));
+    await userEvent.click(s.getByRole('button', { name: 'Escribir con IA' }));
     await ask(s, '¿Qué quieres cambiar?', 'algo');
     expect((await s.findAllByRole('alert')).some((a) => a.textContent?.includes('sesión válida'))).toBe(true);
     expect(value(s.getByLabelText('Nombre'))).toBe('Mío');
@@ -227,7 +227,7 @@ describe('SPEC-026 · redactar con Claude en la interfaz', () => {
     const s = await openAgents();
     await userEvent.click(s.getByRole('button', { name: 'Nuevo agente' }));
     await userEvent.click(s.getByRole('button', { name: 'Escribir' }));
-    await userEvent.click(s.getByRole('button', { name: 'Escribir con Claude' }));
+    await userEvent.click(s.getByRole('button', { name: 'Escribir con IA' }));
     await ask(s, 'Describe el agente que quieres', 'algo');
     expect(await s.findByText(/Nombre: El nombre admite hasta 60 caracteres/)).toBeTruthy();
   });
@@ -238,7 +238,7 @@ describe('SPEC-026 · redactar con Claude en la interfaz', () => {
     await goLib('contexts');
     await userEvent.click(s.getByRole('button', { name: 'Nuevo contexto' }));
     await userEvent.click(s.getByRole('button', { name: 'Escribir' }));
-    await userEvent.click(s.getByRole('button', { name: 'Escribir con Claude' }));
+    await userEvent.click(s.getByRole('button', { name: 'Escribir con IA' }));
     await ask(s, 'Describe el texto que quieres', 'glosario');
     await userEvent.click(await s.findByRole('button', { name: 'Aceptar cambios' }));
     expect(value(s.getByLabelText('Texto'))).toContain('glosario');
@@ -256,15 +256,15 @@ describe('SPEC-032 · Claude dentro del campo', () => {
     await userEvent.click(s.getByRole('button', { name: /^Alfa/ }));
     const btn = s.getByRole('button', { name: 'Mejorar' });
     await userEvent.click(btn);
-    expect(s.getByRole('dialog', { name: 'Pedir a Claude' })).toBeTruthy();
+    expect(s.getByRole('dialog', { name: 'Pedir al asistente' })).toBeTruthy();
     await userEvent.keyboard('{Escape}');
-    expect(s.queryByRole('dialog', { name: 'Pedir a Claude' })).toBeNull();
+    expect(s.queryByRole('dialog', { name: 'Pedir al asistente' })).toBeNull();
     expect(document.activeElement).toBe(btn);
     expect(screen.getByTestId('content')).toBeTruthy();
     await userEvent.click(btn);
     await userEvent.click(s.getByRole('button', { name: 'Más estricto' }));
     expect(seen).toEqual(['Más estricto']);
-    await s.findByRole('region', { name: 'Propuesta de Claude' });
+    await s.findByRole('region', { name: 'Propuesta del asistente' });
     expect(document.querySelector('.orq-aidiff__line.is-add')?.textContent).toBe('Añadido: Responde APROBADO o RECHAZADO');
   });
 
@@ -273,7 +273,7 @@ describe('SPEC-032 · Claude dentro del campo', () => {
     const s = await openAgents();
     await userEvent.click(s.getByRole('button', { name: 'Nuevo agente' }));
     await userEvent.click(s.getByRole('button', { name: 'Escribir' }));
-    await userEvent.click(s.getByRole('button', { name: 'Escribir con Claude' }));
+    await userEvent.click(s.getByRole('button', { name: 'Escribir con IA' }));
     expect(s.queryByRole('button', { name: 'Más estricto' })).toBeNull();
     expect(s.getByLabelText('Describe el agente que quieres')).toBeTruthy();
   });

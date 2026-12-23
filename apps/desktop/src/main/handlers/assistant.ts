@@ -1,3 +1,5 @@
+import { codexServer } from '@orquestador/claude';
+import { activeVault, activeQuery } from './state';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
@@ -38,9 +40,10 @@ export async function handleAssistant(h: HandlerState, channel: string, arg: unk
       if (!root) throw new StoreError('not-found', 'Abre un proyecto para usar el asistente');
       if (h.turns.has(turnId)) throw new StoreError('exists', 'Ese turno ya está en marcha');
       const push = (event: AssistantEvent) => h.deps.pushAssistant?.(turnId, event);
-      if (h.settings.engine !== 'claude' || !h.deps.claudeQuery || !h.deps.createAppServer) {
-        // Sin el motor de Claude el asistente no puede trabajar: lo explica y termina [R29.6].
-        const text = 'Estoy en modo simulado. Para que pueda crear agentes, skills y diagramas por ti, elige el motor «Claude» en Ajustes.';
+      const createServer = h.settings.engine === 'codex' ? codexServer : h.deps.createAppServer;
+      if (h.settings.engine === 'simulated' || !activeQuery(h) || !createServer) {
+        // Sin un motor real el asistente no puede trabajar: lo explica y termina [R29.6].
+        const text = 'Estoy en modo simulado. Para que pueda crear agentes, skills y diagramas por ti, elige «Codex» o «Claude» en Ajustes.';
         queueMicrotask(() => (push({ type: 'text', text }), push({ type: 'done', text })));
         return null;
       }
@@ -48,12 +51,12 @@ export async function handleAssistant(h: HandlerState, channel: string, arg: unk
       h.turns.set(turnId, turn);
       const timeout = h.deps.assistantToolTimeoutMs ?? 10 * 60_000;
       void runAssistantTurn({
-        query: h.deps.claudeQuery,
-        createServer: h.deps.createAppServer,
+        query: activeQuery(h)!,
+        createServer,
         tools: ASSISTANT_TOOLS.map((t) => ({ name: t.name, description: t.description, params: t.params })),
         messages,
         settings: h.settings,
-        apiKey: await h.deps.vault?.read(),
+        apiKey: await activeVault(h)?.read(),
         cwd: root,
         protectedDirs: h.deps.assistantProtectedDirs ?? [],
         projectTrusted: await projectConfigTrusted(h),
@@ -86,13 +89,13 @@ export async function handleAssistant(h: HandlerState, channel: string, arg: unk
       const store = requireStore(h);
       const root = h.root;
       if (!root) throw new StoreError('not-found', 'Abre un proyecto para redactar con Claude');
-      if (!h.deps.claudeQuery) throw new StoreError('unavailable', 'El motor de Claude no está disponible');
+      if (!activeQuery(h)) throw new StoreError('unavailable', 'El motor elegido no está disponible');
       const req = arg as DraftRequest;
       try {
         return await draftWithClaude({
-          query: h.deps.claudeQuery,
+          query: activeQuery(h)!,
           settings: h.settings,
-          apiKey: await h.deps.vault?.read(),
+          apiKey: await activeVault(h)?.read(),
           cwd: root,
           kind: req.kind,
           instruction: req.instruction,

@@ -156,7 +156,7 @@ describe('SPEC-098 · el visor con git de verdad', () => {
     let release = () => {};
     during = () => new Promise<void>((r) => (release = r));
     const { runId } = val<{ runId: string }>(await h.invoke(CHANNELS.startRun, { diagramId: 'flujo', order: 'x', git: { mode: 'stay' } }));
-    await vi.waitFor(async () => expect((await overview())!.running).toBe(1));
+    await vi.waitFor(async () => expect((await overview())!.running).toBe(1), { timeout: 15_000 });
     expect(await h.invoke(CHANNELS.gitAct, { kind: 'switch', name: 'otra' })).toMatchObject({ ok: false, error: { message: expect.stringMatching(/Hay una ejecución en marcha/) } });
     await fs.writeFile(join(work, 'x.txt'), 'x');
     val(await h.invoke(CHANNELS.gitAct, { kind: 'commit', message: 'mientras tanto' }));

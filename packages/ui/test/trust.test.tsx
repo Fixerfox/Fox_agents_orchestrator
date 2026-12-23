@@ -52,7 +52,7 @@ describe('SPEC-088 · pantalla de confianza', () => {
     const api = await mount();
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Ignorarla' }));
     const s = await openSettingsPage();
-    await settingsSection('Claude');
+    await settingsSection('Motor de IA');
     expect(await s.findByText('Ignorada: los agentes y el asistente usan solo la tuya.')).toBeTruthy();
     await userEvent.click(s.getByRole('button', { name: 'Revisar' }));
     await userEvent.click(within(await dialog()).getByRole('button', { name: 'Confiar' }));

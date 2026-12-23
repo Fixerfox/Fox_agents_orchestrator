@@ -44,6 +44,7 @@ export type PreToolUseHook = (input: unknown, toolUseId: string | undefined, opt
 
 export interface ClaudeQueryOptions {
   model?: string;
+  reasoning?: import('@orquestador/core').AgentDefinition['reasoning'];
   systemPrompt?: SdkSystemPrompt;
   cwd?: string;
   maxTurns?: number;

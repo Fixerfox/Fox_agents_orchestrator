@@ -44,7 +44,7 @@ describe('SPEC-029 · asistente en la interfaz', () => {
             ]
           : [{ text: 'vale' }],
     });
-    expect(panel.getByText(/Tengo todo Claude Code/)).toBeTruthy();
+    expect(panel.getByText(/Las herramientas disponibles dependen del motor/)).toBeTruthy();
     await say(panel, 'mira C:\\pixelart-mcp');
     expect(await panel.findByText('Ha leído package.json')).toBeTruthy();
     expect(panel.getByText('Ha buscado archivos «*»')).toBeTruthy();

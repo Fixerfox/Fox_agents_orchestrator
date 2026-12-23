@@ -1,3 +1,4 @@
+import { settingsForEngine } from '@orquestador/core';
 import { useEffect, useState } from 'react';
 import type { AppSettings, ProjectPermission } from '@orquestador/core';
 import { t, type ProjectApi, type SettingsView } from '@orquestador/editor';
@@ -30,9 +31,9 @@ export function useAppSettings(api: ProjectApi, project: string | undefined, sec
     if (res.ok) setSettings(next);
     else fail(res.error.message);
   };
-  const setEngine = async (next: 'simulated' | 'claude') => {
+  const setEngine = async (next: 'simulated' | 'claude' | 'codex') => {
     if (!settings) return;
-    const res = await api.saveSettings({ ...toSettings(settings), engine: next });
+    const res = await api.saveSettings(settingsForEngine(toSettings(settings), next));
     if (res.ok) setSettings(res.value);
     else fail(res.error.message);
   };

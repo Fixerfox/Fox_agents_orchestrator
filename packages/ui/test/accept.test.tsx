@@ -104,7 +104,7 @@ describe('SPEC-065 · en la interfaz', () => {
     render(<App api={api} confirm={() => true} />);
     await userEvent.click(screen.getByRole('button', { name: 'Ajustes' }));
     const page = within(await screen.findByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
+    await page.findByRole('heading', { name: 'Motor de IA' });
     await settingsSection('Supervisor');
     const select = page.getByLabelText('Lo que solo puede comprobar una persona') as HTMLSelectElement;
     expect(select.value).toBe('warn');

@@ -88,7 +88,7 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
   const doc = useDiagramDocument({ api, session, snap, project, projectRef, confirm, fail, guard, clearSelection: sel.clearSelection, goDiagrams });
   const config = useAppSettings(api, project, section, fail);
   // Al abrir un proyecto con configuración de Claude Code que ejecuta cosas, se pide confiar [R88.7].
-  const trust = useProjectTrust(api, project, config.settings !== undefined && loadsClaudeConfig(config.settings));
+  const trust = useProjectTrust(api, project, config.settings !== undefined && config.engine !== 'codex' && loadsClaudeConfig(config.settings));
   // Sin aislar las ramas en paralelo, los abanicos avisan [R73.21].
   useEffect(() => {
     session.setSharedFans(config.settings !== undefined && !isolatesBranches(config.settings));

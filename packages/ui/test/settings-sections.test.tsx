@@ -14,7 +14,7 @@ async function mount(opts: { project?: boolean; engine?: 'simulated' | 'claude';
   if (opts.project) await api.createProject();
   render(<SettingsDialog api={api} onSaved={() => undefined} />);
   const page = within(screen.getByRole('region', { name: 'Ajustes' }));
-  await page.findByRole('heading', { name: 'Claude' });
+  await page.findByRole('heading', { name: 'Motor de IA' });
   return { api, page, index: within(page.getByRole('navigation', { name: 'Ajustes' })) };
 }
 const titles = () => [...document.querySelectorAll('.orq-setnav__title')].map((x) => x.textContent);
@@ -24,8 +24,8 @@ describe('SPEC-067 · Ajustes por secciones', () => {
   it('[R67.1] índice «General» (y «Este proyecto» con proyecto), con resumen y una sección cada vez', async () => {
     const { page, index } = await mount({ project: true });
     expect(groups()).toEqual(['General', 'Este proyecto']);
-    expect(titles()).toEqual(['Claude', 'Permisos de los agentes', 'Supervisor', 'Modo desarrollador', 'Ejecución y presupuesto', 'Límites de tiempo', 'Memoria', 'Apariencia', 'Carpeta del proyecto']);
-    expect(index.getByRole('button', { name: /^Claude/ }).getAttribute('aria-current')).toBe('page');
+    expect(titles()).toEqual(['Motor de IA', 'Permisos de los agentes', 'Supervisor', 'Modo desarrollador', 'Ejecución y presupuesto', 'Límites de tiempo', 'Memoria', 'Apariencia', 'Carpeta del proyecto']);
+    expect(index.getByRole('button', { name: /^Motor de IA/ }).getAttribute('aria-current')).toBe('page');
     expect(index.getByRole('button', { name: /^Ejecución y presupuesto/ }).textContent).toContain('4 en paralelo · sin límite');
     expect(index.getByRole('button', { name: /^Carpeta del proyecto/ }).textContent).toContain('proyecto');
     expect(page.queryByLabelText(/Agentes en paralelo/)).toBeNull();
@@ -51,7 +51,7 @@ describe('SPEC-067 · Ajustes por secciones', () => {
     await userEvent.click(page.getByRole('button', { name: 'Probar conexión' }));
     expect(await page.findByText('Claude responde')).toBeTruthy();
     expect(page.getByRole('status').textContent).toBe('Claude responde correctamente. Modelo claude-sonnet-5-5, 321 ms.');
-    expect(index.getByRole('button', { name: /^Claude/ }).textContent).toContain('Conectado · Sonnet 5.5');
+    expect(index.getByRole('button', { name: /^Motor de IA/ }).textContent).toContain('Conectado · Sonnet 5.5');
   });
 
   it('[R67.2] si falla, la tarjeta dice «No se pudo conectar» con el motivo como alerta', async () => {
@@ -59,6 +59,16 @@ describe('SPEC-067 · Ajustes por secciones', () => {
     await userEvent.click(page.getByRole('button', { name: 'Probar conexión' }));
     expect(await page.findByText('No se pudo conectar')).toBeTruthy();
     expect(page.getByRole('alert').textContent).toBe('No se pudo conectar: Falta la clave API. Guárdala en Ajustes.');
+  });
+
+  it('[R113.1] Codex tiene su propia sesión y sus modelos', async () => {
+    const { page } = await mount();
+    await userEvent.click(page.getByRole('radio', { name: 'Codex (OpenAI)' }));
+    expect(page.getByRole('radio', { name: 'Sesión de Codex' })).toBeTruthy();
+    const select = page.getByLabelText('Modelo por defecto') as HTMLSelectElement;
+    expect(select.value).toBe('codex-default');
+    expect(select.textContent).toContain('GPT-5.4');
+    expect(select.textContent).not.toContain('Sonnet');
   });
 
   it('[R67.3] motor y conexión son tarjetas con explicación; modelo y Claude Code son filas', async () => {

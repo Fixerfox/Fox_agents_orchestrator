@@ -231,7 +231,9 @@ describe('SPEC-024 · archivos de referencia', () => {
     expect((await readFiles([`${dir}/suelto.md`])).files.map((x) => x.path)).toEqual(['suelto.md']);
     const named = await readFolderNamed(`${dir}/colores`);
     expect(named.files.map((x) => x.path)).toEqual(['colores/a.csv']);
-    await fs.symlink('/etc/hostname', `${dir}/enlace.md`);
+    // Windows permite crear un enlace de directorio NTFS sin privilegios de administrador.
+    if (process.platform === 'win32') await fs.symlink(`${dir}/colores`, `${dir}/enlace.md`, 'junction');
+    else await fs.symlink('/etc/hostname', `${dir}/enlace.md`);
     await expect(readFiles([`${dir}/enlace.md`])).rejects.toMatchObject({ code: 'invalid' });
   });
 

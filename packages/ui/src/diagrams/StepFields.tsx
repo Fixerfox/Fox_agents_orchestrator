@@ -1,7 +1,7 @@
 import { ChecksEditor } from './ChecksEditor';
 import { BookOpen, Bot, FileText, ListChecks, ShieldCheck, UserCheck, type LucideIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { DEFAULT_MODEL, MAX_TASK_LENGTH, MODELS, COORDINATOR_ID, VERIFY_MAX_COST_USD, coordinatorAgent, limitProblems, type AiReviewMode, type DiagramNode, type ProjectPermission } from '@orquestador/core';
+import { DEFAULT_MODEL, modelFor, modelsFor, type Engine, MAX_TASK_LENGTH, MODELS, COORDINATOR_ID, VERIFY_MAX_COST_USD, coordinatorAgent, limitProblems, type AiReviewMode, type DiagramNode, type ProjectPermission } from '@orquestador/core';
 import { extraCount, stepOverrides, t, type EditorSnapshot, type NodePatch, type ProjectApi } from '@orquestador/editor';
 import { AgentAvatar, AskFirstMark, ClaudeButton, ClaudeDiff, ClaudeMenu, ClaudeStatus, PermissionPicker, permissionName, useClaudeAssist, type AssistConfig } from '../common';
 import { ExtraKnowledge, type KnowledgeCatalog } from './ExtraKnowledge';
@@ -9,6 +9,8 @@ import type { AgentOption } from './Palette';
 
 /** Ajustes de escritura de la carpeta de trabajo (bloque «Archivos») [R32.29]. */
 export interface StepFiles {
+  engine?: Engine;
+  defaultModel?: string;
   folder?: string | undefined;
   permissions: ProjectPermission;
   onPermissions: (level: ProjectPermission) => void;
@@ -103,7 +105,7 @@ export interface StepSection {
   content: ReactNode;
 }
 
-const modelName = (id: string | undefined) => MODELS.find((m) => m.id === id)?.name ?? id ?? '';
+
 
 /** Primera línea de la tarea, corta, para el resumen [R66.1]. */
 function taskLine(task: string | undefined): string {
@@ -123,6 +125,9 @@ export function ChangedMark() {
 
 /** Las secciones de un paso agente: resúmenes, marcas y campos [R66.1][R66.2][R66.6]. */
 export function stepSections({ node, snap, agents, patch, api, files, catalog, onCreateKnowledge, onEditAgent, onChangeAgent, wide = false }: Props): StepSection[] {
+  const engine = files?.engine ?? 'simulated';
+  const effective = (id?: string) => modelFor(engine, id, files?.defaultModel);
+  const modelName = (id?: string) => MODELS.find(m => m.id === effective(id))?.name ?? id ?? '';
   const agent = agentOfNode(agents, node.agentId);
   const incoming = incomingNames(snap.level, node.id);
   const overrides = stepOverrides(node);
@@ -183,9 +188,9 @@ export function stepSections({ node, snap, agents, patch, api, files, catalog, o
       {/* Modelo solo para este paso; vacío = el de la ficha del agente [R40.5]. */}
       <label className="orq-insp__model">
         {t('insp.model')}
-        <select value={node.model ?? ''} onChange={(e) => patch({ model: e.target.value })}>
+        <select value={node.model ? effective(node.model) : ''} onChange={(e) => patch({ model: e.target.value })}>
           <option value="">{t('insp.model.agent', { model: modelName(agent?.model ?? DEFAULT_MODEL) })}</option>
-          {MODELS.map((m) => (
+          {modelsFor(engine).map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
             </option>
