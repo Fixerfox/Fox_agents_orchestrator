@@ -1,3 +1,5 @@
+import { Workspaces } from './handlers/studio';
+import { CHANNELS, type StudioRequest } from '@orquestador/editor';
 import { ContractError, fail, ok, parseRequest, type ApiResult } from '@orquestador/editor';
 import { RunError } from '@orquestador/runtime';
 import { StoreError } from '@orquestador/store';
@@ -8,7 +10,7 @@ import { handleProject } from './handlers/project';
 import { handleRuns } from './handlers/runs';
 import { handleObservations } from './handlers/observations';
 import { handleSettings } from './handlers/settings';
-import { UNHANDLED, createHandlerState, disposeHandlers, scrubPaths, type DesktopDeps, type HandlerState } from './handlers/state';
+import { UNHANDLED, createHandlerState, scrubPaths, type DesktopDeps, type HandlerState } from './handlers/state';
 import { TerminalError } from './terminal';
 
 export type { OrchestratorContext } from './composition';
@@ -18,10 +20,11 @@ export { mcpVaultKey, scrubPaths, type DesktopDeps } from './handlers/state';
 const HANDLERS = [handleProject, handleDiagrams, handleRuns, handleObservations, handleKnowledge, handleSettings, handleAssistant];
 
 export class DesktopHandlers {
-  private readonly state: HandlerState;
+  private readonly spaces: Workspaces;
+  private get state(): HandlerState { return this.spaces.current; }
 
   constructor(deps: DesktopDeps) {
-    this.state = createHandlerState(deps);
+    this.spaces = new Workspaces(createHandlerState(deps));
   }
 
   /** Único punto de entrada IPC: valida la petición, ejecuta y devuelve siempre un `ApiResult` [R19.3][R19.6]. */
@@ -50,18 +53,23 @@ export class DesktopHandlers {
 
   /** Ejecuciones en marcha o en cola, las que se perderían al salir [R61.3]. */
   activeRuns(): number {
-    const { runs } = this.state;
-    return runs ? runs.runningCount() + runs.queued().length : 0;
+    return this.spaces.active();
   }
 
   /** Cierra las suscripciones (al cambiar de proyecto o salir). */
   dispose(): void {
-    disposeHandlers(this.state);
+    this.spaces.dispose();
   }
 
   private async dispatch(channel: string, arg: unknown): Promise<unknown> {
+    if (channel === CHANNELS.studio) return this.spaces.command(arg as StudioRequest);
+    if (this.state.deps.studio && (channel === CHANNELS.openProject || channel === CHANNELS.openRecent || channel === CHANNELS.createProject)) return this.spaces.open(channel, arg);
+    if (this.state.global && (channel.startsWith('run:') || channel.startsWith('git:') || channel === CHANNELS.assistantSend || channel === CHANNELS.terminalStart || channel === CHANNELS.joinWorkFolder)) {
+      throw new StoreError('unavailable', 'La biblioteca es para editar. Ejecuta desde un proyecto.');
+    }
+    const state = this.state;
     for (const handle of HANDLERS) {
-      const result = await handle(this.state, channel, arg);
+      const result = await handle(state, channel, arg);
       if (result !== UNHANDLED) return result;
     }
     throw new ContractError(`Canal desconocido: ${channel}`);

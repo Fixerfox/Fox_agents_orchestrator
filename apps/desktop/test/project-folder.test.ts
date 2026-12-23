@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newMcpServer, type Diagram } from '@orquestador/core';
 import { CHANNELS } from '@orquestador/editor';
 import { createDemoOrchestrator } from '@orquestador/runtime';
@@ -100,6 +100,8 @@ describe('SPEC-096 · una sola carpeta por IPC', () => {
     val(await h.invoke(CHANNELS.startRun, { diagramId: 'flujo', order: 'x' }));
     expect(await h.invoke(CHANNELS.joinWorkFolder, undefined)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/ejecuciones en marcha/) } });
     expect(await exists(join(work, '.orquestador'))).toBe(false);
+    // El escritor del registro sigue activo al rechazar la unión. Esperar antes de borrar su carpeta.
+    await vi.waitFor(async () => expect(val(await h.invoke(CHANNELS.listRuns, undefined))).toMatchObject([{ status: 'succeeded' }]), { timeout: 5000 });
   });
 
   it('[R96.9][R96.10][R96.11] la opción de git se lee y se cambia sobre el .gitignore de la carpeta del proyecto', async () => {

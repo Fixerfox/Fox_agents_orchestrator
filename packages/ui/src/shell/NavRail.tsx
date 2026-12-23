@@ -1,4 +1,4 @@
-import { Bot, BookOpen, Clock3, FolderGit2, FolderTree, GitBranch, Rocket, Settings, Workflow, Waypoints } from 'lucide-react';
+import { Bot, BookOpen, Clock3, FolderGit2, FolderTree, GitBranch, House, MessageSquare, Rocket, Settings, Waypoints } from 'lucide-react';
 import { t, type MessageKey } from '@orquestador/editor';
 import { HandMark } from '../common';
 
@@ -19,6 +19,8 @@ const ITEMS: { id: SectionId; icon: typeof Bot; label: MessageKey; full?: Messag
 interface Props {
   section: SectionId;
   onGo: (s: SectionId) => void;
+  onHome: () => void;
+  onChat: () => void;
   /** Marca de atención (preguntas pendientes) en Ejecuciones [R32.18]. */
   runsBadge?: number;
   /** El diagrama abierto tiene un agente esperando respuesta [R39.6]. */
@@ -26,7 +28,7 @@ interface Props {
 }
 
 /** Rail global con icono y texto: secciones de la aplicación a pantalla completa [R32.13]. */
-export function NavRail({ section, onGo, runsBadge = 0, designerAsking = false }: Props) {
+export function NavRail({ section, onGo, onHome, onChat, runsBadge = 0, designerAsking = false }: Props) {
   const item = (id: SectionId, Icon: typeof Bot, label: MessageKey, full?: MessageKey) => {
     const name = t(full ?? label);
     return (
@@ -52,9 +54,12 @@ export function NavRail({ section, onGo, runsBadge = 0, designerAsking = false }
   };
   return (
     <nav className="orq-nav" aria-label={t('nav.title')}>
-      <span className="orq-nav__logo" aria-hidden="true">
-        <Workflow size={22} strokeWidth={1.8} />
-      </span>
+      <button type="button" className="orq-nav__item" aria-label="Inicio" title="Inicio y proyectos" onClick={onHome}>
+        <House size={20} strokeWidth={1.6} aria-hidden="true" />Inicio
+      </button>
+      <button type="button" className="orq-nav__item orq-nav__chat" aria-label="Chat" title="Chat del orquestador" onClick={onChat}>
+        <MessageSquare size={20} strokeWidth={1.6} aria-hidden="true"/>Chat
+      </button>
       {ITEMS.map((i) => item(i.id, i.icon, i.label, i.full))}
       <span className="orq-nav__gap" />
       {item('settings', Settings, 'nav.settings')}

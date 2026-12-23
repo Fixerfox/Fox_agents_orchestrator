@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { platformPackages, resolveClaudeExecutable, setClaudeExecutable, unpacked, withExecutable, type ExecutableEnv } from '../src';
+import { platformPackages, resolveClaudeExecutable, resolveCodexExecutable, setClaudeExecutable, unpacked, withExecutable, type ExecutableEnv } from '../src';
 
 const SDK = '@anthropic-ai/claude-agent-sdk';
 
@@ -60,4 +60,19 @@ describe('SPEC-091 · binario de Claude', () => {
     expect(withExecutable({ cwd: '/p' })).toEqual({ cwd: '/p', pathToClaudeCodeExecutable: '/opt/claude' });
     expect(withExecutable({ cwd: '/p', pathToClaudeCodeExecutable: '/otro' })).toEqual({ cwd: '/p', pathToClaudeCodeExecutable: '/otro' });
   });
+});
+
+it('[R113.6] Codex se ejecuta fuera de app.asar en los tres sistemas', () => {
+  for (const [platform, arch, triple, exe] of [
+    ['win32', 'x64', 'x86_64-pc-windows-msvc', 'codex.exe'],
+    ['linux', 'x64', 'x86_64-unknown-linux-musl', 'codex'],
+    ['darwin', 'arm64', 'aarch64-apple-darwin', 'codex'],
+  ] as const) {
+    const id = `@openai/codex-${platform}-${arch}/vendor/${triple}/bin/${exe}`;
+    const virtual = '/resources/app.asar/node_modules/' + id;
+    const real = '/resources/app.asar.unpacked/node_modules/' + id;
+    const setup = env({ platform, arch, modules: { [id]: virtual }, packaged: true, files: [real] });
+    expect(resolveCodexExecutable(setup)).toBe(real);
+    expect(resolveCodexExecutable({ ...setup, exists: () => false })).toBeUndefined();
+  }
 });

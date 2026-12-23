@@ -1,11 +1,12 @@
-import { type ReactNode, useState, useRef } from 'react';
-import { Cpu, MessageCircleQuestion, Play, Pause, Square, Sparkles, PanelRight, AlertTriangle, ChevronDown, FolderPlus, FolderOpen, FolderX } from 'lucide-react';
+import { type ReactNode, useContext, useState, useRef } from 'react';
+import { Boxes, Cpu, Folder, MessageCircleQuestion, Play, Pause, Square, Sparkles, PanelRight, AlertTriangle, ChevronDown, FolderPlus, FolderOpen, FolderX } from 'lucide-react';
 import { type ProblemsView, type LiveView, EMPTY_LIVE, budgetRemaining, type MessageKey, t, usageText } from '@orquestador/editor';
 import { ProblemsPanel } from '../diagrams';
 import { type DiagramControlsProps, EditButtons } from '../diagrams';
-import { useOutside } from '../common';
+import { ActiveProject, useOutside } from '../common';
 
 interface Props extends DiagramControlsProps {
+  studio?: ReactNode;
   onCloseProject?: () => void;
   onOpenProject: () => void;
   onCreateProject: () => void;
@@ -55,6 +56,7 @@ const SZ = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
 /** Barra superior del prototipo «Editor A»: proyecto y diagrama, guardado, motor, avisos y Ejecutar [R21.3][R32.11][R32.12]. */
 export function Toolbar(p: Props) {
+  const project = useContext(ActiveProject);
   const live = p.live ?? EMPTY_LIVE;
   const icon = (label: string, onClick: (() => void) | undefined, node: ReactNode, disabled = false) => (
     <button type="button" className="orq-ib" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
@@ -89,6 +91,7 @@ export function Toolbar(p: Props) {
         {liveAnnouncement(pending, p.finishedStatus ?? (live.status !== 'running' ? live.status : undefined))}
       </span>
       <ProjectMenu {...p} />
+      {p.studio}
       {/* El diagrama abierto y su guardado van en la cabecera del Diseñador, donde tienen sentido [R32.38]. */}
       <span className="orq-topbar__gap" />
       {!p.editInHeader && <EditButtons {...p} />}
@@ -146,7 +149,7 @@ export function Toolbar(p: Props) {
       )}
       {p.problems && p.problems.count > 0 && <ProblemsButton problems={p.problems} />}
       {p.onRun && (
-        <button type="button" className="orq-btn orq-btn--primary" title={runnable ? undefined : t('toolbar.run.blocked')} onClick={p.onRun}>
+        <button type="button" className="orq-btn orq-btn--primary" disabled={project?.global} title={project?.global ? 'Abre un proyecto para ejecutar.' : runnable ? undefined : t('toolbar.run.blocked')} onClick={p.onRun}>
           <Play size={14} strokeWidth={2} aria-hidden="true" />
           {t('toolbar.launch')}
         </button>
@@ -183,10 +186,12 @@ function ProblemsButton({ problems }: { problems: ProblemsView }) {
 
 /** Menú de proyecto desde su nombre: crear, abrir y cerrar [R32.12]. */
 function ProjectMenu(p: Props) {
+  const project = useContext(ActiveProject);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const box = useOutside<HTMLDivElement>(open, () => setOpen(false));
-  const name = p.projectName ?? t('app.title');
+  const name = project?.global ? 'Biblioteca global' : project?.name ?? p.projectName ?? t('app.title');
+  const title = project?.global ? name : t('project.menu', { name });
   const pick = (fn: (() => void) | undefined) => () => {
     setOpen(false);
     fn?.();
@@ -199,18 +204,21 @@ function ProjectMenu(p: Props) {
         className="orq-projmenu__btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t('project.menu', { name })}
-        title={t('project.menu', { name })}
+        aria-label={title}
+        title={[title, project?.folder].filter(Boolean).join(' · ')}
         onClick={() => setOpen((v) => !v)}
       >
-        <span>{name}</span>
+        {project?.global ? <Boxes {...SZ}/> : <Folder {...SZ}/>}
+        <span className="orq-project-title">{name}
+          {project?.global ? <small>Abre un proyecto para ejecutar</small> : project?.folder && <small>{project.folder}</small>}
+        </span>
         <ChevronDown {...SZ} />
       </button>
       {open && (
         <div
           className="orq-menu orq-projmenu__list"
           role="menu"
-          aria-label={t('project.menu', { name })}
+          aria-label={title}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation();

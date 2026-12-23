@@ -1,3 +1,4 @@
+import { addContextFiles, localSkills } from './project-resources';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
@@ -113,6 +114,29 @@ export class ProjectStore {
     return (await readVersioned<ProjectFile>(this.paths.projectFile, projectSpec)).data;
   }
 
+  private inherited: ProjectStore | undefined;
+  baseContext = '';
+  agentContexts = new Map<string, string>();
+  roles = new Map<string, string>();
+
+  inherit(source: ProjectStore | undefined) {
+    this.inherited = source;
+    this.agents.inherit(source?.agents);
+    this.diagrams.inherit(source?.diagrams);
+    this.templates.inherit(source?.templates);
+    this.contexts.inherit(source?.contexts);
+  }
+
+  async runtimeAgents(): Promise<AgentDefinition[]> {
+    const agents = await this.listAgents();
+    return agents.map(a => {
+      const replacement = this.roles.get(a.id);
+      const selected = replacement ? agents.find(v => v.id === replacement) : a;
+      if (!selected) throw new StoreError('invalid', 'Falta el agente asignado al rol ' + a.name);
+      return { ...selected, id: a.id, instructions: [this.baseContext, this.agentContexts.get(a.id), selected.instructions].filter(Boolean).join('\n\n') };
+    });
+  }
+
   async listAgents(): Promise<AgentDefinition[]> {
     const out: AgentDefinition[] = [];
     for (const id of await this.agents.list()) {
@@ -125,25 +149,24 @@ export class ProjectStore {
   // --- skills (SPEC-024) ---
 
   async listSkillIds(): Promise<Id[]> {
-    try {
-      const entries = await fs.readdir(this.paths.skillsDir, { withFileTypes: true });
-      const ids: Id[] = [];
-      for (const e of entries) {
-        if (!e.isDirectory()) continue;
-        try {
-          await fs.access(path.join(this.paths.skillDir(e.name), 'SKILL.md'));
-          ids.push(e.name);
-        } catch {
-          /* carpeta sin SKILL.md o con nombre no válido: se ignora */
-        }
-      }
-      return ids.sort();
-    } catch {
-      return [];
-    }
+    const local = await this.localSkills();
+    return this.inherited ? [...new Set([...local, ...await this.inherited.listSkillIds()])].sort() : local;
+  }
+
+  async localSkills(): Promise<Id[]> {
+    return localSkills(this.paths);
+  }
+
+  async contextRoot(id: Id) {
+    return this.inherited && !await this.contexts.local(id) ? this.inherited.paths.root : this.paths.root;
+  }
+
+  async skillRoot(id: Id) {
+    return this.inherited && !(await this.localSkills()).includes(id) ? this.inherited.paths.root : this.paths.root;
   }
 
   async loadSkill(id: Id): Promise<SkillDefinition> {
+    if (this.inherited && !(await this.localSkills()).includes(id)) return this.inherited.loadSkill(id);
     try {
       return parseSkillMd(id, await fs.readFile(path.join(this.paths.skillDir(id), 'SKILL.md'), 'utf8'));
     } catch (err) {
@@ -170,6 +193,7 @@ export class ProjectStore {
 
   /** Archivos de la carpeta de la skill (sin `SKILL.md`), con ruta relativa y tamaño [R24.3]. */
   async skillFiles(id: Id): Promise<{ path: string; size: number }[]> {
+    if (this.inherited && !(await this.localSkills()).includes(id)) return this.inherited.skillFiles(id);
     const root = this.paths.skillDir(id);
     const out: { path: string; size: number }[] = [];
     const walk = async (dir: string, rel: string): Promise<void> => {
@@ -219,6 +243,7 @@ export class ProjectStore {
 
   /** Contenido de texto de un archivo de la skill (hasta 200 000 caracteres) [R24.12]. */
   async readSkillFile(id: Id, rel: string): Promise<{ text: string; truncated: boolean }> {
+    if (this.inherited && !(await this.localSkills()).includes(id)) return this.inherited.readSkillFile(id, rel);
     const file = await skillFilePath(this.paths.skillDir(id), rel);
     let buf: Buffer;
     try {
@@ -452,6 +477,7 @@ export class ProjectStore {
 
   /** Borra un contexto y lo quita de los agentes que lo usaban [R22.4]; también sus archivos subidos [R22.15]. */
   async deleteContext(id: Id): Promise<boolean> {
+    if (!await this.contexts.local(id)) return false;
     const changed = withoutContext(await this.listAgents(), id);
     for (const a of changed) await this.agents.save(a);
     await fs.rm(this.paths.contextFilesDir(id), { recursive: true, force: true });
@@ -464,34 +490,7 @@ export class ProjectStore {
    * debe guardar el contexto: el archivo si hay uno solo, la carpeta si hay varios.
    */
   async addContextFiles(id: Id, incoming: SourceFile[]): Promise<{ value: string; files: number; bytes: number; renamed: number; scripts: string[] }> {
-    const dir = this.paths.contextFilesDir(id);
-    const existing: { path: string; size: number }[] = [];
-    const walk = async (d: string, rel: string): Promise<void> => {
-      let entries;
-      try {
-        entries = await fs.readdir(d, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const e of entries) {
-        const r = rel === '' ? e.name : `${rel}/${e.name}`;
-        if (e.isDirectory()) await walk(path.join(d, e.name), r);
-        else if (e.isFile()) existing.push({ path: r, size: (await fs.stat(path.join(d, e.name))).size });
-      }
-    };
-    await walk(dir, '');
-    const plan = planSkillFiles(existing, incoming, 'archivos');
-    if (!plan.ok) throw new StoreError('invalid', plan.message);
-    for (const f of plan.add) {
-      const file = path.join(dir, ...f.path.split('/'));
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(file, f.data);
-    }
-    const all = [...existing.map((e) => e.path), ...plan.add.map((f) => f.path)];
-    const base = `.orquestador/context-files/${id}`;
-    const value = all.length === 1 ? `${base}/${all[0]}` : `${base}/archivos`;
-    const bytes = existing.reduce((n, f) => n + f.size, 0) + plan.add.reduce((n, f) => n + f.data.length, 0);
-    return { value, files: all.length, bytes, renamed: plan.renamed, scripts: plan.scripts };
+    return addContextFiles(this.paths, id, incoming);
   }
 }
 

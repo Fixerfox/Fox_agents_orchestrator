@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Clock3, History, Layers, Loader2, MessageCircleQuestion, Pencil, Play, Search, Workflow, Wrench } from 'lucide-react';
 import { agoText, filterJobs, jobRows, jobsBanner, t, type JobInfo, type JobRow, type MessageKey, type ProjectApi } from '@orquestador/editor';
 import type { RunsIndex } from './useRunsIndex';
+import { ActiveProject } from '../common';
 
 /** A qué apartado de Ejecuciones lleva cada pieza de la banda [R52.6]. */
 export type BannerTarget = 'live' | 'inbox' | 'history';
@@ -110,6 +111,7 @@ function Tile({ tone, icon, n, label, note, onClick }: { tone: string; icon: Rea
 }
 
 function JobCard({ row, onLaunch, onHistory, onEdit }: { row: JobRow; onLaunch: () => void; onHistory: () => void; onEdit: () => void }) {
+  const project = useContext(ActiveProject);
   const steps = row.steps === 1 ? t('jobs.steps.one') : t('jobs.steps.many', { n: row.steps });
   const last = row.last ? t('jobs.last', { status: t(STATUS[row.last.status]), ago: agoText(row.last.agoS) }) : t('jobs.never');
   const total = row.total === 1 ? t('jobs.total.one') : t('jobs.total.many', { n: row.total });
@@ -161,7 +163,7 @@ function JobCard({ row, onLaunch, onHistory, onEdit }: { row: JobRow; onLaunch: 
       )}
       <div className="orq-job__actions">
         {row.runnable ? (
-          <button type="button" className="orq-btn orq-btn--primary orq-btn--small" aria-label={t('jobs.launchName', { name: row.name })} onClick={onLaunch}>
+          <button type="button" className="orq-btn orq-btn--primary orq-btn--small" aria-label={t('jobs.launchName', { name: row.name })} disabled={project?.global} title={project?.global ? 'Abre un proyecto para ejecutar.' : undefined} onClick={onLaunch}>
             <Play size={13} strokeWidth={2} aria-hidden="true" />
             {t('jobs.launch')}
           </button>

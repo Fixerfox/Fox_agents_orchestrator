@@ -4,7 +4,7 @@ import { testMcpServer } from '@orquestador/claude';
 import { analyzeImport, installImport, type AgentDefinition, type ContextDefinition, type LibraryFolders, type McpServerDefinition, type SkillDefinition } from '@orquestador/core';
 import { CHANNELS, type ImportKind } from '@orquestador/editor';
 import { StoreError, readFiles, readFolder, readFolderNamed, readZipFile } from '@orquestador/store';
-import { UNHANDLED, mcpVaultKey, requireStore, scrubPaths, type HandlerState } from './state';
+import { UNHANDLED, activeQuery, mcpVaultKey, requireStore, scrubPaths, type HandlerState } from './state';
 
 export async function handleKnowledge(h: HandlerState, channel: string, arg: unknown): Promise<unknown> {
   switch (channel) {
@@ -137,12 +137,13 @@ export async function handleKnowledge(h: HandlerState, channel: string, arg: unk
     case CHANNELS.testMcp: {
       const store = requireStore(h);
       const root = h.root!;
-      if (h.settings.engine === 'codex') throw new StoreError('unavailable', 'Codex aún no admite los MCP externos del proyecto.');
-      if (!h.deps.claudeQuery) throw new StoreError('unavailable', 'El motor de Claude no está disponible');
+      const query = activeQuery(h);
+      if (!query) throw new StoreError('unavailable', 'El motor no está disponible');
       const def = (await store.listMcp()).find((m) => m.id === (arg as string));
       if (!def) throw new StoreError('not-found', 'No existe ese servidor MCP');
       const secrets = (await h.deps.mcpVault?.read(mcpVaultKey(root, def.id, def.scope))) ?? {};
-      const r = await testMcpServer({ query: h.deps.claudeQuery, server: { def, secrets }, settings: h.settings, apiKey: await h.deps.vault?.read(), cwd: root });
+      const r = await testMcpServer({ query, server: { def, secrets }, settings: h.settings,
+        apiKey: h.settings.engine === 'codex' ? undefined : await h.deps.vault?.read(), cwd: root });
       return { ...r, message: scrubPaths(r.message, root) };
     }
     default:

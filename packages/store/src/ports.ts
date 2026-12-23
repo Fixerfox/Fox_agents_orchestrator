@@ -39,7 +39,7 @@ export function runRepositoryOf(store: ProjectStore): RunRepository {
 /** El proyecto como `LibraryReader`: siempre lo que hay en disco [R56.5]. */
 export function libraryReaderOf(store: ProjectStore): LibraryReader {
   return {
-    agents: () => store.listAgents(),
+    agents: () => store.runtimeAgents(),
     contexts: () => store.listContexts(),
     skills: () => store.listSkills(),
     mcp: () => store.listMcp(),

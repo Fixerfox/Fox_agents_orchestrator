@@ -68,6 +68,8 @@ export interface PlanArgs {
   skills: SkillDefinition[];
   mcp: ResolvedMcp[];
   projectRoot: string;
+  contextRoot?: (id: string) => Promise<string>;
+  skillRoot?: (id: string) => Promise<string>;
   /** Directorio actual del agente (carpeta de trabajo o raíz del proyecto). */
   cwd: string;
 }
@@ -115,7 +117,7 @@ export async function planKnowledge(a: PlanArgs): Promise<KnowledgePlan> {
     items.push({ kind: 'context', id: c.id, name: c.name, required, mode: required ? 'inline' : 'offer', content: c.value, where: c.name, detect: () => undefined });
   }
   for (const s of a.skills) {
-    const where = skillLocation(s.id, a.projectRoot, a.cwd);
+    const where = skillLocation(s.id, await a.skillRoot?.(s.id) ?? a.projectRoot, a.cwd);
     if (!isReq('skillIds', s.id)) {
       items.push({ kind: 'skill', id: s.id, name: s.name, required: false, mode: 'offer', where, detect: detectSkill(s.id) });
       continue;
@@ -131,13 +133,15 @@ export async function planKnowledge(a: PlanArgs): Promise<KnowledgePlan> {
       continue;
     }
     // Respecto a la carpeta del proyecto, con la ruta entera [R92.3].
-    const text = required ? await readInside(a.projectRoot, c.value) : undefined;
+    const root = c.value.startsWith('.orquestador/context-files/' + c.id + '/') ? (await a.contextRoot?.(c.id) ?? a.projectRoot) : a.projectRoot;
+    const text = required ? await readInside(root, c.value) : undefined;
     const fits = text !== undefined && text.length <= left;
     if (fits) left -= text.length;
-    const where = path.resolve(a.projectRoot, c.value);
+    const where = path.resolve(root, c.value);
     items.push({ kind: 'context', id: c.id, name: c.name, required, mode: !required ? 'offer' : fits ? 'inline' : 'verify', ...(fits ? { content: text } : {}), where, detect: detectFile(c.value) });
   }
   for (const m of a.mcp) {
+    if (!m.def.enabled) continue;
     const required = isReq('mcpIds', m.def.id);
     items.push({ kind: 'mcp', id: m.def.id, name: m.def.name, required, mode: required ? 'verify' : 'offer', where: `mcp__${mcpKey(m.def)}__*`, detect: detectMcp(mcpKey(m.def)) });
   }

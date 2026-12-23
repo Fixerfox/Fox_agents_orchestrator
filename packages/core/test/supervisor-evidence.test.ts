@@ -54,6 +54,7 @@ function rig(scripts: Scripts, o: { supervise?: (q: SupervisorReview) => Promise
   });
   const orch = new Orchestrator({
     getAdapter: () => o.adapter ?? agents,
+    secretValues: () => ['secreto-inventario'],
     decider,
     supervisor: { review: () => true, ...(o.stopAt ? { stopAt: () => o.stopAt! } : {}), ...(o.unverified ? { unverified: () => o.unverified! } : {}) },
     checks: { ...(o.runner ? { runner: o.runner } : {}), ...(o.evidence ? { evidence: o.evidence } : {}), ...(o.agentChecks ? { agentChecks: async () => o.agentChecks } : {}) },
@@ -223,6 +224,40 @@ describe('SPEC-075 · verificador', () => {
 });
 
 describe('SPEC-075 · comprobación final', () => {
+  it('[R129.7] comprueba el diff final saneado con notas acotadas sin compartirlo con el siguiente paso ni los registros', async () => {
+    const seen: RunVerification[] = [];
+    const marker = '37,7,259';
+    // Los pasos del diagrama piden su propio diff de predecesores antes de la verificación final.
+    const evidence: EvidenceSource = { diff: async ({ files, maxChars }) => ({
+      diff: (maxChars === 3000 ? marker : 'cambio previo') + ' secreto-inventario sk-ant-abcdefghijklmnop ' + 'x'.repeat(5000),
+      lines: files.map(f => ({ path: f.path, added: 2, removed: 0 })),
+    }) };
+    const { go, agents } = rig({ a: { files: ['factura.csv'] }, b: { output: 'Terminado' } }, {
+      evidence, supervise: async () => ({ ...OK, summary: 'Factura revisada secreto-inventario ' + 'x'.repeat(500) }),
+      verifyRun: async q => (seen.push(q), { met: true, missing: '' }),
+    });
+    const { events } = await go(chain(['a', 'b']));
+    expect(seen[0]?.diff).toContain(marker);
+    expect(seen[0]?.diff?.length).toBeLessThanOrEqual(3000);
+    expect(seen[0]?.reviews?.[0]?.summary).toContain('Factura revisada');
+    expect(seen[0]?.reviews?.[0]?.summary?.length).toBeLessThanOrEqual(320);
+    expect(JSON.stringify(seen)).not.toMatch(/secreto-inventario|sk-ant-abcdefghijklmnop/);
+    expect(JSON.stringify(events)).not.toContain(marker);
+    expect(JSON.stringify(agents.callsOf('b'))).not.toContain(marker);
+  });
+
+  it('[R129.7] conserva los nombres si el diff falla y respeta el rechazo del verificador', async () => {
+    const seen: RunVerification[] = [];
+    const { go } = rig({ a: { files: ['factura.csv'] } }, {
+      evidence: { diff: async () => { throw new Error('inaccesible'); } }, supervise: async () => OK,
+      verifyRun: async q => (seen.push(q), { met: false, missing: 'Total incoherente' }),
+    });
+    const result = await go(chain(['a']));
+    expect(seen[0]?.diff).toBeUndefined();
+    expect(seen[0]?.files).toMatchObject([{ path: 'factura.csv' }]);
+    expect(result.status).toBe('failed');
+  });
+
   it('[R75.17] las del diagrama van antes que la IA: si fallan, la ejecución no cumple y no se consulta', async () => {
     const { r } = runner({ 'npm run e2e': { exit: 2, output: 'falló el login' } });
     let asked = 0;
@@ -292,4 +327,15 @@ describe('SPEC-075 · calibración', () => {
     expect(caseAgrees(c, { ok: false, severity: 'high' })).toBe(false);
     expect(caseAgrees({ person: { verdict: 'confirmed' } }, { ok: false, severity: 'low' })).toBe(true);
   });
+});
+
+it('[R122.6] la verificación final se recupera de una respuesta ilegible sin duplicar la entrega', async () => {
+  let count = 0;
+  const { go } = rig({ a: { output: 'Listo' } }, { verifyRun: async () => {
+    if (++count === 1) throw new Error('Respuesta ilegible');
+    return { met: true, missing: '' };
+  } });
+  const result = await go(chain(['a']));
+  expect(count).toBe(2);
+  expect(result.events.filter(e => e.type === 'supervisor.verified')).toMatchObject([{ met: true }]);
 });

@@ -13,6 +13,7 @@ export type InvokeMethod = Exclude<keyof ProjectApi, 'onRunEvents' | 'onAssistan
 
 /** Contrato único de canales IPC (método → canal). */
 export const CHANNELS = {
+  studio: 'studio:command',
   createProject: 'project:create',
   openProject: 'project:open',
   listRecent: 'project:recent',

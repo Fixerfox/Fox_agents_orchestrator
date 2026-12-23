@@ -40,7 +40,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   h.dispose();
-  await fs.rm(dir, { recursive: true, force: true });
+  // En Windows puede quedar una escritura de cierre entre el listado y el borrado del directorio.
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 const val = <T,>(r: unknown) => {

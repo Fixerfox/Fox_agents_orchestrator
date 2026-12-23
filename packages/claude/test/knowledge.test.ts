@@ -8,6 +8,7 @@ import type { ResolvedMcp } from '../src';
 
 const ok = (text = 'Hecho'): SdkMessage => ({ type: 'result', subtype: 'success', is_error: false, result: text, usage: { input_tokens: 1, output_tokens: 1 }, total_cost_usd: 0 });
 const useTool = (name: string, input: Record<string, unknown>): SdkMessage => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t-${name}`, name, input }] } });
+const success = (name: string): SdkMessage => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t-${name}`, content: 'ok' }] } });
 
 function fake(messages: SdkMessage[]): { query: QueryFn; seen: { options?: ClaudeQueryOptions; prompt?: string } } {
   const seen: { options?: ClaudeQueryOptions; prompt?: string } = {};
@@ -110,7 +111,7 @@ describe('SPEC-036 · conocimiento obligatorio (adaptador de Claude)', () => {
   });
 
   it('[R36.8] URL y MCP obligatorios se exigen con «OBLIGATORIO» en el prompt', async () => {
-    const { query, seen } = fake([useTool('WebFetch', { url: 'https://ej.com/ref/' }), useTool('mcp__pixel__dibuja', {}), ok()]);
+    const { query, seen } = fake([useTool('WebFetch', { url: 'https://ej.com/ref/' }), useTool('mcp__pixel__dibuja', {}), success('mcp__pixel__dibuja'), ok()]);
     const ctx: ContextDefinition = { ...newContext('u', 'Ref', 'url'), value: 'https://ej.com/ref' };
     const evs = await run(env({ contexts: [ctx], mcp: [mcp('pixel')] }), query, req({ contextIds: ['u'], mcpIds: ['pixel'], required: { contextIds: ['u'], mcpIds: ['pixel'] } }));
     const s = promptText(seen.options!.systemPrompt);
@@ -156,7 +157,7 @@ describe('SPEC-036 · conocimiento obligatorio (adaptador de Claude)', () => {
     expect(evs).toContainEqual({ type: 'knowledge_unmet', kind: 'mcp', id: 'pixel' });
     expect(evs.find((e) => e.type === 'result')).toBeUndefined();
     // segundo intento: el mensaje de usuario recuerda lo que faltó y, si ya lo usa, termina bien
-    const second = fake([useTool('mcp__pixel__dibuja', {}), ok('Listo')]);
+    const second = fake([useTool('mcp__pixel__dibuja', {}), success('mcp__pixel__dibuja'), ok('Listo')]);
     const out = await run(env({ mcp: [mcp('pixel')] }), second.query, req({ mcpIds: ['pixel'], required: { mcpIds: ['pixel'] } }, { attempt: 2, missing: err.missed }));
     expect(second.seen.prompt).toContain('En el intento anterior no usaste: «Servidor pixel» (obligatorio)');
     expect(out.find((e) => e.type === 'result')).toMatchObject({ text: 'Listo' });
@@ -173,7 +174,7 @@ describe('SPEC-036 · conocimiento obligatorio (adaptador de Claude)', () => {
   });
 
   it('[R36.12] lo opcional se registra si se usa pero nunca hace fallar el paso', async () => {
-    const { query } = fake([useTool('mcp__pixel__dibuja', {}), ok()]);
+    const { query } = fake([useTool('mcp__pixel__dibuja', {}), success('mcp__pixel__dibuja'), ok()]);
     const evs = await run(env({ mcp: [mcp('pixel'), mcp('otro')], skills: [skill('trazo')] }), query, req({ mcpIds: ['pixel', 'otro'], skillIds: ['trazo'] }));
     expect(knowledge(evs)).toEqual(['mcp:pixel:tool:false']);
     expect(evs.find((e) => e.type === 'result')).toBeDefined();

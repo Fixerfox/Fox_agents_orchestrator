@@ -26,7 +26,8 @@ async function readSmall(p: string, max: number): Promise<string | undefined> {
   }
 }
 
-async function setProject(h: HandlerState, root: string, store: ProjectStore): Promise<ProjectInfo> {
+export async function setProject(h: HandlerState, root: string, store: ProjectStore): Promise<ProjectInfo> {
+  if (h.deps.studio && !h.global) await h.deps.studio.configure(store);
   disposeHandlers(h);
   h.pending = undefined;
   h.settings = (await h.deps.settings?.load()) ?? defaultSettings();
@@ -59,10 +60,10 @@ async function setProject(h: HandlerState, root: string, store: ProjectStore): P
     .then((list) => h.deps.offerInterrupted?.(list, { resume: (id) => runs.resumeRun(id), dismiss: (id) => runs.dismiss(id) }))
     .catch(() => undefined);
   store.useAppMcp(h.deps.appMcpDir);
-  h.store = store; // como máximo un proyecto abierto: el anterior se sustituye [R19.5]
+  h.store = store;
   h.root = root;
   const name = (await store.info()).name;
-  await h.deps.recents?.touch(root, name).catch(() => undefined); // un fallo al recordar no impide abrir [R28.2]
+  if (!h.global) await h.deps.recents?.touch(root, name).catch(() => undefined); // un fallo al recordar no impide abrir [R28.2]
   return { name };
 }
 
@@ -82,7 +83,10 @@ export function specKitTarget(store: ProjectStore): SpecKitTarget {
 export async function handleProject(h: HandlerState, channel: string, arg: unknown): Promise<unknown> {
   switch (channel) {
     case CHANNELS.currentProject:
-      return h.store ? { name: (await h.store.info()).name } : null;
+      return h.store ? {
+        name: (await h.store.info()).name,
+        ...(h.global ? { global: true } : { folder: folderLabel(await h.store.getWorkFolder()) }),
+      } : null;
     case CHANNELS.projectTrust: {
       const s = await projectTrustState(h);
       return { items: s.items, decision: s.decision };
@@ -126,6 +130,10 @@ export async function handleProject(h: HandlerState, channel: string, arg: unkno
     case CHANNELS.forgetRecent:
       return (await h.deps.recents?.forget(arg as string)) ?? false;
     case CHANNELS.closeProject: {
+      if (h.team?.active) h.team.control('cancel');
+      delete h.team;
+      delete h.nextContexts;
+      delete h.global;
       h.runs?.cancelAll();
       disposeHandlers(h);
       h.pending = undefined;

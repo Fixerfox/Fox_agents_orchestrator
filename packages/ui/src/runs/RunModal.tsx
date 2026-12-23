@@ -4,6 +4,7 @@ import { galleryItems, observerView, type ProjectApi, type RunSnapshot, summariz
 import { FileViewer } from './RunFiles';
 import { useRunData, type RunData } from './useRunData';
 import { type Btab, BTABS, RunTabBody } from './RunTabs';
+import { ProjectLocation } from '../common';
 
 /** Modal de una ejecución que carga sus datos: para abrirlo fuera de Ejecuciones (el Diseñador) [R44.1–R44.4]. */
 export function RunModal({ api, runId, main, now = Date.now, onClose, onPick, onOpenRuns, onExport, onAsk }: { onAsk?: ((text: string, title?: string) => void) | undefined; api: ProjectApi; runId: string; main: RunSnapshot; now?: () => number; onClose: () => void; onPick: (key: string) => void; onOpenRuns?: () => void; onExport: (runId: string, jsonl: string) => void }) {
@@ -48,6 +49,7 @@ export function RunModalView({ data: d, api, runId, initialTab = 'summary', onCl
           {summary && <span className={`orq-rmodal__icon is-${summary.status}`}>{summary.status === 'succeeded' ? <CheckCircle2 size={20} aria-hidden="true" /> : summary.status === 'running' ? <Loader2 size={20} className="orq-spin" aria-hidden="true" /> : <XCircle size={20} aria-hidden="true" />}</span>}
           <div className="orq-rmodal__title">
             <h2>{name}</h2>
+            <ProjectLocation/>
             <p className="orq-hint">{summary?.headline ?? d.snap?.error ?? t('runs.loading')}</p>
             {d.ready && (
               <p className="orq-mono orq-hint orq-rmodal__figures">

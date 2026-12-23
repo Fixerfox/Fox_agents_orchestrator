@@ -77,6 +77,9 @@ export class JsonCollection<T extends { id: string; schemaVersion: number }> {
     readonly spec: VersionedSpec,
   ) {}
 
+  private inherited: JsonCollection<T> | undefined;
+  inherit(source?: JsonCollection<T>) { this.inherited = source; }
+
   file(id: string): string {
     return `${this.dir}/${assertSafeId(id)}.json`;
   }
@@ -86,6 +89,7 @@ export class JsonCollection<T extends { id: string; schemaVersion: number }> {
   }
 
   async load(id: string): Promise<T> {
+    if (this.inherited && !(await this.local(id))) return this.inherited.load(id);
     return (await readVersioned<T>(this.file(id), this.spec)).data;
   }
 
@@ -100,6 +104,10 @@ export class JsonCollection<T extends { id: string; schemaVersion: number }> {
   }
 
   async exists(id: string): Promise<boolean> {
+    return await this.local(id) || !!(await this.inherited?.exists(id));
+  }
+
+  async local(id: string): Promise<boolean> {
     try {
       await fs.access(this.file(id));
       return true;
@@ -109,6 +117,11 @@ export class JsonCollection<T extends { id: string; schemaVersion: number }> {
   }
 
   async list(): Promise<string[]> {
+    const local = await this.localIds();
+    return this.inherited ? [...new Set([...local, ...await this.inherited.list()])].sort() : local;
+  }
+
+  async localIds(): Promise<string[]> {
     try {
       return (await fs.readdir(this.dir))
         .filter((f) => f.endsWith('.json'))

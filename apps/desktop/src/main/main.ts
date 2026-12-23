@@ -5,11 +5,11 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { ASSISTANT_EVENTS_CHANNEL, CHANNELS, OPEN_RUN_CHANNEL, RUN_EVENTS_CHANNEL, TERMINAL_EVENTS_CHANNEL, TEST_ARG, TEST_CALL_CHANNEL, TEST_READY_CHANNEL, TEST_REPLY_CHANNEL } from '@orquestador/editor';
-import { codexQuery, resolveClaudeExecutable, sdkCreateAppServer, sdkQuery, setClaudeExecutable } from '@orquestador/claude';
+import { createCodexQuery, resolveCodexExecutable, resolveClaudeExecutable, sdkCreateAppServer, sdkQuery, setClaudeExecutable } from '@orquestador/claude';
 import { ApiKeyVault, McpSecretVault, ProjectTrustStore, RecentStore, SettingsStore } from '@orquestador/store';
 import { crashLine } from './crash';
 import { Background } from './background';
-import { cleanupSpaces, composeOrchestrator } from './composition';
+import { cleanupSpaces, composeStudio, composeOrchestrator } from './composition';
 import { openOutside, previewResponse, viewerFile } from './preview-protocol';
 import { secureStorageAvailable } from './secure-storage';
 import { IPC_FRAME_DENY, fromMainFrame } from './ipc-guard';
@@ -18,7 +18,7 @@ import { TerminalService, withClaudeOnPath, type SpawnPty } from './terminal';
 import { isViewerUrl, parseWindowTone, secureWebContents, titleBarOverlay, windowOptions, TITLEBAR, WINDOW_TONE_CHANNEL } from './window';
 import { APP_USER_MODEL_ID, appIdRegistration } from './windows-app-id';
 import { ConsoleLog, DialogQueue, RendererBridge, consoleEntry } from './test-mcp/bridge';
-import { TEST_DATA_FOLDER, testMode } from './test-mcp/mode';
+import { TEST_DATA_FOLDER, testMode, testProfile } from './test-mcp/mode';
 import { APP_NAME, migrateDataFolder } from './data-folder';
 import { isSmoke, runSmoke, smokeLine } from './smoke';
 
@@ -28,7 +28,9 @@ declare const __ORQ_TEST_MCP__: boolean;
 // Modo prueba: con sus propios datos, antes de pedir la instancia única, para convivir con la app normal [R82.1][R82.2].
 const test = testMode(process.argv, app.isPackaged);
 const smoke = isSmoke(process.argv);
-if (test) app.setPath('userData', join(app.getPath('appData'), TEST_DATA_FOLDER));
+const profile = test && testProfile(process.argv);
+if (profile) app.setPath('userData', join(app.getPath('temp'), profile));
+else if (test) app.setPath('userData', join(app.getPath('appData'), TEST_DATA_FOLDER));
 else {
   // El nombre de la app es el de su carpeta de datos; lo de antes se copia una vez [R91.1][R91.2].
   app.setName(APP_NAME);
@@ -42,6 +44,8 @@ else {
 // El binario de Claude del paquete (fuera del asar) o el del PATH [R91.6][R91.7].
 const claudeExecutable = resolveClaudeExecutable({ platform: process.platform, arch: process.arch, resolve: (id) => require.resolve(id), exists: existsSync, packaged: app.isPackaged, envPath: process.env.PATH, pathExt: process.env.PATHEXT });
 if (claudeExecutable) setClaudeExecutable(claudeExecutable);
+const codexExecutable = resolveCodexExecutable({ platform: process.platform, arch: process.arch, resolve: id => require.resolve(id), exists: existsSync, packaged: app.isPackaged });
+const codexQuery = createCodexQuery(undefined, app.isPackaged ? codexExecutable : undefined);
 /** Respuestas para los diálogos de archivos; solo se llena en modo prueba [R82.11]. */
 const dialogs = new DialogQueue();
 /** Errores y avisos de la interfaz, para el modo prueba [R82.15]. */
@@ -106,6 +110,7 @@ const terminals = new TerminalService({
 protocol.registerSchemesAsPrivileged([{ scheme: 'orq-preview', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
 const handlers = new DesktopHandlers({
+  studio: composeStudio(dataDir()),
   terminals,
   // Solo documentos e imágenes con su programa; lo demás, en su carpeta [R89.10].
   openFile: (abs) => openOutside(abs, shell),
@@ -113,7 +118,7 @@ const handlers = new DesktopHandlers({
   codexQuery,
   codexVault: new ApiKeyVault(join(dataDir(), 'config', 'openai'), cipher),
   // Los espacios de las ramas en paralelo, en los datos de la app [R73.6].
-  createOrchestrator: (ctx) => composeOrchestrator({ ...ctx, spacesRoot: join(dataDir(), 'spaces'), appDataDir: dataDir(), createAppServer: sdkCreateAppServer }, sdkQuery),
+  createOrchestrator: (ctx) => composeOrchestrator({ ...ctx, spacesRoot: join(dataDir(), 'spaces'), appDataDir: dataDir(), createAppServer: sdkCreateAppServer }, sdkQuery, codexQuery),
   preinstallSpecKit: true,
   appInfo: { version: app.getVersion(), platform: process.platform, arch: process.arch },
   settings: new SettingsStore(join(dataDir(), 'config')),
@@ -284,6 +289,7 @@ const startTestMcp = __ORQ_TEST_MCP__ ? async (port: number): Promise<void> => {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   });
   try {
+    await bridge.nextReady(60_000);
     const token = await loadToken(file, url);
     await startTestServer(port, token, () => tools);
     console.log(`[modo prueba] MCP en ${url} · token en ${file}`);
@@ -307,8 +313,9 @@ async function smokeTest(win: BrowserWindow | undefined): Promise<void> {
     },
     removeFile: (file) => rm(file, { force: true }),
     claude: claudeExecutable,
+    codex: codexExecutable,
     exists: existsSync,
-    claudeVersion: (file) => new Promise((resolve, reject) => {
+    version: (file) => new Promise((resolve, reject) => {
       execFile(file, ['--version'], { timeout: 30_000, windowsHide: true }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
     }),
     loadPty,

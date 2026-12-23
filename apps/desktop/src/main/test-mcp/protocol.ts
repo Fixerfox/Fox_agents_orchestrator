@@ -47,7 +47,7 @@ export function inputSchema(params: Record<string, ToolParam>): { type: 'object'
 export function checkArgs(params: Record<string, ToolParam>, args: unknown): string | undefined {
   if (args !== undefined && (typeof args !== 'object' || args === null || Array.isArray(args))) return 'Los argumentos deben ser un objeto';
   const a = (args ?? {}) as Record<string, unknown>;
-  for (const k of Object.keys(a)) if (!(k in params)) return `Parámetro desconocido: ${k}`;
+  for (const k of Object.keys(a)) if (!Object.hasOwn(params, k)) return `Parámetro desconocido: ${k}`;
   for (const [k, p] of Object.entries(params)) {
     const v = a[k];
     if (v === undefined) {

@@ -3,7 +3,7 @@
 > Se completa por rondas de preguntas con el responsable del producto. Estado: **ronda 10 cerrada; M1 implementado**.
 
 ## 1. Qué es
-Aplicación de escritorio para orquestar agentes de IA de forma visual. Por detrás usa **Claude Code**. Permite dar de alta y configurar agentes, conectarlos en un diagrama y ver en tiempo real qué hace cada uno. El resultado final puede ser código u otro tipo de artefacto.
+Aplicación de escritorio para orquestar agentes de IA de forma visual. Usa Codex, Claude o el motor simulado. La [guía de proyectos y equipos](espacio-y-equipos.md) explica cómo gestionar la biblioteca global y delegar tareas desde el chat. Permite dar de alta y configurar agentes, conectarlos en un diagrama y ver en tiempo real qué hace cada uno. El resultado final puede ser código u otro tipo de artefacto.
 
 ## 2. Agentes
 - Se **dan de alta y configuran** desde la app (registro de agentes). El nodo del diagrama solo referencia al agente.
@@ -11,7 +11,7 @@ Aplicación de escritorio para orquestar agentes de IA de forma visual. Por detr
 - **Instalación de agentes ya hechos** desde un **Zip o carpeta**, en **formato nativo de Claude Code** (subagentes `.md` con frontmatter, skills en carpetas con `SKILL.md`, MCP en `.mcp.json`).
 - **Skills:** se instalan por agente para sus tareas.
 - **Contextos:** carpetas, referencias, etc., asignables al agente.
-- **Modelo por agente:** Sonnet 5.5, Opus, Haiku… según la tarea.
+- **Modelo por agente:** se elige según el proveedor y la tarea.
 - **MCP:** cada agente puede conectarse a servidores MCP, configurables en el alta.
 
 ## 3. Diagrama y flujo

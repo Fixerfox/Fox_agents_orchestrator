@@ -1,4 +1,4 @@
-import type { Diagram, FindingState, StoredObservations, MemoryEntry, Orchestrator, PendingQuestion, RunAcceptance, RunEvent, RunMeta, RunOptions } from '@orquestador/core';
+import type { Diagram, FindingState, StoredObservations, MemoryEntry, Orchestrator, PendingQuestion, RunAcceptance, RunEvent, RunMeta, RunOptions, TeamTask } from '@orquestador/core';
 import { RunControl } from './run-control';
 import { RunCorrections } from './run-corrections';
 import { RunFeedback } from './run-feedback';
@@ -150,6 +150,32 @@ export class RunService {
   /** Quita un lanzamiento de la cola; `false` si ya no estaba [R52.3]. */
   unqueue(queuedId: string): boolean {
     return this.queue.unqueue(queuedId);
+  }
+
+  /** Una tanda usa la misma validación, guarda de Git e instantánea que un flujo guardado [R118.3]. */
+  async startTeam(diagram: Diagram, order: string, maxTokens: number, signal: AbortSignal, contexts: [string, string][] = [], temporary: TeamTask[] = []): Promise<string> {
+    const run = await this.launcher.prepare({ diagramId: diagram.id, order, maxTokens }, diagram);
+    signal.throwIfAborted();
+    if (contexts.length) {
+      if (!run.snapshot) throw new Error('El contexto del equipo requiere una instantánea.');
+      const notes = new Map(contexts);
+      for (const agent of run.snapshot.agents) {
+        agent.instructions = [notes.get('*'), notes.get(agent.id), agent.instructions].filter(Boolean).join('\n\n');
+      }
+    }
+    // La especialización solo existe en la instantánea de esta ejecución. Conserva los permisos y recursos de su base.
+    for (const task of temporary) {
+      if (!task.temporary) continue;
+      const node = run.diagram.nodes.find(n => n.id === task.id && n.agentId === task.agentId);
+      const base = run.snapshot?.agents.find(a => a.id === task.agentId);
+      if (!run.snapshot || !base || !node) throw new Error('No se encuentra el agente base del especialista temporal.');
+      const id = 'temp-' + diagram.id + '-' + task.id;
+      if (run.snapshot.agents.some(a => a.id === id)) throw new Error('Identificador temporal ocupado.');
+      run.snapshot.agents.push({ ...structuredClone(base), id, name: task.temporary.name,
+        instructions: base.instructions + '\n\nEspecialización aprobada para esta tarea:\n' + task.temporary.instructions });
+      node.agentId = id;
+    }
+    return this.queue.launchPrepared(run).handle.runId;
   }
 
   /** R20.1: arranca ya, aunque haya otras del mismo diagrama [R52.2]. */

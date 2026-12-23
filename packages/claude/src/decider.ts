@@ -242,6 +242,8 @@ export class ProviderDecider implements Decider {
     const settings = this.d.settings();
     const list = (items: RunVerification['steps']) => items.map((s) => `### ${s.step}\n${s.text}${s.files.length > 0 ? `\nArchivos: ${s.files.slice(0, 40).join(', ')}` : ''}`).join('\n\n');
     const steps = list(request.steps);
+    // Los problemas conservan su propio presupuesto aunque haya notas o diffs largos [R129.7].
+    const notes = request.reviews?.filter(r => r.summary).map(r => `${r.step}: ${r.summary}`).join('\n');
     const data = [
       `Lo que pidió la persona:\n${clip(request.order)}`,
       ...(request.deliverable ? [`Entregable acordado:\n${request.deliverable.slice(0, 1500)}`] : []),
@@ -256,6 +258,8 @@ export class ProviderDecider implements Decider {
       ...(request.deliverableItems?.length ? [`Entregable:\n${request.deliverableItems.map((i) => `${i.ok ? '✓' : '✗'} ${i.item}${i.detail ? `: ${i.detail}` : ''}`).join('\n')}`] : []),
       ...(request.falseAlarms?.length ? [`Avisos que la persona marcó como falsos antes (no sirven para callar un problema con evidencia nueva):\n${request.falseAlarms.map((a) => `- ${a}`).join('\n').slice(0, 3000)}`] : []),
       ...(request.reviews?.length ? [`Revisión de cada paso:\n${request.reviews.map((r) => `${r.step}: ${r.severity}${r.problems.length ? ` — ${r.problems.join('; ')}` : ''}`).join('\n').slice(0, 6000)}`] : []),
+      ...(notes ? [`Notas del supervisor de los archivos:\n${clipMiddle(notes, 1800)}`] : []),
+      ...(request.diff ? [`Diff final (muestra parcial):\n${clipMiddle(request.diff, 3000)}`] : []),
     ].map(safe).join('\n\n');
     const { text, usage } = await askOnce({
       query: this.d.query,
@@ -263,7 +267,7 @@ export class ProviderDecider implements Decider {
       settings: { ...settings, defaultModel: supervisorVerifyModel(settings) },
       apiKey: await this.d.apiKey(),
       cwd: this.d.projectRoot,
-      system: VERIFY_SYSTEM,
+      system: request.files?.length || request.diff ? VERIFY_SYSTEM + ' Contrasta lo pedido con los cambios visibles, las comprobaciones y la revisión. Un diff parcial o ausente no demuestra por sí solo ni cumplimiento ni incumplimiento. En missing describe solo incumplimientos concretos, sin mezclar aciertos.' : VERIFY_SYSTEM,
       prompt: `<datos>\n${data}\n</datos>\n\nResponde {"met":true|false,"missing":"qué falta de lo pedido, en una o dos frases, si met es false","forPerson":"lo que queda para que lo haga o compruebe una persona, en una o dos frases, solo si lo hay"}.`,
       signal,
     });

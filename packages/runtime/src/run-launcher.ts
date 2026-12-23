@@ -30,8 +30,8 @@ export class RunLauncher {
     return this.git ? currentRunGit(this.git) : Promise.resolve(undefined);
   }
 
-  async prepare(input: StartRunInput): Promise<PreparedRun> {
-    const diagram = await this.library.diagram(input.diagramId);
+  async prepare(input: StartRunInput, transient?: Diagram): Promise<PreparedRun> {
+    const diagram = transient ?? await this.library.diagram(input.diagramId);
     const issues = validateDiagram(diagram);
     if (issues.length > 0) {
       throw new RunError('invalid-diagram', `El diagrama tiene ${issues.length} problema(s): ${issues[0]!.message}`);

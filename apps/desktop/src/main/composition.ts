@@ -5,7 +5,7 @@ import { createCodexEngine, codexQuery, codexServer, MEMORY_SERVER, claudePathPo
 import { agentsTotal, defaultSettings, searchMemory, type MemoryEntry } from '@orquestador/core';
 import type { AppSettings, BranchGuardPort, LibraryReader, Orchestrator } from '@orquestador/core';
 import { AppResources, createEngineOrchestrator, snapshotLibrary, withBuiltinAgents, type RunPorts, type RunSnapshots } from '@orquestador/runtime';
-import { ProjectStore, observationsOf, libraryReaderOf, mediaStoreOf, runRepositoryOf } from '@orquestador/store';
+import { Studio, ProjectStore, observationsOf, libraryReaderOf, mediaStoreOf, runRepositoryOf } from '@orquestador/store';
 import { BranchSpaceManager, cleanupBranchSpaces, workspaceFiles } from '@orquestador/workspace';
 import { tmpdir } from 'node:os';
 import { checkRunnerFor, evidenceFor } from './checks';
@@ -70,6 +70,8 @@ export function claudeEnvironment(ctx: OrchestratorContext): ClaudeEnvironment {
   const library = libraryOf(ctx);
   return {
     projectRoot: ctx.projectRoot,
+    contextRoot: id => ctx.store.contextRoot(id),
+    skillRoot: id => ctx.store.skillRoot(id),
     settings: ctx.settings,
     apiKey: ctx.apiKey,
     workFolder: () => ctx.store.getWorkFolder(),
@@ -204,3 +206,5 @@ export function memoryTools(entries: () => Promise<MemoryEntry[]>, scopes: reado
     },
   ];
 }
+
+export const composeStudio = (dir: string) => new Studio(path.join(dir, 'studio'), path.join(dir, 'config', 'mcp'));

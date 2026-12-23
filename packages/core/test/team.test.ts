@@ -1,0 +1,163 @@
+import { expect, it } from 'vitest';
+import { MockAgent, MockDecider, Orchestrator, inheritedRecords, handoffOf, plannerInput, recordContext, recordsOf, teamDiagram, teamPlan, validateDiagram, type RunEvent, type TeamAgent, type TeamChat } from '../src';
+
+const agents: TeamAgent[] = ['a','b'].map(id => ({ id, name: id, description: '', permission: id === 'a' ? 'readonly' : 'auto', skills: [] }));
+function conversation(): TeamChat {
+  return { schemaVersion: 1, goal: 'Objetivo', id: 'chat', status: 'planning', messages: [], tokens: 0, limits: { mode: 'guided', rounds: 3, depth: 1, allowed: ['a','b'], parallel: 2, tokens: 10000 }, rounds: [] };
+}
+const plan = (chat: TeamChat, ...tasks: unknown[]) => teamPlan({ action: 'work', important: false, message: 'Plan', tasks }, chat, agents);
+const a = { agentId: 'a', task: 'Investiga' };
+const b = { agentId: 'b', task: 'Redacta' };
+function reports(task: string) {
+  return recordsOf([
+    { type: 'agent.request', input: { text: '', files: [] }, agentId: 'a', attempt: 2, task: 'Investiga' },
+    { type: 'tool.called', tool: 'Read' },
+    { type: 'file.produced', path: 'a.txt', change: 'created' },
+    { type: 'check.result', label: 'Prueba', detail: 'Error', ok: false },
+    { type: 'node.finished', status: 'succeeded', output: { text: 'Bien <handoff>{"requests":["Pregunta a arte"],"outputs":{"password":"abc"},"status":"failed"}</handoff>' } },
+  ].map((e,i) => ({ ...e, nodeId: task, runId: 'run', seq: i + (task === 't1' ? 1 : 7) })) as RunEvent[]);
+}
+
+it('[R116.1] reconstruye autor, intento, acciones y pruebas desde eventos', () => {
+  const r = reports('t1');
+  expect(r.map(x => x.kind)).toEqual(['task','action','artifact','validation','result']);
+  expect(r[3]).toMatchObject({ schemaVersion: 1, agentId: 'a', attempt: 2, status: 'failed', taskId: 't1', id: 'run:4' });
+});
+
+it('[R116.2] separa declaraciones y evidencia, permite texto o JSON inválido', () => {
+  expect(handoffOf('Normal')).toBeUndefined();
+  expect(handoffOf('<handoff>{</handoff>')).toBeUndefined();
+  expect(reports('t1').at(-1)).toMatchObject({ status: 'succeeded', declared: { outputs: { password: '[REDACTED]' } } });
+});
+
+it('[R119.1] rechaza ciclos, exceso de profundidad, escalada, exceso de paralelismo y agentes externos', () => {
+  const chat = conversation();
+  expect(plan(chat,a).approval).toBe(false);
+  expect(plan(chat,b).approval).toBe(true);
+  for (const tasks of [[a,b,b],[{ ...a, dependsOn: ['t1'] }],[{ ...a, agentId: 'c' }]]) expect(() => plan(chat,...tasks)).toThrow();
+  chat.rounds.push({ tasks: plan(chat,a).tasks, status: 'succeeded', records: [] });
+  expect(() => plan(chat,{ ...b, parent: 't1' })).toThrow(/permisos/);
+  chat.limits.depth = 0;
+  expect(() => plan(chat,{ ...a, parent: 't1' })).toThrow(/profundidad/);
+});
+
+it('[R117.1] [R119.2] reenvía solicitudes y solo los resultados de la ascendencia, una vez y con presupuesto', () => {
+  const chat = conversation();
+  chat.rounds.push({ tasks: plan(chat,a,b).tasks, records: [...reports('t1'),...reports('t2')], status: 'succeeded', runId: 'one' });
+  chat.rounds.push({ tasks: plan(chat,{ ...a, parent: 't1' }).tasks, records: [], status: 'succeeded', runId: 'two' });
+  const task = plan(chat,{ ...b, dependsOn: ['t3','t1'] }).tasks[0]!;
+  const records = inheritedRecords(task,chat.rounds);
+  const context = recordContext([...records,...records]);
+  expect(context).toContain('Pregunta a arte');
+  expect(context).not.toContain('t2');
+  expect(JSON.parse(context)).toHaveLength(3);
+  expect(recordContext(records,100).length).toBeLessThanOrEqual(100);
+  expect(plannerInput(chat, agents, 'Proyecto')).toContain('Pregunta a arte');
+});
+
+it('[R120.2] convierte dos tandas paralelas en flujo válido sin respuestas', () => {
+  const chat = conversation();
+  for (const runId of ['uno','dos']) chat.rounds.push({ runId, status: 'succeeded', tasks: plan(chat,a,b).tasks, records: reports('t1') });
+  const diagram = teamDiagram('flow','Flujo',chat.rounds);
+  expect(validateDiagram(diagram)).toEqual([]);
+  expect(diagram.nodes).toHaveLength(6);
+  expect(JSON.stringify(diagram)).not.toContain('Pregunta a arte');
+});
+
+it('[R125.3] conversar no requiere catálogo, no ejecuta tareas y no equivale a certificar una entrega', () => {
+  const chat = conversation();
+  chat.limits.allowed = [];
+  const answer = { action: 'answer', message: 'Podrías organizarlo por temas.' };
+  expect(teamPlan(answer, chat, [])).toEqual({ ...answer, tasks: [], approval: false });
+  expect(() => teamPlan({ ...answer, tasks: [a] }, chat, [])).toThrow();
+  expect(() => teamPlan({ ...answer, action: 'finish' }, chat, [])).toThrow();
+  chat.rounds.push({ status: 'succeeded', tasks: [], records: [] });
+  expect(() => teamPlan(answer, chat, [])).toThrow();
+});
+
+it('[R125.4] las dependencias de otros encargos solo admiten resultados completados y conservan sus identificadores', () => {
+  const chat = conversation();
+  chat.rounds.push({ tasks: plan(chat, a).tasks, records: reports('t1'), status: 'succeeded' });
+  chat.rounds.push({ tasks: plan(chat, b).tasks, records: [], status: 'cancelled' });
+  chat.rounds.push({ tasks: plan(chat, b).tasks, records: [], status: 'succeeded', verification: { status: 'unmet', detail: 'Error' } });
+  chat.turnStart = 3;
+  chat.limits.rounds = 1;
+  const input = JSON.parse(plannerInput(chat, agents, 'Proyecto'));
+  expect(input.tasks).toEqual([]);
+  expect(input.previousTasks).toMatchObject([{ id: 't1' }]);
+  expect(input.records).toContainEqual(expect.objectContaining({ kind: 'result', taskId: 't1' }));
+  expect(() => teamPlan({ action: 'finish', message: 'Listo' }, chat, agents)).toThrow();
+  for (const id of ['t2', 't3']) expect(() => plan(chat, { ...b, dependsOn: [id] })).toThrow();
+  const tasks = plan(chat, { ...b, dependsOn: ['t1'] }).tasks;
+  expect(tasks).toMatchObject([{ id: 't4', dependsOn: ['t1'] }]);
+  chat.rounds.push({ tasks, records: [], status: 'succeeded' });
+  expect(() => plan(chat, a)).toThrow();
+});
+
+it('[R122.5] el flujo exportado y el chat combinan los mismos dos resultados sin convocar al especialista ajeno', async () => {
+  const chat = conversation();
+  const members: TeamAgent[] = ['sonido','arsenal','fortaleza','balance'].map(id => ({ id, name: id, description: '', permission: 'readonly', skills: [] }));
+  chat.limits.allowed = members.map(m => m.id);
+  const propose = (tasks: unknown[]) => teamPlan({ action: 'work', message: 'Plan', tasks }, chat, members).tasks;
+  const adapter = new MockAgent({
+    arsenal: { latencyMs: 20, output: 'ATAQUE=90' },
+    fortaleza: { latencyMs: 20, output: 'DEFENSA=86' },
+    balance: { output: req => {
+      const data = [req.task, req.input.text].join(' ');
+      return String(3 * Number(/ATAQUE=(\d+)/.exec(data)?.[1]) + 2 * Number(/DEFENSA=(\d+)/.exec(data)?.[1]));
+    } },
+  });
+  const orch = new Orchestrator({ getAdapter: () => adapter, decider: new MockDecider() });
+  const run = async (tasks: ReturnType<typeof propose>) => {
+    const round = { status: 'running', tasks, records: [] };
+    const result = await orch.start(teamDiagram('wave','Tanda',chat.rounds,round), 'Calcula').result;
+    chat.rounds.push({ ...round, runId: result.runId, status: result.status, records: recordsOf(result.events) });
+    return result;
+  };
+  await run(propose([{ agentId: 'arsenal', task: 'Ataque' }, { agentId: 'fortaleza', task: 'Defensa' }]));
+  const synthesized = await run(propose([{ agentId: 'balance', task: 'Combina', dependsOn: ['t1','t2'] }]));
+  const flow = await orch.start(teamDiagram('replay','Combate',chat.rounds), 'Calcula').result;
+  expect(adapter.maxActive).toBe(2);
+  expect(adapter.callsOf('sonido')).toHaveLength(0);
+  expect(synthesized.output?.text).toBe('442');
+  expect(flow.output?.text).toBe('442');
+});
+
+it('[R127.1] [R127.2] solo entrega campos elegidos y no recupera descartados en el siguiente salto', () => {
+  const chat = conversation();
+  const tasks = plan(chat, a, b).tasks;
+  const records = [...reports('t1'), ...reports('t2')];
+  const record = records.find(r => r.kind === 'result' && r.taskId === 't1')!;
+  record.declared = { outputs: { units: 37, batch: 'LIMA-427', big: 'z'.repeat(8500) }, issues: ['privado'] };
+  record.supervisor = { status: 'reviewed', messages: [{ seq: 5, text: 'LIMA-427', decisions: ['privado'] }],
+    alerts: [{ seq: 4, rule: 'privado', detail: 'LIMA-427', evidence: ['privado'], level: 'high', confirmed: false }] };
+  chat.rounds.push({ tasks, records, status: 'succeeded', runId: 'uno' });
+  const picked = plan(chat, { ...b, inputs: [{ taskId: 't1', outputs: ['units'] }] }).tasks[0]!;
+  expect(() => plan(chat, { ...b, inputs: [{ taskId: 't1', outputs: ['big'] }] })).toThrow(/presupuesto/);
+  expect(picked.dependsOn).toEqual(['t1']);
+  expect(JSON.parse(picked.received!)).toMatchObject([{ taskId: 't1', declared: { outputs: { units: 37 } }, supervisor: { status: 'reviewed', messages: [], alerts: [{ level: 'high', confirmed: false, evidence: [] }] } }]);
+  expect(picked.received).not.toMatch(/t2|a\.txt|LIMA-427|privado/);
+  for (const inputs of [[{ taskId: 't2', outputs: ['ausente'] }], [{ taskId: 't1', outputs: ['constructor'] }], [{ taskId: 't4' }]]) {
+    expect(() => plan(chat, { ...a, inputs })).toThrow();
+  }
+  chat.rounds.push({ tasks: [picked], status: 'succeeded', runId: 'dos', records: reports('t3') });
+  const third = plan(chat, { ...a, dependsOn: ['t3'] }).tasks[0]!;
+  expect(third.received).not.toMatch(/LIMA-427|privado/);
+  expect(JSON.stringify(teamDiagram('flujo', 'Guardado', chat.rounds))).not.toContain('units');
+});
+
+it('[R128.1] [R128.3] [R128.4] exige el MCP asignado y pide revisar toda especialización temporal', () => {
+  const chat = conversation();
+  const available = [{ ...agents[0]!, mcp: ['inventario'] }, agents[1]!];
+  const choose = (task: object) => teamPlan({ action: 'work', important: false, message: 'Consultar', tasks: [{ ...task, requiredMcp: 'inventario' }] }, chat, available);
+  expect(() => choose(b)).toThrow(/MCP habilitado/);
+  expect(choose(a).approval).toBe(true);
+  chat.limits.mode = 'auto';
+  const temp = choose({ ...a, temporary: { name: 'Auditor', instructions: 'Comprueba el total' } });
+  expect(temp.approval).toBe(true);
+  expect(() => choose({ ...a, temporary: { name: 'Auditor', instructions: 'sk-' + 'a'.repeat(30) } })).toThrow();
+  const round = { status: 'succeeded', tasks: temp.tasks, records: [], runId: 'uno' };
+  const flow = teamDiagram('vivo', 'Prueba', [round], round);
+  expect(flow.nodes[1]?.extra?.mcpIds).toEqual(['inventario']);
+  expect(() => teamDiagram('guardado','Flujo',[round])).toThrow(/permanente/);
+});

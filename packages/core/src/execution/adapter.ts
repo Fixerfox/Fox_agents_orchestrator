@@ -177,11 +177,13 @@ export interface RunVerification {
   delegated?: string[];
   /** Archivos que cambió la ejecución, con sus líneas, y las comprobaciones de la ejecución [R75.18]. */
   files?: { path: string; added: number; removed: number }[];
+  /** Muestra saneada de los cambios en la carpeta final, solo para el verificador [R129.7]. */
+  diff?: string;
   checks?: { label: string; ok: boolean; detail: string }[];
   /** Cómo quedó cada elemento del entregable [R75.18]. */
   deliverableItems?: { item: string; ok: boolean; detail?: string }[];
   /** Por paso, la gravedad y los problemas de su revisión [R75.18]. */
-  reviews?: { step: string; severity: Severity; problems: string[] }[];
+  reviews?: { step: string; severity: Severity; problems: string[]; summary?: string }[];
   /** Avisos que la persona marcó como falsos antes [R76.17]. */
   falseAlarms?: string[];
 }

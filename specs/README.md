@@ -16,6 +16,23 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [130](130-consumo-chat.md) | Consumo de cada encargo del chat | M23 | Implementada |
+| [129](129-consumo-codex.md) | Consumo de Codex y control de calidad | M23 | Implementada |
+| [128](128-capacidades-mcp.md) | Delegación por capacidades y especialistas temporales | M23 | Implementada |
+| [127](127-entregas-dirigidas.md) | Entregas dirigidas entre agentes | M23 | Implementada |
+| [126](126-proyecto-sesiones.md) | Proyecto activo e historial del chat | M23 | Implementada |
+| [125](125-chat-proyecto.md) | Chat del orquestador por proyecto | M23 | Implementada |
+| [124](124-chat-visual.md) | Agentes y entregas visuales en el chat | M23 | Implementada |
+| [123](123-contexto-chat.md) | Contexto dirigido desde el chat | M23 | Implementada |
+| [122](122-supervisor-equipos.md) | Mensajes del supervisor en diagramas y chat | M23 | Implementada |
+| [121](121-mcp-equipos.md) | Pruebas MCP de proyectos y equipos | M23 | Implementada |
+| [120](120-equipo-en-vivo.md) | Equipo en vivo y reutilización | M23 | Implementada |
+| [119](119-delegacion.md) | Delegación y comunicación | M23 | Implementada |
+| [118](118-chat-autonomo.md) | Chat de orquestación | M23 | Implementada |
+| [117](117-memoria-selectiva.md) | Memoria selectiva | M23 | Implementada |
+| [116](116-registros.md) | Registros de ejecución | M23 | Implementada |
+| [115](115-biblioteca-global.md) | Biblioteca y versiones | M23 | Implementada |
+| [114](114-espacio-global.md) | Espacio global y proyectos | M23 | Implementada |
 | [113](113-codex.md) | Codex en el escritorio | M21e | Implementada |
 | [110](110-supervisor-preciso.md) | Supervisor preciso: marcar el diff incompleto (comandos y MCP), confirmar leyendo antes de dar un aviso grave, fuera de alcance solo con peso y el contexto de aislamiento y pasos anteriores | M21e | Implementada |
 | [109](109-ahorro-de-tokens.md) | Ahorro de tokens: medir la escritura en caché y los turnos, continuar la sesión en los reintentos que lo permiten, dar al paso siguiente lo que cambió, quitar herramientas duplicadas o de escritura que sobran, recortar salidas largas, ordenar el prompt y escalonar las ramas para compartir caché, y un solo agente por defecto en el asistente | M21d | Implementada |

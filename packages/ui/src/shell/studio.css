@@ -1,0 +1,108 @@
+dialog.orq-studio {
+  width: min(1050px, 94vw);
+  height: 82vh;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 16px;
+  padding: 0;
+  white-space: normal;
+  font: 14px/1.5 system-ui;
+  -webkit-app-region: no-drag;
+}
+.orq-studio[open] { display: flex; flex-direction: column }
+.orq-studio::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(4px) }
+.orq-studio > header, .orq-space-row, .orq-studio-actions, .orq-studio nav {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.orq-studio > header, .orq-space-row { justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line) }
+.orq-studio nav button, .orq-team-task button { border: 0; background: transparent; padding: 9px 14px; color: var(--text2); cursor: pointer; border-radius: 8px }
+.orq-studio nav button[aria-pressed=true], .orq-studio nav button:hover, .orq-team-task button:hover { color: var(--accent); background: var(--raised) }
+.orq-studio-body { overflow: auto; padding: 12px 26px 32px }
+.orq-studio p { color: var(--text2); white-space: pre-wrap; overflow-wrap: anywhere }
+.orq-studio [role=alert], .orq-studio [role=status] { padding: 8px 26px; background: var(--raised); color: var(--accent) }
+.orq-studio-actions { margin: 14px 0 }
+.orq-space-row > span { flex: 1; overflow-wrap: anywhere }
+.orq-studio :is(input:not([type=checkbox],[type=radio]),select,textarea) { padding: 8px; background: var(--bg-deep); border: 1px solid var(--ctrl-border); color: var(--text); border-radius: 7px; max-width: 100% }
+.orq-studio input[type=number] { width: 98px }
+.orq-studio textarea { display: block; width: 100%; min-height: 120px; resize: vertical; font: inherit; margin: 12px 0 }
+.orq-team-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(345px,100%),1fr)); gap: 32px }
+.orq-team-grid > * { min-width: 0 }
+.orq-team-msg, .orq-team-task { background: var(--card); padding: 12px; border-radius: 10px; margin-bottom: 10px }
+.orq-team-msg.user { border-left: 3px solid var(--accent) }
+.orq-wave { border-left: 1px solid var(--ctrl-border); padding-left: 16px }
+.orq-team-task button { display: grid; gap: 4px; text-align: left; width: 100%; overflow-wrap: anywhere }
+.orq-team-task small { color: var(--accent) }
+.orq-records { overflow-wrap: anywhere; max-height: 360px; overflow-y: auto }
+.orq-records summary { cursor: pointer; padding: 6px }
+.orq-records pre { font-size: 12px; white-space: pre-wrap; user-select: text }
+
+.orq-team-review { border-left: 3px solid var(--ctrl-border); padding: 8px 12px; margin-block: 10px; background: var(--bg-deep); border-radius: 6px }
+.orq-team-review[data-state=met], .orq-team-review[data-state=reviewed] { border-color: var(--accent) }
+.orq-team-review[data-state=warning], .orq-team-review[data-state=unmet] { border-color: var(--warn, var(--text2)) }
+.orq-team-review p { margin: 4px 0 8px; user-select: text }
+.orq-team-review summary { cursor: pointer }
+
+.orq-team-identity { display: flex; align-items: center; gap: 10px; min-width: 0 }
+.orq-team-identity strong, .orq-team-identity small, .orq-team-description { display: block }
+.orq-team-description, .orq-team-identity small, .orq-team-task .orq-team-identity small { font-size: 12px; color: var(--text2); line-height: 1.5 }
+.orq-team-description { margin-top: 6px }
+.orq-team-task > button { gap: 9px }
+.orq-team-task > button[aria-expanded=true] { background: var(--raised) }
+.orq-team-task ol { padding-left: 24px; overflow-wrap: anywhere }
+.orq-team-grid .orq-space-row { padding-inline: 8px }
+
+dialog.orq-studio.is-chat { width: min(1180px, 94vw); height: 90vh; overflow: hidden }
+.orq-studio-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; padding: 0 }
+.orq-studio > .orq-chat-head { flex: none; justify-content: flex-start; background: var(--card); gap: 18px }
+.orq-chat-head strong, .orq-chat-meta { display: inline-flex; gap: 7px; align-items: center }
+.orq-chat-head strong { font-size: 15px }
+.orq-chat-head strong svg { color: var(--accent) }
+.orq-chat-meta { color: var(--text2); font-size: 13px }
+.orq-chat-head .orq-engine { margin-left: auto; cursor: default }
+.orq-project-picker { position: relative; min-width: 0 }
+.orq-project-picker > button { max-width: min(30vw, 315px); height: auto; padding-block: 4px; text-align: left }
+.orq-project-picker > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.orq-project-picker > button svg { flex: none }
+.orq-project-menu {
+  position: absolute; z-index: 20; top: calc(100% + 10px); left: 0; overflow-y: auto;
+  width: min(358px, 85vw - 100px); max-height: 63vh; padding: 2px 14px 14px;
+  background: var(--card); border: 1px solid var(--ctrl-border); border-radius: 12px; box-shadow: 0 8px 26px rgb(0 0 0 / 16%);
+}
+.orq-chat-start { width: min(560px, 100%); padding: 36px 22px; margin: auto; overflow: auto }
+.orq-chat-start h2 { font-size: 24px; margin: 0 0 6px }
+.orq-chat-start p { margin: 0 0 20px }
+.orq-project-choices h3 { margin: 22px 6px 6px; font-size: 13px; font-weight: 500; color: var(--text2) }
+.orq-project-choices .orq-studio-actions { gap: 8px }
+.orq-project-choices .orq-studio-actions button { flex: auto; justify-content: center }
+.orq-project-choices > button {
+  display: flex; gap: 12px; align-items: center; padding: 10px 12px; width: 100%; text-align: left;
+  border: none; background: transparent; color: var(--text); cursor: pointer; border-radius: 8px;
+}
+.orq-project-choices > button:hover:not(:disabled) { background: var(--raised) }
+.orq-project-choices > button:disabled { opacity: .6; cursor: default }
+.orq-project-choices > button span { flex: 1; overflow-wrap: anywhere; font-weight: 500 }
+.orq-project-choices small { display: block; font-size: 12px; color: var(--text2); font-weight: 400 }
+
+.orq-project-home {
+  width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; padding: 0; border: 0;
+  background: var(--bg); color: var(--text); white-space: normal; font: inherit; -webkit-app-region: no-drag;
+}
+.orq-project-home[open] { display: flex; flex-direction: column }
+.orq-nav { overflow-y: auto; scrollbar-width: thin }
+.orq-nav > .orq-nav__item { flex: none }
+.orq-nav > .orq-nav__chat { color: var(--accent-text, var(--accent)); margin-bottom: 4px }
+.orq-projmenu { min-width: 120px }
+.orq-projmenu .orq-projmenu__btn { height: 42px; max-width: min(100%, 26vw, 320px); text-align: left }
+.orq-project-title, .orq-project-title small, .orq-project-picker > button small {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.orq-project-title small, .orq-project-picker > button small { font-size: 11px; font-weight: 400; line-height: 15px; color: var(--text2) }
+.orq-project-location {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px;
+  color: var(--text2); word-break: break-word; user-select: text;
+}
+.orq-project-location strong { color: var(--text) }
+.orq-project-location svg { color: var(--accent); flex: none }
+.orq-project-location span { padding-left: 9px; margin-left: 4px; border-left: 1px solid var(--ctrl-border) }
+.orq-rundlg > .orq-project-location { flex: none; margin: 0 20px 8px; padding: 9px 12px; background: var(--raised); border-radius: 8px }

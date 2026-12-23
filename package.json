@@ -29,6 +29,7 @@
     "spec:check": "node scripts/spec-trace.mjs",
     "build:desktop": "node scripts/build-desktop.mjs",
     "start:desktop": "npm run build:desktop && electron apps/desktop",
+    "test:studio": "npm run build:desktop && node scripts/test-studio-mcp.mjs",
     "start:test": "npm run build:desktop && electron apps/desktop --test-mcp",
     "build:preview": "node scripts/build-preview.mjs",
     "notices": "node scripts/notices.mjs",

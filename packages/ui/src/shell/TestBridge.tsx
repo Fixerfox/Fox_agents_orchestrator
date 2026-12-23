@@ -77,6 +77,7 @@ export function testHost(app: AppModel): TestBridgeHost {
       screen: app.project === undefined ? 'start' : app.section,
       project: app.project ?? null,
       diagram: app.project === undefined ? null : { id: app.snap.diagram.id, name: app.snap.diagram.name, level: app.snap.path },
+      dirty: app.snap.dirty,
       assistantOpen: app.layout.assistOpen,
       runningDiagrams: app.runningIds,
     }),

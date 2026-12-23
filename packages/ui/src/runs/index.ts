@@ -1,3 +1,4 @@
+export { Gallery } from './Gallery';
 export { JobsScreen } from './JobsScreen';
 export { LogViewer } from './LogViewer';
 export { ConfirmCard, filesState, inputTitle, NodePanel, PassHeader, permissionTarget, Question, ReviewGateCard } from './NodePanel';

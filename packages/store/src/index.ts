@@ -17,3 +17,4 @@ export * from './trust';
 export * from './fs-guards';
 export * from './project-join';
 export * from './root-gitignore';
+export * from './studio';

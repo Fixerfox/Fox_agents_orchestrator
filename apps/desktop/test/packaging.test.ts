@@ -204,8 +204,9 @@ describe('SPEC-091 · prueba de humo y releases', () => {
     writeFile: async () => undefined,
     removeFile: async () => undefined,
     claude: '/c/claude',
+    codex: '/c/codex',
     exists: () => true,
-    claudeVersion: async () => '2.1.0 (Claude Code)\n',
+    version: async file => file.endsWith('codex') ? 'codex-cli 0.180.0\n' : '2.1.0 (Claude Code)\n',
     loadPty: async () => ({}),
     timeoutMs: 200,
   });
@@ -224,8 +225,15 @@ describe('SPEC-091 · prueba de humo y releases', () => {
     const r = await runSmoke({ ...ok(), windowLoaded: () => new Promise(() => undefined), claude: undefined, loadPty: async () => Promise.reject(new Error('sin pty')) });
     expect(r).toMatchObject({ ok: false, window: false, data: true, claude: false, pty: false });
     expect(r.errors.join('\n')).toMatch(/ventana: .*sin respuesta[\s\S]*claude: no se encuentra[\s\S]*node-pty: sin pty/);
-    const blocked = await runSmoke({ ...ok(), claudeVersion: async () => Promise.reject(new Error('EACCES')) });
+    const blocked = await runSmoke({ ...ok(), version: async () => Promise.reject(new Error('EACCES')) });
     expect(blocked).toMatchObject({ ok: false, claude: false });
+  });
+
+  it('[R113.6] exige que el Codex empaquetado pueda arrancar sin credenciales', async () => {
+    expect(await runSmoke(ok())).toMatchObject({ codex: true, codexVersion: 'codex-cli 0.180.0' });
+    const r = await runSmoke({ ...ok(), codex: undefined });
+    expect(r).toMatchObject({ ok: false, claude: true, codex: false });
+    expect(r.errors).toEqual(['codex: no se encuentra el binario']);
   });
 
   it('[R91.15] la CI construye los tres sistemas, prueba lo empaquetado y publica con una etiqueta', () => {

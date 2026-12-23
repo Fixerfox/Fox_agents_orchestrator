@@ -5,6 +5,8 @@ import type { ApiResult } from './result';
 
 export interface ProjectInfo {
   name: string;
+  folder?: string;
+  global?: boolean;
 }
 
 /** Resultado de analizar la carpeta del proyecto [R32.16]. */
@@ -58,6 +60,7 @@ function termSize(cols: unknown, rows: unknown, bad: (m: string) => Error): void
 
 /** Proyecto: abrir y cerrar, recientes, carpeta de trabajo y terminal integrada. */
 export interface ProjectSessionApi {
+  studio(request: import('./studio').StudioRequest): Promise<ApiResult<import('./studio').StudioView>>;
   /** Proyecto abierto en el proceso principal, para volver a él al recargarse la interfaz [R19.12]. */
   currentProject(): Promise<ApiResult<ProjectInfo | null>>;
   /** Lo que trae la configuración de Claude Code del proyecto y si se confía en ella [R88.6]. */
