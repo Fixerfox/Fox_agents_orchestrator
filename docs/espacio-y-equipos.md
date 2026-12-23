@@ -109,3 +109,11 @@ Para solicitar un contraste, puedes escribir «Encarga el cálculo a Logística 
 Tras una tanda fallida o rechazada, el coordinador puede sustituir las tareas con una estrategia distinta una vez por encargo. La tanda nueva consume el presupuesto y las tandas restantes. Se conserva el historial y se excluyen las salidas rechazadas de los resultados utilizables. Una cancelación no activa otro intento. Si hubo herramientas, archivos o permisos de escritura, comprueba los efectos del intento anterior antes de aprobar la propuesta. El cambio de estrategia no deshace operaciones ya realizadas.
 
 La recuperación es por tanda completa. No se puede guardar como flujo una secuencia que contenga una tanda fallida o rechazada. Para probar de nuevo con otros límites, envía un encargo nuevo.
+
+## Seguimiento visual del chat
+
+Al empezar la primera tanda, abre **Mapa de agentes**. Selecciona una tarea para ver qué recibió, qué produjo y qué pasos dependen de ella. El árbol indica quién delegó. Los enlaces permiten seguir también resultados compartidos entre ramas. **Decisiones** filtra por agente o texto y permite saltar al paso correspondiente.
+
+Durante el trabajo puedes enviar hasta tres indicaciones de 1.500 caracteres por tarea. Se agrupan en un turno adicional del agente antes de revisar su entrega. Ese turno consume presupuesto. La etiqueta de envío confirma que la petición incluyó la indicación. Comprueba en el resultado si se aplicó. Si el agente pregunta, responde desde la conversación.
+
+En **Archivos** selecciona una ruta y las entregas que quieras comparar. Se compara una copia por paso, no cada edición intermedia. Si solo existe el archivo actual, se puede consultar por separado. Los formatos compatibles incluyen texto, imágenes y modelos GLB, glTF, OBJ y STL.

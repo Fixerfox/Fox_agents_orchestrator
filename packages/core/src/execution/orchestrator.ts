@@ -86,6 +86,7 @@ export class Orchestrator {
     const spaces = this.deps.spaces?.(runId);
     const passes = new Map<string, number>();
     const services: RunServices = {
+      ...(options.takeGuidance ? { takeGuidance: options.takeGuidance } : {}),
       signal: stop.signal,
       emitter,
       gate,

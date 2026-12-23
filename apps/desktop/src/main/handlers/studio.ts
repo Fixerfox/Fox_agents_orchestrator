@@ -219,6 +219,13 @@ export class Workspaces {
         : req.enabled === undefined ? undefined : { enabled: req.enabled };
       return { ...view, recall: await store.recall(change) };
     }
+    if (req.action === 'guide') {
+      const session = h.team;
+      if (!session) throw new StoreError('invalid', 'No hay una conversación activa.');
+      try { await session.guide(req.chatId, req.runId, req.taskId, req.text); }
+      catch (e) { throw new StoreError('invalid', e instanceof Error ? e.message : 'Indicación no disponible.'); }
+      return { ...view, ...await session.view() };
+    }
     if (req.action === 'context') return { ...view, contextText: await context(h, req) };
     if (req.action === 'records') {
       const { backlog, unsubscribe } = await requireRuns(h).subscribe(req.id, 1, () => undefined);

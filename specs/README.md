@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [133](133-chat-visual.md) | Seguimiento visual e intervención desde el chat | M23 | Implementada |
 | [132](132-delegacion-adaptativa.md) | Delegación adaptativa en el chat | M23 | Implementada |
 | [131](131-recuerdos.md) | Recuerdos automáticos de proyecto | M23 | Implementada |
 | [130](130-consumo-chat.md) | Consumo de cada encargo del chat | M23 | Implementada |

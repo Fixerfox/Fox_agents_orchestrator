@@ -29,6 +29,16 @@ async function readChat(file: string, id: string): Promise<TeamChat | null> {
     || !Array.isArray(chat.limits?.allowed) || !Array.isArray(chat.messages) || !Array.isArray(chat.rounds)
     || !chat.messages.every(m => typeof m?.text === 'string' && (m.by === 'user' || m.by === 'planner'))
     || !chat.rounds.every(r => Array.isArray(r?.tasks) && Array.isArray(r.records) && r.tasks.every(t => isSafeId(t?.id) && Array.isArray(t.dependsOn)))) return null;
+  for (const round of chat.rounds) {
+    if (round.closedTasks !== undefined && (!Array.isArray(round.closedTasks) || !round.closedTasks.every(id => isSafeId(id)))) return null;
+    if (round.guidance === undefined) continue;
+    if (!Array.isArray(round.guidance)) return null;
+    for (const note of round.guidance) {
+      if (!isSafeId(note?.id) || !isSafeId(note.taskId) || typeof note.text !== 'string'
+        || !['sent', 'pending', 'unsent'].includes(note.status)) return null;
+      if (note.status === 'pending') note.status = 'unsent';
+    }
+  }
   if (!['completed','cancelled','blocked'].includes(chat.status)) chat.status = 'blocked';
   return chat;
 }

@@ -74,6 +74,7 @@ export type EventBody =
       /** Lo añadido por el diagrama y por el paso, para saber de dónde vino cada cosa [R33.4]. */
       extra?: { diagram?: KnowledgeExtra; node?: KnowledgeExtra };
       snapshot?: AgentSnapshot;
+      guidanceIds?: string[];
       previousAnswers?: AnsweredQuestion[];
       /** Lo que se le contó del intento anterior [R71.8]. */
       previousAttempt?: PreviousAttempt;

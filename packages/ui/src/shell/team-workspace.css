@@ -1,0 +1,71 @@
+.tw-tabs, .tw-root, .tw-phase, .tw-links, .tw-file-body > header {
+  display: flex; align-items: center; gap: 8px;
+}
+.tw-tabs { padding: 0 20px; overflow-x: auto; border-bottom: 1px solid var(--line); flex: none }
+.tw-tabs button, .tw-workspace button:not(.orq-btn) {
+  font: inherit; color: var(--text2); border: 0; background: transparent; cursor: pointer;
+}
+.tw-tabs button {
+  display: flex; align-items: center; gap: 7px; padding: 10px 12px; font-size: 13px;
+  white-space: nowrap; border-bottom: 2px solid transparent;
+}
+.tw-tabs button:hover, .tw-tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor }
+.tw-workspace { min-height: 0; flex: 1; overflow: auto; color: var(--text); user-select: text; overflow-wrap: anywhere; container-type: inline-size }
+.tw-workspace :is(h3, p, h4) { margin: 0 0 10px }
+.tw-workspace :is(small, .tw-muted) { font-size: 12px; color: var(--text2) }
+.tw-map, .tw-files { display: grid; grid-template-columns: minmax(265px, 33%) minmax(0, 1fr); height: 100% }
+.tw-tree, .tw-file-list { padding: 18px; border-right: 1px solid var(--line); background: var(--raised); overflow: auto }
+.tw-root { color: var(--accent); padding-left: 3px }
+.tw-root small { margin-left: auto }
+.tw-tree ul { margin: 0; padding: 0 0 0 17px; list-style: none }
+.tw-tree li { position: relative; padding-top: 12px }
+.tw-tree li::before, .tw-tree li::after { position: absolute; content: ''; left: -9px; top: 0; border-left: 1px solid var(--line); height: 100% }
+.tw-tree li::after { height: 38px; width: 9px; border-bottom: 1px solid var(--line); border-bottom-left-radius: 6px }
+.tw-tree li:last-child::before { display: none }
+.tw-workspace :is(.tw-tree, .tw-file-list) button:not(.orq-btn) {
+  width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font-size: 13px;
+}
+.tw-workspace :is(.tw-tree, .tw-file-list) button:not(.orq-btn):is(:hover, [aria-pressed=true]) {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card));
+}
+.tw-tree button > span:last-child, .tw-file-list span { min-width: 0; flex: 1 }
+.tw-ellipsis, .tw-file-list small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tw-phase { font-size: 12px; margin: 4px 0; color: var(--accent); gap: 5px }
+.tw-phase[data-phase=succeeded] { color: var(--pos) }
+.tw-phase:is([data-phase=failed],[data-phase=unmet]) { color: var(--neg) }
+.tw-inspect, .tw-file-body { padding: 22px 26px; overflow: auto }
+.tw-inspect h3 { margin-top: 4px; font-size: 20px }
+.tw-links { flex-wrap: wrap; padding: 10px 0; font-size: 13px; border-top: 1px solid var(--line) }
+.tw-workspace :is(.tw-links, .tw-history) button:not(.orq-btn) {
+  font-size: 12px; padding: 4px 9px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent);
+}
+.tw-workspace :is(.tw-links, .tw-history) button:hover { text-decoration: underline }
+.tw-activity, .tw-note { padding: 12px; background: var(--raised); border-radius: 10px; font-size: 13px; margin-bottom: 14px }
+.tw-activity p { margin: 4px 0 0 }
+.tw-guide { display: grid; gap: 6px; margin: 14px 0 }
+.tw-guide button { justify-self: end }
+.tw-workspace :is(textarea, input, select) { display: block; width: 100%; background: var(--card); font: inherit; color: var(--text); border-radius: 8px; padding: 8px 10px; border: 1px solid var(--line) }
+.tw-guide textarea { margin-top: 6px; min-height: 70px; resize: vertical }
+.tw-history { max-width: 800px; margin: auto; padding: 18px }
+.tw-history input { position: sticky; top: 0; z-index: 1; margin-bottom: 12px }
+.tw-history article { margin-left: 7px; border-left: 1px solid var(--line); padding: 6px 0 6px 18px; position: relative }
+.tw-history article::before { content: ''; position: absolute; top: 14px; left: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent) }
+.tw-history button { margin-left: 10px }
+.tw-history p { margin-top: 4px; white-space: pre-wrap }
+.tw-file-list button { margin-bottom: 8px }
+.tw-file-list svg { flex: none }
+.tw-file-body > header { justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap }
+.tw-panes { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+.tw-panes[data-compare=true] { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.tw-panes article { margin: 12px 0; font-size: 13px }
+.tw-preview { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 8px; height: clamp(240px, 43vh, 640px); overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--card) }
+.tw-preview .orq-prev__frame, .tw-preview iframe, .tw-preview img { width: 100%; height: 100%; object-fit: contain; min-height: 0 }
+.tw-empty { padding: 24px; color: var(--text2) }
+@container (max-width: 760px) {
+  .tw-map, .tw-files { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(140px, 36%) 1fr }
+  .tw-tree, .tw-file-list { border: 0; border-bottom: 1px solid var(--line); padding: 10px }
+  .tw-inspect, .tw-file-body { padding: 14px }
+  .tw-tabs { padding: 0 6px }
+}
+@container (max-width: 480px) { .tw-panes[data-compare=true] { grid-template-columns: minmax(0, 1fr) } }

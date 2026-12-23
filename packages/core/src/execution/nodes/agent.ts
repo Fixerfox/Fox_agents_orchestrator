@@ -106,6 +106,19 @@ export const agentHandler: NodeHandler = {
         if (!turn.slot.held) await step.limiter.ensure(turn.slot, step.signal);
         const out = await attemptsOf(step, node, current, path, turn);
         if (out.status !== 'succeeded' || !out.output) return out;
+        const guidance = round === 1 && !path.length ? step.takeGuidance?.(node.id) : undefined;
+        if (guidance?.length) {
+          if (step.gate.isPaused) await step.gate.wait(step.signal);
+          if (step.signal.aborted) return { status: 'cancelled' };
+          const check = step.budget.beforeStep(q => step.limiter.whileWaiting(turn.slot, step.signal, () => step.questions.ask(node.id, path, q)));
+          if (await check === 'stop') return failStep(step, node, BUDGET_SPENT, path);
+          const request = guidance.map(item => item.text).join('\n\n');
+          turn.guidanceIds = guidance.map(item => item.id);
+          turn.answered.push({ question: 'Indicación directa del usuario para este paso', answer: request });
+          current = composeConfirmInput({ round, original: input, previous: out.output, request });
+          turn.followUp = { cause: 'confirm', text: 'Aplica estas indicaciones del usuario a tu entrega y devuelve el resultado completo actualizado.\n\n' + request };
+          continue;
+        }
         // Un paso que no terminó lo pedido no pasa de largo: decide la persona [R62.4].
         // Sin ficha se revisa con lo demás: esto no debe fallar el paso.
         const profile = step.supervisor && node.agentId ? await step.agentProfile?.(node.agentId, node.extra, step.emitter.runId).catch(() => undefined) : undefined;

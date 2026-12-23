@@ -49,6 +49,8 @@ export interface TeamTask {
   depth: number;
 }
 export interface TeamRound {
+  guidance?: { id: string; taskId: string; text: string; status: 'pending' | 'sent' | 'unsent'; seq?: number }[];
+  closedTasks?: string[];
   unavailableModels?: string[];
   media?: Extract<RunEvent, { type: 'file.produced' | 'tool.media' }>[];
   activity?: Record<string, { stage: string; attempt: number; tokens: number; recent: string[] }>;

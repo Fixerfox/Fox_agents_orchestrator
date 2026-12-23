@@ -131,3 +131,15 @@ it('[R123.2] el contexto personal del proyecto solo llega al destinatario, inclu
   expect(agents.filter(a => a.instructions.includes('Usa centímetros')).map(a => a.id)).toEqual(['design']);
   expect((await global.runtimeAgents())[0]?.instructions).toBe('Diseña');
 });
+
+it('[R133.5] recupera intervenciones tras reiniciar y descarta listas dañadas', async () => {
+  const note = { id: 'g1', taskId: 't1', text: 'Revisa', status: 'pending' };
+  const write = (guidance: unknown) => fs.writeFile(historyFile('chat-guide.json'), JSON.stringify({
+    ...thread('guide'), status: 'running', rounds: [{ tasks: [{ id: 't1', dependsOn: [] }], records: [], guidance }],
+  }));
+  await studio.saveChat(project, thread('guide'));
+  await write([note, { ...note, id: 'g2', status: 'sent' }]);
+  expect((await studio.selectChat(project, 'guide')).rounds[0]?.guidance?.map(n => n.status)).toEqual(['unsent', 'sent']);
+  await write([null]);
+  await expect(studio.selectChat(project, 'guide')).rejects.toMatchObject({ code: 'not-found' });
+});

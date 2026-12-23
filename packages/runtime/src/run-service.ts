@@ -155,7 +155,7 @@ export class RunService {
   }
 
   /** Una tanda usa la misma validación, guarda de Git e instantánea que un flujo guardado [R118.3]. */
-  async startTeam(diagram: Diagram, order: string, maxTokens: number, signal: AbortSignal, contexts: [string, string][] = [], temporary: TeamTask[] = []): Promise<string> {
+  async startTeam(diagram: Diagram, order: string, maxTokens: number, signal: AbortSignal, contexts: [string, string][] = [], temporary: TeamTask[] = [], takeGuidance?: RunOptions['takeGuidance']): Promise<string> {
     const run = await this.launcher.prepare({ diagramId: diagram.id, order, maxTokens }, diagram);
     signal.throwIfAborted();
     if (contexts.length) {
@@ -177,6 +177,7 @@ export class RunService {
         instructions: base.instructions + '\n\nEspecialización aprobada para esta tarea:\n' + task.temporary.instructions });
       node.agentId = id;
     }
+    if (takeGuidance) run.options.takeGuidance = takeGuidance;
     this.teamRounds.add(run.diagram);
     return this.queue.launchPrepared(run).handle.runId;
   }

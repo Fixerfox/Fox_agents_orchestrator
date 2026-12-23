@@ -420,6 +420,7 @@ try {
   assert.equal(done.status, 'completed', JSON.stringify(done));
   assert.equal(done.rounds[0].verification.status, 'unverified');
   const runId = done.rounds[0].runId;
+  await assert.rejects(call('team_guide', { chatId: done.id, runId, taskId: done.rounds[0].tasks[0].id, text: 'Indicación tardía' }), /ya no acepta/);
   const page = await call('run_records', { runId, limit: 1 });
   assert.equal(page.next, 1);
   for (const task of done.rounds[0].tasks) {

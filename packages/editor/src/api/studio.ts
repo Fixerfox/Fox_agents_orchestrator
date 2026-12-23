@@ -20,6 +20,7 @@ export interface StudioView {
   recall?: import('@orquestador/core').RecallIndex;
 }
 export type StudioRequest =
+  | { action: 'guide'; chatId: string; runId: string; taskId: string; text: string }
   | { action: 'recall'; enabled?: boolean; forget?: string; clear?: true }
   | { action: 'overview' | 'global' | 'publish' | 'team' | 'approve' | 'pause' | 'resume' | 'cancel' | 'history' }
   | { action: 'switch' | 'records'; id: string }
@@ -43,6 +44,13 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
   switch (op) {
     case 'overview': case 'global': case 'publish': case 'team': case 'approve': case 'pause': case 'resume': case 'cancel': case 'history': keys(); break;
     case 'switch': case 'records': case 'selectChat': keys('id'); checkId(value.id); break;
+    case 'guide':
+      keys('chatId','runId','taskId','text');
+      checkId(value.chatId);
+      checkId(value.runId);
+      checkId(value.taskId);
+      if (!str(value.text, 'indicación', 1500, 1).trim()) throw bad('Falta la indicación');
+      break;
     case 'recall':
       keys('enabled','forget','clear');
       if (Object.keys(value).length > 2 || (value.enabled !== undefined && typeof value.enabled !== 'boolean') ||

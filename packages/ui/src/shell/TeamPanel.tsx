@@ -5,6 +5,7 @@ import { galleryItems, type ProjectApi, type StudioRequest, type StudioView } fr
 import { AgentAvatar, Markdown, RecordList } from '../common';
 import { Gallery } from '../runs';
 import { RecallPanel } from './RecallPanel';
+import { TeamWorkspace } from './TeamWorkspace';
 import { ChatUsage } from './ChatUsage';
 import { ChatContext, wantsContext } from './ChatContext';
 import type { StudioCall } from './StudioPanel';
@@ -94,6 +95,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       follow.current = true;
       set(result);
       create(false);
+      if (request.action === 'guide') return true;
       if (request.action === 'selectChat') {
         configure(initialLimits(agents));
         rename('');
@@ -154,6 +156,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
           <MessageSquarePlus size={15}/>Nuevo chat
         </button>}
       </header>
+      <TeamWorkspace key={chat?.id ?? 'new'} chat={chat ?? undefined} api={api} agents={agents} guide={send} busy={busy} pending={!!firstQuestion}>
       <div key={chat?.id ?? 'new'} ref={thread} className="orq-thread-scroll" onScroll={e => {
         const scroller = e.currentTarget;
         follow.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
@@ -173,6 +176,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
           })}
         </div>}
       </div>
+      </TeamWorkspace>
       <div className="orq-thread-bottom">
         {context !== undefined ? <div className="orq-thread-context"><ChatContext initial={context.initial} call={call}
           agents={members} runLocked={runLocked} chatId={active?.id}

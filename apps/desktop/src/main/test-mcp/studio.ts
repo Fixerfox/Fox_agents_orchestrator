@@ -11,10 +11,10 @@ function summary({ chat, pending }: StudioView) {
   return {
     id: chat.id, status: chat.status, tokens: chat.tokens, ...(chat.usage ? { usage: chat.usage } : {}), limits: chat.limits, turnStart: chat.turnStart ?? 0,
     message: chat.messages.at(-1), pending: pending ?? [],
-    rounds: chat.rounds.map(({ runId, status, verification, reason, unavailableModels, tasks, records }) => ({
-      runId, status, verification, reason, unavailableModels, recordCount: records.length,
+    rounds: chat.rounds.map(({ runId, status, verification, reason, unavailableModels, guidance, closedTasks, activity, tasks, records }) => ({
+      runId, status, verification, reason, unavailableModels, guidance, closedTasks, recordCount: records.length,
       tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, profile }) =>
-        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, model: profile?.model })),
+        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, stage: activity?.[id]?.stage, model: profile?.model })),
     })),
   };
 }
@@ -92,6 +92,9 @@ export function studioTools(host: TestHost): TestTool[] {
     if (action !== 'approve' && action !== 'pause' && action !== 'resume' && action !== 'cancel') throw new Error('Acción de equipo desconocida.');
     return summary(await request({ action }));
   });
+  add('team_guide', 'Dirige una indicación al siguiente turno de una tarea en curso. Consulta guidance para comprobar la entrega.', {
+    chatId: string('Conversación'), runId: string('Ejecución'), taskId: string('Tarea'), text: string('Indicación para el agente'),
+  }, async a => summary(await request({ action: 'guide', chatId: String(a['chatId']), runId: String(a['runId']), taskId: String(a['taskId']), text: String(a['text']) })));
   add('team_reply', 'Envía una indicación durante el trabajo o responde a una pregunta de un agente.', {
     text: string('Respuesta'), chatId: string('Id del chat en curso', true), questionId: string('Obligatorio si responde a un agente', true),
   }, async a => summary(await request({ ...a, action: 'reply', text: String(a['text']) })));
