@@ -1,17 +1,25 @@
 import { safePreviewPath, type AgentEngine, type PathPolicy } from '@orquestador/core';
-import { ClaudeAdapter, type ClaudeEnvironment } from './adapter';
+import { ProviderAdapter, type ClaudeEnvironment } from './adapter';
 import { isSensitivePath } from './assistant-read';
-import { ClaudeDecider } from './decider';
+import { ProviderDecider } from './decider';
 import type { QueryFn } from './sdk-types';
 
-/** Motor real: agentes y decisiones con Claude [R56.5]. */
+/** Ambos proveedores comparten políticas y decisiones, con un transporte distinto [R113.2]. */
+export function createCodexEngine(env: ClaudeEnvironment, query: QueryFn): AgentEngine {
+  return createEngine('codex', env, query);
+}
+
 export function createClaudeEngine(env: ClaudeEnvironment, query: QueryFn): AgentEngine {
+  return createEngine('claude', env, query);
+}
+
+function createEngine(id: 'claude' | 'codex', env: ClaudeEnvironment, query: QueryFn): AgentEngine {
   return {
-    id: 'claude',
+    id,
     // Las ramas que empiezan a la vez se escalonan para compartir la caché [R109.18].
-    sharedCache: true,
-    adapter: new ClaudeAdapter(env, query),
-    decider: new ClaudeDecider({ query, projectRoot: env.projectRoot, settings: env.settings, apiKey: env.apiKey, ...(env.workFolder ? { workFolder: () => env.workFolder!() } : {}), ...(env.appDataDir ? { appDataDir: env.appDataDir } : {}) }),
+    sharedCache: id === 'claude',
+    adapter: new ProviderAdapter(env, query),
+    decider: new ProviderDecider({ query, projectRoot: env.projectRoot, settings: env.settings, apiKey: env.apiKey, ...(env.workFolder ? { workFolder: () => env.workFolder!() } : {}), ...(env.appDataDir ? { appDataDir: env.appDataDir } : {}) }),
   };
 }
 

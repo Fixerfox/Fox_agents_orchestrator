@@ -35,11 +35,11 @@ function Designer({ app }: { app: AppModel }) {
       events={app.run.events}
       runningIds={app.runningIds}
       askingIds={app.askingIds}
-      files={conf.settings ? { folder: conf.workFolder, permissions: projectPermission(conf.settings), onPermissions: (level: ProjectPermission) => void conf.setPermissions(level) } : undefined}
+      files={conf.settings ? { engine: conf.engine, defaultModel: conf.settings.defaultModel, folder: conf.workFolder, permissions: projectPermission(conf.settings), onPermissions: (level: ProjectPermission) => void conf.setPermissions(level) } : undefined}
       fail={app.fail}
       guard={app.guard}
       openLibrary={app.openLibrary}
-      agentEditor={(p) => <AgentQuickEditor api={app.api} drafts={app.drafts} assistantReady={conf.engine === 'claude'} {...p} />}
+      agentEditor={(p) => <AgentQuickEditor api={app.api} drafts={app.drafts} assistantReady={conf.engine !== 'simulated'} {...p} />}
     />
   );
 }
@@ -80,7 +80,7 @@ export function AppSections({ app }: { app: AppModel }) {
           onChanged={() => void app.lib.reloadAgents()}
           onAskClaude={(text, title) => app.askAssistant(text, false, title)}
           version={app.libVersion}
-          assistantReady={app.config.engine === 'claude'}
+          assistantReady={app.config.engine !== 'simulated'}
           onOpenTerminal={() => void app.terminals.openTerminal('claude').catch(() => undefined)}
         />
       )}

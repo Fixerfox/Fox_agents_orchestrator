@@ -70,9 +70,9 @@ describe('SPEC-032 · fidelidad a los prototipos', () => {
     const draft = vi.fn((_req: DraftRequest) => ({ ok: true as const, value: { fields: { value: 'Dibuja cada enemigo en 32×32' }, problems: [], ms: 5 } }));
     await mount({ draft });
     await addAgent(/Sprites/);
-    await userEvent.click(screen.getByRole('button', { name: 'Escribir con Claude' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Escribir con IA' }));
     await userEvent.type(screen.getByLabelText('¿Qué debería hacer este paso?'), 'enemigos{Enter}');
-    await screen.findByRole('region', { name: 'Propuesta de Claude' });
+    await screen.findByRole('region', { name: 'Propuesta del asistente' });
     expect(draft.mock.calls[0]![0]).toMatchObject({ instruction: 'enemigos', current: { name: 'Tarea del paso «sprites»' } });
     await userEvent.click(screen.getByRole('button', { name: 'Aceptar cambios' }));
     await waitFor(() => expect((screen.getByLabelText('Qué tiene que hacer') as HTMLTextAreaElement).value).toBe('Dibuja cada enemigo en 32×32'));
@@ -147,8 +147,8 @@ describe('SPEC-032 · fidelidad a los prototipos', () => {
     expect(s.queryByLabelText('Tipo')).toBeNull();
     expect(s.getByLabelText('Describe el contexto')).toBeTruthy();
     await userEvent.click(zone.getByRole('button', { name: 'Escribir' }));
-    await userEvent.click(s.getByRole('button', { name: 'Escribir con Claude' }));
-    expect(s.getByRole('dialog', { name: 'Pedir a Claude' })).toBeTruthy();
+    await userEvent.click(s.getByRole('button', { name: 'Escribir con IA' }));
+    expect(s.getByRole('dialog', { name: 'Pedir al asistente' })).toBeTruthy();
     expect(within(s.getByRole('region', { name: 'Cómo se entrega' })).getByText(/texto completo va en las instrucciones/)).toBeTruthy();
     await userEvent.click(s.getByRole('button', { name: 'Referencia' }));
     expect(within(s.getByRole('region', { name: 'Cómo se entrega' })).getByText(/recibe la ruta/)).toBeTruthy();

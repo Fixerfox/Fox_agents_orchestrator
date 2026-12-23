@@ -1,0 +1,115 @@
+import type { CodexOptions, ThreadOptions, TurnOptions, RunResult } from '@openai/codex-sdk';
+import { AgentError } from '@orquestador/core';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import type { AppToolDef, CreateAppServer } from './assistant';
+import type { ClaudeQueryOptions, QueryFn } from './sdk-types';
+import { scrub, kindOfText } from './errors';
+import { localTools, runLocal } from './codex-files';
+
+// Electron empaqueta el proceso principal en CommonJS y el SDK es ESM.
+const loadSdk = new Function('return import("@openai/codex-sdk")') as () => Promise<typeof import('@openai/codex-sdk')>;
+type Start = (config: CodexOptions, options: ThreadOptions) => Promise<{ run(input: string, opts: TurnOptions): Promise<Pick<RunResult, 'finalResponse' | 'usage'>> }>;
+const start: Start = async (config, options) => new (await loadSdk()).Codex(config).startThread(options);
+
+// Solo los servidores creados por la app pueden aportar funciones al proceso principal.
+const servers = new WeakMap<object, AppToolDef[]>();
+export const codexServer: CreateAppServer = async (_, tools) => {
+  const instance = {};
+  servers.set(instance, tools);
+  return instance;
+};
+
+const schema = {
+  type: 'object', additionalProperties: false, required: ['action', 'value'],
+  properties: { action: { type: 'string' }, value: { type: 'string' } },
+};
+
+function configFor(options: ClaudeQueryOptions): CodexOptions {
+  const env: Record<string, string> = {};
+  for (const [k,v] of Object.entries(options.env ?? process.env)) {
+    if (v && /^(path|pathext|systemroot|windir|home|userprofile|appdata|localappdata|tmp|temp|tmpdir|codex_home|lang|https?_proxy|no_proxy|ssl_cert_file)$/i.test(k)) env[k] = v;
+  }
+  const apiKey = options.env?.['CODEX_API_KEY'];
+  return {
+    env, ...(apiKey ? { apiKey } : {}),
+    config: { model_provider: 'openai', features: { hooks: false, shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false, apps: false } },
+    configOverrides: ['mcp_servers={}', 'plugins={}'],
+  };
+}
+
+/** El SDK solo decide. Las acciones vuelven a la política de la aplicación antes de ejecutarse. */
+export function createCodexQuery(open: Start = start): QueryFn {
+  return async function* ({ prompt, options }) {
+    const signal = options.abortController?.signal;
+    signal?.throwIfAborted();
+    if (options.maxBudgetUsd !== undefined) throw new AgentError('El SDK de Codex no informa del coste en dólares. Quita el límite monetario del paso y usa tokens.', false);
+    const model = options.model;
+    const thread = await open(configFor(options), {
+      ...(model && model !== 'codex-default' && !model.startsWith('claude-') ? { model } : {}),
+      ...(options.reasoning ? { modelReasoningEffort: options.reasoning } : {}),
+      workingDirectory: tmpdir(), skipGitRepoCheck: true, sandboxMode: 'read-only',
+      approvalPolicy: 'never', networkAccessEnabled: false, webSearchMode: 'disabled',
+    });
+    const app = new Map<string, AppToolDef>();
+    for (const [name, server] of Object.entries(options.mcpServers ?? {})) {
+      for (const tool of servers.get(server) ?? []) app.set('mcp__' + name + '__' + tool.name, tool);
+    }
+    const local = localTools(options);
+    const tools = [...local, ...Array.from(app, ([name, t]) => ({ name, description: t.description, params: t.params }))];
+    const system = typeof options.systemPrompt === 'string' ? options.systemPrompt : options.systemPrompt?.append;
+    const protocol = tools.length ? 'Responde con action=finish y value con tu respuesta final completa, o action con el nombre exacto de una herramienta y value con sus argumentos como objeto JSON serializado. Solo existen estas herramientas de la aplicación. Usa rutas relativas al proyecto. ' + JSON.stringify(tools) : '';
+    let input = [system, protocol, prompt].filter(Boolean).join('\n\n');
+    const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0 };
+    for (let n = 1; n <= (options.maxTurns ?? 60); n++) {
+      signal?.throwIfAborted();
+      const turn = await thread.run(input, { ...(signal ? { signal } : {}), ...(tools.length ? { outputSchema: schema } : {}) }).catch((e: unknown) => {
+        signal?.throwIfAborted();
+        const text = scrub(e instanceof Error ? e.message : String(e), options.env?.['CODEX_API_KEY']);
+        const kind = kindOfText(text);
+        const reason = /401|not logged in|authentication|login/i.test(text) ? 'Inicia sesión con codex login o revisa la clave de OpenAI en Ajustes.' : text;
+        throw new AgentError('Codex: ' + reason, kind !== 'fatal', [], { kind });
+      });
+      signal?.throwIfAborted();
+      if (turn.usage) {
+        usage.input_tokens += Math.max(0, turn.usage.input_tokens - turn.usage.cached_input_tokens);
+        usage.cache_read_input_tokens += turn.usage.cached_input_tokens;
+        usage.output_tokens += turn.usage.output_tokens;
+      }
+      const { action, value } = tools.length ? JSON.parse(turn.finalResponse) as { action: string; value: string } : { action: 'finish', value: turn.finalResponse };
+      if (action === 'finish') {
+        yield { type: 'assistant', message: { content: [{ type: 'text', text: value }] } };
+        yield { type: 'result', result: value, num_turns: n, usage };
+        return;
+      }
+      const id = randomUUID();
+      const args = JSON.parse(value) as Record<string, unknown>;
+      if (!args || typeof args !== 'object' || Array.isArray(args) || !tools.some(t => t.name === action)) throw new AgentError('Acción de Codex no válida.', false);
+      yield { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: action, input: args }] } };
+      let failed = false;
+      try {
+        const tool = app.get(action);
+        if (tool) {
+          for (const [key, param] of Object.entries(tool.params)) {
+            const v = args[key];
+            if (v === undefined && param.optional) continue;
+            if (param.type === 'string[]' ? !Array.isArray(v) || !v.every(x => typeof x === 'string') : typeof v !== param.type) throw new Error('Argumento no válido: ' + key);
+          }
+          const decision = await options.canUseTool?.(action, args, { toolUseID: id });
+          if (decision?.behavior !== 'allow') throw new Error('Acción no permitida.');
+          signal?.throwIfAborted();
+          const response = await tool.handler(decision.updatedInput);
+          failed = !!response.isError;
+          input = response.content.map(c => c.text).join('\n');
+        } else input = await runLocal(options, action, args, id);
+      } catch (e) {
+        failed = true;
+        input = e instanceof Error ? e.message : 'Error en la herramienta';
+      }
+      yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: input, is_error: failed }] } };
+      input = JSON.stringify({ action, failed, result: input.slice(0, 60000) });
+    }
+    yield { type: 'result', subtype: 'error_max_turns', is_error: true, usage };
+  };
+}
+export const codexQuery = createCodexQuery();

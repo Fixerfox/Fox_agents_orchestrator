@@ -18,7 +18,7 @@ async function openFolderSettings(options: MemoryApiOptions = {}) {
   const api = await mount(options);
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustes' }));
   const dlg = within(await screen.findByRole('region', { name: 'Ajustes' }));
-  await dlg.findByRole('heading', { name: 'Claude' });
+  await dlg.findByRole('heading', { name: 'Motor de IA' });
   await settingsSection('Carpeta del proyecto');
   return { api, dlg };
 }

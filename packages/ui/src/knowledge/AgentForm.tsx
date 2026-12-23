@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { type AgentDefinition, type ContextDefinition, type SkillDefinition, newAgent, slugify, type ProjectPermission, DEFAULT_PERMISSION, projectPermission, MODELS } from '@orquestador/core';
+import { type AgentDefinition, type ContextDefinition, type SkillDefinition, newAgent, slugify, type ProjectPermission, DEFAULT_PERMISSION, projectPermission, modelFor, MODELS } from '@orquestador/core';
 import { type McpView, type ProjectApi, t } from '@orquestador/editor';
 import { AgentAvatar, fieldErrors, DraftStore, useDraftState, permissionName } from '../common';
 import { AgentAssign, AgentCanPart, AgentKnowPart, AgentModelPart, AgentPreview, AgentWhatPart } from './AgentParts';
@@ -43,7 +43,9 @@ export function AgentForm({ api, drafts, draftKey, original, agents, contexts, s
 }) {
   const isNew = original === undefined;
   const [assign, setAssign] = useState<'contexts' | 'skills' | 'mcp'>();
-  const base = original ?? newAgent('', '');
+  const [engine, setEngine] = useState('simulated');
+  const [fallback, setFallback] = useState(newAgent('', '').model);
+  const base = original ?? { ...newAgent('', ''), model: fallback };
   const [draft, setDraft] = useDraftState<AgentDefinition>(drafts, draftKey, base);
   const baseTurns = original?.maxTurns !== undefined ? String(original.maxTurns) : '';
   const [turns, setTurns] = useDraftState<string>(drafts, `${draftKey}#turns`, baseTurns);
@@ -66,7 +68,13 @@ export function AgentForm({ api, drafts, draftKey, original, agents, contexts, s
   /** Nivel del proyecto, para «El del proyecto (…)» [R47.12]. */
   const [projectLevel, setProjectLevel] = useState<ProjectPermission>(DEFAULT_PERMISSION);
   useEffect(() => {
-    void api.getSettings().then((r) => r.ok && setProjectLevel(projectPermission(r.value)));
+    void api.getSettings().then((r) => {
+      if (!r.ok) return;
+      setProjectLevel(projectPermission(r.value));
+      setEngine(r.value.engine);
+      setFallback(r.value.defaultModel);
+      if (isNew && r.value.engine === 'codex') setDraft(d => d.model.startsWith('claude-') ? { ...d, model: r.value.defaultModel } : d);
+    });
   }, [api]);
   const set = (patch: Partial<AgentDefinition>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -154,7 +162,7 @@ export function AgentForm({ api, drafts, draftKey, original, agents, contexts, s
   };
 
   // Piezas de la ficha: los mismos campos sirven para los pasos al crear y para las secciones al editar [R57.3][R57.5].
-  const modelName = MODELS.find((m) => m.id === draft.model)?.name ?? draft.model;
+  const modelName = MODELS.find((m) => m.id === modelFor(engine, draft.model, fallback))?.name ?? draft.model;
   const permLabel = draft.permissions ? permissionName(draft.permissions) : t('agentw.review.projectPerm', { level: permissionName(projectLevel) });
   const knowFacts = t('agent.facts.know', { skills: (draft.skillIds ?? []).length, contexts: draft.contextIds.length, mcp: (draft.mcpIds ?? []).length });
   const nameOf = (list: { id: string; name: string }[], x: string) => list.find((y) => y.id === x)?.name ?? x;
@@ -163,7 +171,7 @@ export function AgentForm({ api, drafts, draftKey, original, agents, contexts, s
   const whatPart = <AgentWhatPart {...shared} {...library} api={api} isNew={isNew} />;
   const knowPart = <AgentKnowPart {...shared} {...library} mcp={mcp} suggested={suggested} nameOf={nameOf} setAssign={setAssign} onCreateOther={onCreateOther} toggleRequired={toggleRequired} withoutRequired={withoutRequired} />;
   const canPart = <AgentCanPart draft={draft} set={set} projectLevel={projectLevel} />;
-  const modelPart = <AgentModelPart {...shared} id={id} turns={turns} setTurns={setTurns} setSaved={setSaved} />;
+  const modelPart = <AgentModelPart {...shared} engine={engine} fallback={fallback} id={id} turns={turns} setTurns={setTurns} setSaved={setSaved} />;
   const preview = <AgentPreview draft={draft} set={set} />;
   const parts = { whatPart, knowPart, canPart, modelPart, preview };
 
@@ -180,7 +188,7 @@ export function AgentForm({ api, drafts, draftKey, original, agents, contexts, s
       <EditorHead
         badge={draft.icon ? <AgentAvatar name={draft.name || '?'} icon={draft.icon} tone={draft.tone} size="lg" className="orq-lib__av--big" /> : <span className="orq-lib__av orq-lib__av--big">{initial(draft.name || '?')}</span>}
         name={draft.name}
-        sub={MODELS.find((m) => m.id === draft.model)?.name}
+        sub={MODELS.find((m) => m.id === modelFor(engine, draft.model, fallback))?.name}
         dirty={dirty}
         saved={saved && !dirty}
         isNew={isNew}

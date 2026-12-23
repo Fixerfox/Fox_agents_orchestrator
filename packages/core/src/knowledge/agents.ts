@@ -5,6 +5,7 @@ export const AGENT_SCHEMA_VERSION = 1;
 export const CONTEXT_SCHEMA_VERSION = 1;
 
 /** Agente del proyecto [R22.1]. */
+export const REASONING_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export interface AgentDefinition {
   id: Id;
   schemaVersion: number;
@@ -12,6 +13,7 @@ export interface AgentDefinition {
   description: string;
   instructions: string;
   model: string;
+  reasoning?: (typeof REASONING_LEVELS)[number] | undefined;
   /** Contextos asignados; se entregan por referencia. */
   contextIds: Id[];
   /** Skills del proyecto asignadas [R24.4]. */
@@ -84,6 +86,7 @@ export function validateAgent(a: unknown, existing: { contextIds: ReadonlySet<Id
   else if (a.description.length > LIMITS.description) out.push({ field: 'description', message: `La descripción admite hasta ${LIMITS.description} caracteres` });
   if (typeof a.instructions !== 'string') out.push({ field: 'instructions', message: 'Las instrucciones no son válidas' });
   else if (a.instructions.length > LIMITS.instructions) out.push({ field: 'instructions', message: `Las instrucciones admiten hasta ${LIMITS.instructions} caracteres` });
+  if (a.reasoning !== undefined && !REASONING_LEVELS.some(level => level === a.reasoning)) out.push({ field: 'reasoning', message: 'Esfuerzo de razonamiento no válido' });
   if (!known(a.model)) out.push({ field: 'model', message: 'Elige un modelo de la lista' });
   if (!Array.isArray(a.contextIds) || a.contextIds.some((c) => typeof c !== 'string')) out.push({ field: 'contextIds', message: 'Los contextos no son válidos' });
   else {

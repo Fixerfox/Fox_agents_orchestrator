@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { BookOpen, FileText, Plug } from 'lucide-react';
-import { LIMITS, MODELS, type AgentDefinition, type ContextDefinition, type ProjectPermission, type SkillDefinition } from '@orquestador/core';
+import { LIMITS, MODELS, modelsFor, modelFor, REASONING_LEVELS, type AgentDefinition, type ContextDefinition, type ProjectPermission, type SkillDefinition } from '@orquestador/core';
 import { t, type MessageKey, type McpView, type ProjectApi } from '@orquestador/editor';
 import { AgentAvatar, AskFirstMark, AssignPicker, AssignedField, Field, MarkdownField, PermissionPicker, permissionName } from '../common';
 import { IconPicker } from './IconPicker';
@@ -155,19 +155,25 @@ export function AgentCanPart({ draft, set, projectLevel }: Pick<AgentDraftProps,
 }
 
 /** Modelo y opciones avanzadas [R57.3]. */
-export function AgentModelPart({ draft, set, errors, id, turns, setTurns, setSaved }: AgentDraftProps & { id: string; turns: string; setTurns: (value: string) => void; setSaved: Dispatch<SetStateAction<boolean>> }) {
+export function AgentModelPart({ engine, fallback, draft, set, errors, id, turns, setTurns, setSaved }: AgentDraftProps & { engine: string; fallback: string; id: string; turns: string; setTurns: (value: string) => void; setSaved: Dispatch<SetStateAction<boolean>> }) {
   return (
     <>
       <section className="orq-editor__side-sec">
         <Field label={t('agent.model')} id="agent-model" error={errors['model']}>
-          <select id="agent-model" value={draft.model} onChange={(e) => set({ model: e.target.value })}>
-            {MODELS.map((m) => (
+          <select id="agent-model" value={modelFor(engine, draft.model, fallback)} onChange={(e) => set({ model: e.target.value })}>
+            {modelsFor(engine).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
             ))}
           </select>
         </Field>
+        {engine === 'codex' && <Field label="Esfuerzo de razonamiento" id="agent-reasoning" error={errors['reasoning']}>
+          <select id="agent-reasoning" value={draft.reasoning ?? ''} onChange={e => set({ reasoning: (e.target.value || undefined) as AgentDefinition['reasoning'] })}>
+            <option value="">Automático</option>
+            {REASONING_LEVELS.map((level, i) => <option key={level} value={level}>{['Bajo', 'Medio', 'Alto', 'Muy alto', 'Máximo'][i]}</option>)}
+          </select>
+        </Field>}
       </section>
       <details className="orq-editor__adv">
         <summary>{t('lib.advanced')}</summary>

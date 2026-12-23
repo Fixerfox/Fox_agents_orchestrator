@@ -9,6 +9,7 @@
 [![Última versión](https://img.shields.io/github/v/release/Fixerfox/Fox_agents_orchestrator?label=versi%C3%B3n&color=f5a623)](https://github.com/Fixerfox/Fox_agents_orchestrator/releases/latest)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-2ea44f)](LICENSE)
 ![Windows · Linux · macOS](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-1f2328)
+![Codex](https://img.shields.io/badge/motor-Codex-107565)
 ![Claude Code](https://img.shields.io/badge/motor-Claude%20Code-d97757)
 [![check](https://github.com/Fixerfox/Fox_agents_orchestrator/actions/workflows/check.yml/badge.svg)](https://github.com/Fixerfox/Fox_agents_orchestrator/actions/workflows/check.yml)
 
@@ -27,7 +28,15 @@
 
 </div>
 
-Los instaladores llevan dentro Claude Code: **no hace falta Node ni instalar nada más**. Solo necesitas tu cuenta de Claude (sesión de Claude Code) o una clave API.
+La versión de desarrollo incluye los SDK de Codex y Claude. Puedes probar la app en modo simulado sin gastar cuota.
+
+### Usar Codex
+
+1. Abre un proyecto y en **Ajustes** elige **Codex (OpenAI)**. Selecciona la sesión local de Codex o guarda una clave de OpenAI en el almacén cifrado. Pulsa **Probar conexión**.
+2. En **Agentes**, crea una ficha o instala una carpeta o ZIP con archivos `.codex/agents/*.toml`. Revisa la propuesta antes de importarla. Elige modelo, esfuerzo de razonamiento, permisos, instrucciones, skills y contextos. La disponibilidad de modelos depende de la cuenta.
+3. Configura el supervisor, el verificador, el delegado y el observador en Ajustes. El asistente y las decisiones del diagrama usan el mismo motor. Si una ficha conserva un modelo del otro proveedor, se aplica el modelo por defecto sin cambiar el archivo.
+
+Los agentes Codex pueden leer, listar y escribir texto dentro de su carpeta según sus permisos y hacer preguntas. El asistente usa las acciones de la interfaz. Esta integración no ejecuta comandos ni conecta los MCP externos de la ficha. La terminal independiente de Claude sigue disponible. Usa límites de tokens o tiempo. El SDK de Codex no entrega un coste en dólares.
 
 <details>
 <summary><b>🪟 Windows</b></summary>
@@ -62,7 +71,7 @@ xattr -cr /Applications/Orquestador.app
 |---|---|
 | 🧩 **Diagramas de agentes** | Cada nodo es un agente; cada flecha, el camino de las tareas y el contexto. Entradas, salidas, routers, bucles y subdiagramas reutilizables. |
 | 👀 **En vivo** | Ves qué nodo trabaja, qué ruta se toma y la conversación de cada agente mientras ocurre. Pausa, reanuda o cancela cuando quieras. |
-| 🧠 **Agentes de Claude Code** | Agentes, skills, contextos, modelo y servidores MCP por agente, en el formato nativo de Claude Code. Globales o por proyecto. |
+| 🧠 **Agentes de Codex y Claude** | Agentes, skills, contextos, modelo y servidores MCP por agente, con importación de TOML de Codex y Markdown de Claude Code. Globales o por proyecto. |
 | 🔀 **En paralelo y aislados** | Varios agentes a la vez, cada uno en su espacio de trabajo, con fusión de cambios e instantánea por vuelta en los bucles. |
 | 💬 **Te preguntan** | Si un agente necesita algo, su nodo queda esperando y le respondes chateando en el propio nodo. |
 | 🛡️ **Con control** | Niveles de permiso, pantalla de confianza por proyecto, límite de presupuesto y un supervisor que comprueba cada paso. |
@@ -104,7 +113,7 @@ En Windows también vale con doble clic en `iniciar.bat`.
 
 | Pieza | Qué es |
 |---|---|
-| ⚡ **Stack** | TypeScript · Electron · React · React Flow · Claude Agent SDK |
+| ⚡ **Stack** | TypeScript · Electron · React · React Flow · Codex SDK · Claude Agent SDK |
 | 🧱 **Arquitectura** | Hexagonal: `core` (dominio y puertos), `runtime`, `claude`, `store`, `workspace`, `editor`, `ui` y `apps/desktop` |
 | 📐 **Specs primero** | Cada función nace de una spec en [`specs/`](specs/README.md) con requisitos numerados que citan los tests |
 | ✅ **Tests** | Vitest, más de 2.200 tests y cada requisito cubierto (`npm run spec:check`) |

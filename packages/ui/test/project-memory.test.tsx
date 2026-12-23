@@ -172,7 +172,7 @@ describe('SPEC-076 · Ajustes › Memoria', () => {
     const api = createMemoryApi([], {});
     render(<SettingsDialog api={api} onSaved={() => undefined} />);
     const page = within(screen.getByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
+    await page.findByRole('heading', { name: 'Motor de IA' });
     await userEvent.click(within(page.getByRole('navigation', { name: 'Ajustes' })).getByRole('button', { name: /^Memoria/ }));
     expect((page.getByLabelText(/Tope de la memoria del proyecto/) as HTMLInputElement).value).toBe('1500');
     const auto = page.getByLabelText('Dejar que Claude Code guarde su propia memoria') as HTMLInputElement;

@@ -104,7 +104,7 @@ describe('SPEC-038 · alta de MCP guiada', () => {
     const s = await goMcp();
     await userEvent.click(s.getByRole('button', { name: 'Nuevo servidor MCP' }));
     const w = within(s.getByRole('region', { name: '¿Qué quieres conectar?' }));
-    expect(w.getByRole('note').textContent).toMatch(/motor Claude/);
+    expect(w.getByRole('note').textContent).toMatch(/necesita Codex o Claude/);
     await userEvent.click(w.getByRole('radio', { name: 'Todos mis proyectos' }));
     await userEvent.click(w.getByRole('button', { name: /GitHub/ }));
     const p = await panel();
@@ -314,7 +314,7 @@ describe('SPEC-038 · bienvenida de skills y contextos', () => {
     const s = await goLib('skills');
     await userEvent.click(s.getByRole('button', { name: 'Nueva skill' }));
     const w = within(s.getByRole('region', { name: '¿Qué debe saber hacer?' }));
-    expect(w.getByRole('note').textContent).toMatch(/motor Claude/);
+    expect(w.getByRole('note').textContent).toMatch(/necesita Codex o Claude/);
     expect(w.getByRole('button', { name: 'Añadir Spec Kit' })).toBeTruthy();
     await userEvent.click(w.getByRole('button', { name: /Escribir tests/ }));
     expect(await (await panel()).findByText('La redacto.')).toBeTruthy();

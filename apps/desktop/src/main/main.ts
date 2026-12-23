@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { ASSISTANT_EVENTS_CHANNEL, CHANNELS, OPEN_RUN_CHANNEL, RUN_EVENTS_CHANNEL, TERMINAL_EVENTS_CHANNEL, TEST_ARG, TEST_CALL_CHANNEL, TEST_READY_CHANNEL, TEST_REPLY_CHANNEL } from '@orquestador/editor';
-import { resolveClaudeExecutable, sdkCreateAppServer, sdkQuery, setClaudeExecutable } from '@orquestador/claude';
+import { codexQuery, resolveClaudeExecutable, sdkCreateAppServer, sdkQuery, setClaudeExecutable } from '@orquestador/claude';
 import { ApiKeyVault, McpSecretVault, ProjectTrustStore, RecentStore, SettingsStore } from '@orquestador/store';
 import { crashLine } from './crash';
 import { Background } from './background';
@@ -110,6 +110,8 @@ const handlers = new DesktopHandlers({
   // Solo documentos e imágenes con su programa; lo demás, en su carpeta [R89.10].
   openFile: (abs) => openOutside(abs, shell),
   claudeQuery: sdkQuery,
+  codexQuery,
+  codexVault: new ApiKeyVault(join(dataDir(), 'config', 'openai'), cipher),
   // Los espacios de las ramas en paralelo, en los datos de la app [R73.6].
   createOrchestrator: (ctx) => composeOrchestrator({ ...ctx, spacesRoot: join(dataDir(), 'spaces'), appDataDir: dataDir(), createAppServer: sdkCreateAppServer }, sdkQuery),
   preinstallSpecKit: true,

@@ -1,3 +1,4 @@
+import { activeVault } from './state';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -38,12 +39,12 @@ async function setProject(h: HandlerState, root: string, store: ProjectStore): P
     else if (v && typeof v === 'object') for (const x of Object.values(v)) if (typeof x === 'string' && x) secrets.add(x);
     return v;
   };
-  h.runs = new RunService(composeRunPorts(store, { git: () => h.settings.engine === 'claude', reviews: { token: async (host) => (await h.deps.mcpVault?.read(reviewTokenKey(host)).catch(() => ({} as Record<string, string>)))?.['token'], ...h.deps.reviewTools } }), h.deps.createOrchestrator({
+  h.runs = new RunService(composeRunPorts(store, { git: () => h.settings.engine !== 'simulated', reviews: { token: async (host) => (await h.deps.mcpVault?.read(reviewTokenKey(host)).catch(() => ({} as Record<string, string>)))?.['token'], ...h.deps.reviewTools } }), h.deps.createOrchestrator({
       store,
       snapshots,
       projectRoot: root,
       settings: () => h.settings,
-      apiKey: async () => remember(await h.deps.vault?.read()),
+      apiKey: async () => remember(await activeVault(h)?.read()),
       mcpSecrets: async (id, scope) => remember((await h.deps.mcpVault?.read(mcpVaultKey(root, id, scope))) ?? {}),
       secretValues: () => [...secrets],
       projectConfigTrusted: (dir) => projectConfigTrusted(h, dir),

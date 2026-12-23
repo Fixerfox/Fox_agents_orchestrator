@@ -54,7 +54,7 @@ describe('SPEC-070 · interfaz', () => {
     await api.saveSettings({ ...defaultSettings(), limits: { idleMinutes: 12 } });
     render(<SettingsDialog api={api} onSaved={() => undefined} />);
     const page = within(screen.getByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
+    await page.findByRole('heading', { name: 'Motor de IA' });
     const index = within(page.getByRole('navigation', { name: 'Ajustes' }));
     expect(index.getByRole('button', { name: /^Límites de tiempo/ }).textContent).toContain('Corta a los 12 min · Esperar');
     await userEvent.click(index.getByRole('button', { name: /^Límites de tiempo/ }));

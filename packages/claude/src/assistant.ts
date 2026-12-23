@@ -94,6 +94,10 @@ export async function runAssistantTurn(args: {
   const defs: AppToolDef[] = args.tools.map((t) => ({
     ...t,
     handler: async (input) => {
+      if (args.settings.engine === 'codex' && (t.name === 'create_agent' || t.name === 'update_agent')) {
+        if (typeof input['model'] === 'string' && input['model'].startsWith('claude-')) return { content: [{ type: 'text', text: 'Elige un modelo de Codex.' }], isError: true };
+        if (t.name === 'create_agent' && !input['model']) input = { ...input, model: args.settings.defaultModel };
+      }
       const callId = args.newId();
       args.emit({ type: 'tool', callId, name: t.name, args: input });
       const r = await args.callTool(callId, t.name, input);
@@ -125,7 +129,9 @@ export async function runAssistantTurn(args: {
       env: buildEnv(args.settings, args.apiKey),
       settingSources: settingSourcesFor(args.settings, args.projectTrusted ?? true),
       persistSession: false,
-      systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: ASSISTANT_SYSTEM_PROMPT },
+      systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: args.settings.engine === 'codex'
+        ? ASSISTANT_SYSTEM_PROMPT.replace(/Tienes todas las herramientas[^\n]+/, 'Usas Codex. Solo puedes listar y leer archivos del proyecto y utilizar las acciones de la aplicación ofrecidas. No inicies Claude. No hay acceso a MCP externos.')
+        : ASSISTANT_SYSTEM_PROMPT },
       mcpServers: { [server]: instance as never },
     };
     let result: string | undefined;

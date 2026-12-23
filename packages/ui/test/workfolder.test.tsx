@@ -14,7 +14,7 @@ async function openSettings(options: MemoryApiOptions = {}, createProject = true
   if (createProject) await userEvent.click(screen.getByRole('button', { name: 'Crear proyecto' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustes' }));
   const dlg = within(await screen.findByRole('region', { name: 'Ajustes' }));
-  await dlg.findByRole('heading', { name: 'Claude' });
+  await dlg.findByRole('heading', { name: 'Motor de IA' });
   return { api, dlg };
 }
 
@@ -38,7 +38,7 @@ describe('SPEC-031 · carpeta de trabajo en Ajustes', () => {
     render(<App api={api} confirm={() => true} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Ajustes' }));
     const dlg = within(await screen.findByRole('region', { name: 'Ajustes' }));
-    await waitFor(() => expect(dlg.getByRole('heading', { name: 'Claude' })).toBeTruthy());
+    await waitFor(() => expect(dlg.getByRole('heading', { name: 'Motor de IA' })).toBeTruthy());
     expect(dlg.queryByText('Carpeta del proyecto')).toBeNull();
   });
 

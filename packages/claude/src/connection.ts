@@ -1,10 +1,21 @@
-import { AgentError, DEFAULT_OUTPUT_CHARS, loadsClaudeConfig, type AppSettings } from '@orquestador/core';
+import { modelFor, AgentError, DEFAULT_OUTPUT_CHARS, loadsClaudeConfig, type AppSettings } from '@orquestador/core';
 import { READ_ONLY_TOOLS } from './prompt';
 import type { ClaudeQueryOptions, PermissionResult } from './sdk-types';
 
 /** Variables del proceso del SDK según Ajustes; la clave solo viaja aquí [R27.8]. */
 export function buildEnv(settings: AppSettings, apiKey: string | undefined, base: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
   const env = { ...base };
+  delete env['CODEX_API_KEY'];
+  delete env['OPENAI_API_KEY'];
+  if (settings.engine === 'codex') {
+    delete env['ANTHROPIC_API_KEY'];
+    delete env['ANTHROPIC_AUTH_TOKEN'];
+    if (settings.authMode === 'api-key') {
+      if (!apiKey) throw new AgentError('Guarda tu clave de OpenAI en Ajustes o usa la sesión de Codex.', false);
+      env['CODEX_API_KEY'] = apiKey;
+    }
+    return env;
+  }
   if (settings.authMode === 'api-key') {
     if (!apiKey) throw new AgentError('Falta la clave API. Guárdala en Ajustes o cambia a la sesión de Claude Code.', false);
     env['ANTHROPIC_API_KEY'] = apiKey;
@@ -61,7 +72,7 @@ export function baseOptions(args: {
   // En los pasos de agente las lecturas y la web también pasan por la política [R87.3].
   const auto = (args.claudeCode ? [...AUTO_TOOLS] : [...READ_ONLY_TOOLS, ...AUTO_TOOLS]) as readonly string[];
   return {
-    model: args.model ?? args.settings.defaultModel,
+    model: modelFor(args.settings.engine, args.model, args.settings.defaultModel),
     cwd: args.cwd,
     ...(args.maxTurns !== undefined ? { maxTurns: args.maxTurns } : {}),
     ...(args.maxBudgetUsd !== undefined ? { maxBudgetUsd: args.maxBudgetUsd } : {}),

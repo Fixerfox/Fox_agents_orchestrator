@@ -84,14 +84,14 @@ const strings = (x: unknown, max: number): string[] => (Array.isArray(x) ? x.fil
 const datos = (text: string) => `<datos>\n${safe(text)}\n</datos>`;
 
 /** Enrutado, condiciones y evaluador de bucles con Claude y respuesta JSON validada [R27.11]. */
-export class ClaudeDecider implements Decider {
+export class ProviderDecider implements Decider {
   constructor(private readonly d: DeciderDeps) {}
 
   /** Consulta de un turno con respuesta JSON y lo que gastó [R63.15]. */
   private async json(prompt: string, signal: AbortSignal): Promise<{ obj: Record<string, unknown>; usage?: TransformUsage }> {
     const { text, usage } = await askOnce({ query: this.d.query, settings: this.d.settings(), apiKey: await this.d.apiKey(), cwd: this.d.projectRoot, system: SYSTEM, prompt, signal });
     const obj = extractJson(text);
-    if (!obj) throw new AgentError('Claude no devolvió una decisión legible.', true);
+    if (!obj) throw new AgentError('El modelo no devolvió una decisión legible.', true);
     return { obj, ...(usage ? { usage } : {}) };
   }
 
@@ -105,7 +105,7 @@ export class ClaudeDecider implements Decider {
     );
     const valid = new Set(request.candidates.map((c) => c.edgeId));
     const edges = Array.isArray(obj['edges']) ? obj['edges'].filter((e): e is string => typeof e === 'string' && valid.has(e)) : [];
-    if (edges.length === 0) throw new AgentError('Claude no eligió ninguna conexión válida.', true);
+    if (edges.length === 0) throw new AgentError('El modelo no eligió ninguna conexión válida.', true);
     return { edgeIds: [...new Set(edges)], reason: typeof obj['reason'] === 'string' ? obj['reason'] : '', ...(usage ? { usage } : {}) };
   }
 
@@ -114,13 +114,13 @@ export class ClaudeDecider implements Decider {
       `Evalúa si el resultado cumple lo pedido.\nCriterio: ${request.prompt}\nIteración: ${request.iteration}\nResultado:\n${datos(clip(request.output))}\n\nResponde {"done":true|false,"reason":"motivo breve"}.`,
       signal,
     );
-    if (typeof obj['done'] !== 'boolean') throw new AgentError('Claude no dijo si el resultado cumple lo pedido.', true);
+    if (typeof obj['done'] !== 'boolean') throw new AgentError('El modelo no dijo si el resultado cumple lo pedido.', true);
     return { done: obj['done'], reason: typeof obj['reason'] === 'string' ? obj['reason'] : '', ...(usage ? { usage } : {}) };
   }
 
   async condition(request: { condition: string; input: Payload }, signal: AbortSignal) {
     const { obj } = await this.json(`¿Se cumple esta condición?\nCondición: ${request.condition}\nDatos:\n${datos(clip(request.input))}\n\nResponde {"result":true|false}.`, signal);
-    if (typeof obj['result'] !== 'boolean') throw new AgentError('Claude no respondió si se cumple la condición.', true);
+    if (typeof obj['result'] !== 'boolean') throw new AgentError('El modelo no respondió si se cumple la condición.', true);
     return obj['result'];
   }
 
@@ -135,7 +135,7 @@ export class ClaudeDecider implements Decider {
     const results: Record<string, boolean> = {};
     for (const c of request.conditions) {
       const v = raw && typeof raw === 'object' ? (raw as Record<string, unknown>)[c.edgeId] : undefined;
-      if (typeof v !== 'boolean') throw new AgentError('Claude no respondió todas las condiciones.', true);
+      if (typeof v !== 'boolean') throw new AgentError('El modelo no respondió todas las condiciones.', true);
       results[c.edgeId] = v;
     }
     return { results, ...(usage ? { usage } : {}) };
@@ -152,7 +152,7 @@ export class ClaudeDecider implements Decider {
       signal,
     );
     const nodeId = obj['nodeId'];
-    if (typeof nodeId !== 'string' || !request.candidates.some((c) => c.nodeId === nodeId)) throw new AgentError('Claude no eligió un paso válido.', true);
+    if (typeof nodeId !== 'string' || !request.candidates.some((c) => c.nodeId === nodeId)) throw new AgentError('El modelo no eligió un paso válido.', true);
     return { nodeId, reason: typeof obj['reason'] === 'string' ? obj['reason'] : '' };
   }
 
@@ -162,7 +162,7 @@ export class ClaudeDecider implements Decider {
     const criteria = request.criteria ? `\nCriterio del diagrama: ${request.criteria}` : '';
     const { text, usage } = await askOnce({
       query: this.d.query,
-      settings: { ...this.d.settings(), defaultModel: JUDGE_MODEL },
+      settings: { ...this.d.settings(), defaultModel: this.d.settings().engine === 'codex' ? this.d.settings().defaultModel : JUDGE_MODEL },
       apiKey: await this.d.apiKey(),
       cwd: this.d.projectRoot,
       system: JUDGE_SYSTEM,
@@ -347,3 +347,5 @@ function evidenceText(e: ReviewEvidence): string[] {
     ...(e.verification ? [`Verificador: ${e.verification.met ? 'cumple' : 'no cumple'}\n${e.verification.findings.map((f) => `- [${f.severity}] ${f.where} — ${f.what}`).join('\n')}`] : []),
   ];
 }
+
+export { ProviderDecider as ClaudeDecider };

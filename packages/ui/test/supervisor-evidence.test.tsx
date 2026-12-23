@@ -85,7 +85,7 @@ describe('SPEC-075 · en la interfaz', () => {
     await api.saveSettings({ ...defaultSettings() });
     render(<SettingsDialog api={api} onSaved={() => undefined} />);
     const page = within(screen.getByRole('region', { name: 'Ajustes' }));
-    await page.findByRole('heading', { name: 'Claude' });
+    await page.findByRole('heading', { name: 'Motor de IA' });
     await userEvent.click(within(page.getByRole('navigation', { name: 'Ajustes' })).getByRole('button', { name: /^Supervisor/ }));
     expect((page.getByLabelText('Parar y preguntarme cuando el problema sea…') as HTMLSelectElement).value).toBe('high');
     expect((page.getByLabelText('Modelo de la comprobación final') as HTMLSelectElement).value).toBe('claude-sonnet-5-5');

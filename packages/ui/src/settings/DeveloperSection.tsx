@@ -1,4 +1,4 @@
-import { MODELS, OBSERVER_MAX_RANGE, observerMax, observerModel, type AppSettings } from '@orquestador/core';
+import { modelsFor, OBSERVER_MAX_RANGE, observerMax, observerModel, type AppSettings } from '@orquestador/core';
 import { t } from '@orquestador/editor';
 import { Row } from './SettingsParts';
 
@@ -13,7 +13,7 @@ export function DeveloperSection({ draft, errors, set }: { draft: AppSettings; e
         <>
           <Row id="set-dev-model" label={t('settings.dev.model')} error={errors['observerModel']}>
             <select id="set-dev-model" value={observerModel(draft)} onChange={(e) => set({ observerModel: e.target.value })}>
-              {MODELS.map((m) => (
+              {modelsFor(draft.engine).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>

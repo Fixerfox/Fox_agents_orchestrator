@@ -1,3 +1,4 @@
+export { parse as parseAgentToml } from 'smol-toml';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { unzipSync } from 'fflate';

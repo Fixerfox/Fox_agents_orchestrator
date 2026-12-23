@@ -18,12 +18,12 @@ interface Props {
   diagramName: string;
   /** Con él y con `api`, el diálogo pregunta por git y enseña el campo «Rama» [R97.3]. */
   diagramId?: string;
-  engine: 'simulated' | 'claude';
+  engine: 'simulated' | 'claude' | 'codex';
   runnable: boolean;
   /** Última entrada usada, para repetir rápido. */
   lastInput?: string;
   defaultLimit?: number | undefined;
-  onEngine: (engine: 'simulated' | 'claude') => void;
+  onEngine: (engine: 'simulated' | 'claude' | 'codex') => void;
   /**
    * `deliverable`: solo si se cambió para esta ejecución (`null` = sin entregable) [R46.14].
    * `inputs`: solo si hay archivos en la entrada [R48.3].
@@ -308,12 +308,12 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
               <div className="orq-rundlg__grid">
                 <fieldset className="orq-rundlg__engines">
                   <legend>{t('rundlg.engine')}</legend>
-                  {(['simulated', 'claude'] as const).map((m) => (
+                  {(['simulated', 'codex', 'claude'] as const).map((m) => (
                     <label key={m} className={`orq-radiocard${engine === m ? ' is-on' : ''}`}>
                       <input type="radio" name="run-engine" checked={engine === m} onChange={() => onEngine(m)} />
                       <span>
-                        <strong>{t(m === 'claude' ? 'engine.claude' : 'engine.simulated')}</strong>
-                        <span className="orq-hint">{t(m === 'claude' ? 'rundlg.engine.claude' : 'rundlg.engine.simulated')}</span>
+                        <strong>{t(m === 'codex' ? 'engine.codex' : m === 'claude' ? 'engine.claude' : 'engine.simulated')}</strong>
+                        <span className="orq-hint">{t(m !== 'simulated' ? 'rundlg.engine.claude' : 'rundlg.engine.simulated')}</span>
                       </span>
                     </label>
                   ))}

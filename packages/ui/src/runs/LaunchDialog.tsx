@@ -8,14 +8,14 @@ interface Props {
   api: ProjectApi;
   launcher: RunLauncher;
   runsIndex: RunsIndex;
-  engine: 'simulated' | 'claude';
+  engine: 'simulated' | 'claude' | 'codex';
   currentDiagramId: string;
   defaultMaxTokens: number | undefined;
   /** La política de Ajustes para preguntas sin respuesta [R70.19]. */
   defaultUnanswered?: UnansweredPolicy | undefined;
   /** Modo desarrollador activo [R105.2]. */
   developerMode?: boolean | undefined;
-  onEngine: (engine: 'simulated' | 'claude') => void;
+  onEngine: (engine: 'simulated' | 'claude' | 'codex') => void;
 }
 
 /** Diálogo de lanzar el diagrama elegido [R52.7]. */

@@ -181,12 +181,12 @@ describe('SPEC-023 · ajustes', () => {
     return openSettingsPage();
   };
 
-  it('[R23.5] se abre desde la barra y tiene las secciones Claude, Presupuesto y Apariencia', async () => {
+  it('[R23.5] se abre desde la barra y tiene las secciones Motor de IA, Presupuesto y Apariencia', async () => {
     await mount();
     const s = await openSettings();
-    expect(await s.findByRole('heading', { name: 'Claude' })).toBeTruthy();
+    expect(await s.findByRole('heading', { name: 'Motor de IA' })).toBeTruthy();
     const index = within(s.getByRole('navigation', { name: 'Ajustes' }));
-    for (const name of [/^Claude/, /^Ejecución y presupuesto/, /^Apariencia/]) expect(index.getByRole('button', { name })).toBeTruthy();
+    for (const name of [/^Motor de IA/, /^Ejecución y presupuesto/, /^Apariencia/]) expect(index.getByRole('button', { name })).toBeTruthy();
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Secciones' })).getByRole('button', { name: 'Diseñador' }));
     expect(screen.queryByRole('region', { name: 'Ajustes' })).toBeNull();
   });
@@ -194,12 +194,12 @@ describe('SPEC-023 · ajustes', () => {
   it('[R23.5][R32.25] los cambios se guardan solos', async () => {
     const api = await mount();
     const s = await openSettings();
-    await s.findByRole('heading', { name: 'Claude' });
+    await s.findByRole('heading', { name: 'Motor de IA' });
     await settingsSection('Ejecución y presupuesto');
     const par = await s.findByLabelText(/Agentes en paralelo/);
     await userEvent.clear(par);
     await userEvent.type(par, '8');
-    await settingsSection('Claude');
+    await settingsSection('Motor de IA');
     await userEvent.selectOptions(s.getByLabelText('Modelo por defecto'), 'claude-haiku-5-5');
     await settingsSaved();
     expect(await s.findByText('Ajustes guardados')).toBeTruthy();
@@ -210,7 +210,7 @@ describe('SPEC-023 · ajustes', () => {
   it('[R23.5] un valor no válido muestra el error junto al campo y no se guarda', async () => {
     const api = await mount();
     const s = await openSettings();
-    await s.findByRole('heading', { name: 'Claude' });
+    await s.findByRole('heading', { name: 'Motor de IA' });
     await settingsSection('Ejecución y presupuesto');
     const par = await s.findByLabelText(/Agentes en paralelo/);
     await userEvent.clear(par);
@@ -254,7 +254,7 @@ describe('SPEC-023 · ajustes', () => {
     expect(((await screen.findByLabelText('Presupuesto (tokens)')) as HTMLInputElement).value).toBe('');
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     const s = await openSettings();
-    await s.findByRole('heading', { name: 'Claude' });
+    await s.findByRole('heading', { name: 'Motor de IA' });
     await settingsSection('Ejecución y presupuesto');
     await userEvent.type(await s.findByLabelText(/Límite de tokens por defecto/), '5000');
     await settingsSaved();
@@ -266,7 +266,7 @@ describe('SPEC-023 · ajustes', () => {
   it('[R23.5] el tema se cambia desde Apariencia', async () => {
     await mount();
     const s = await openSettings();
-    await s.findByRole('heading', { name: 'Claude' });
+    await s.findByRole('heading', { name: 'Motor de IA' });
     await settingsSection('Apariencia');
     await userEvent.click(await s.findByRole('radio', { name: 'Oscuro' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');

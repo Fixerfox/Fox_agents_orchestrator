@@ -23,7 +23,7 @@ interface Props {
   onOpened: (name: string, path?: StartPath) => void;
   onSettings: () => void;
   /** Motor activo, para mostrarlo también aquí. */
-  engine?: 'simulated' | 'claude' | undefined;
+  engine?: 'simulated' | 'claude' | 'codex' | undefined;
 }
 
 /** Pantalla previa sin proyecto: crear, abrir o retomar uno reciente [R28.1]. */
@@ -71,7 +71,7 @@ export function StartScreen({ api, onOpened, onSettings, engine }: Props) {
           {t('app.title')}
         </strong>
         <span className="orq-topbar__gap" />
-        {engine && <span className={`orq-engine is-${engine}`}>{t(engine === 'claude' ? 'engine.claude' : 'engine.simulated')}</span>}
+        {engine && <span className={`orq-engine is-${engine}`}>{t(engine === 'codex' ? 'engine.codex' : engine === 'claude' ? 'engine.claude' : 'engine.simulated')}</span>}
         <button type="button" className="orq-ib" aria-label={t('settings.open')} title={t('settings.open')} onClick={onSettings}>
           <Settings {...SZ} />
         </button>
