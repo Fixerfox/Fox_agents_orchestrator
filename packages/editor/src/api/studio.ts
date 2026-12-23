@@ -87,7 +87,8 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
       const l = value.limits;
       if (l === undefined) break;
       if (!isObject(l)) throw bad('Faltan límites');
-      exact(l, ['mode','parallel','rounds','tokens','depth','allowed']);
+      exact(l, ['mode','parallel','rounds','tokens','depth','allowed','simpleModel','complexModel']);
+      for (const model of [l.simpleModel, l.complexModel]) if (model !== undefined) checkId(model);
       if (!['assisted','guided','auto'].includes(str(l.mode, 'modo', 10))) throw bad('Modo no válido');
       integer(l.parallel, 1, 8);
       integer(l.depth, 0, 5);

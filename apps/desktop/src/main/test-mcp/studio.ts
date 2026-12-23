@@ -11,10 +11,10 @@ function summary({ chat, pending }: StudioView) {
   return {
     id: chat.id, status: chat.status, tokens: chat.tokens, ...(chat.usage ? { usage: chat.usage } : {}), limits: chat.limits, turnStart: chat.turnStart ?? 0,
     message: chat.messages.at(-1), pending: pending ?? [],
-    rounds: chat.rounds.map(({ runId, status, verification, reason, tasks, records }) => ({
-      runId, status, verification, reason, recordCount: records.length,
-      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary }) =>
-        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary })),
+    rounds: chat.rounds.map(({ runId, status, verification, reason, unavailableModels, tasks, records }) => ({
+      runId, status, verification, reason, unavailableModels, recordCount: records.length,
+      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, profile }) =>
+        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, model: profile?.model })),
     })),
   };
 }
@@ -74,8 +74,11 @@ export function studioTools(host: TestHost): TestTool[] {
     goal: string('Mensaje'), chatId: string('Id del último chat para continuar tras recibir respuesta', true),
     allowed: { type: 'string[]', optional: true, description: 'Limita el catálogo a estos agentes. Al indicarlo se pide aprobación por tanda salvo modo explícito.' },
     mode: string('assisted, guided o auto', true), parallel: number('1 a 8, por defecto 3'), depth: number('0 a 5, por defecto 2'),
+    simpleModel: string('Modelo para tareas sencillas', true), complexModel: string('Modelo para tareas complejas', true),
     rounds: number('1 a 8, por defecto 5'), tokens: number('100 a 5000000, por defecto 200000'),
   }, async a => summary(await request({ action: 'start', goal: String(a['goal']), ...(a['chatId'] !== undefined ? { chatId: String(a['chatId']) } : {}), limits: {
+    ...(a['simpleModel'] !== undefined ? { simpleModel: String(a['simpleModel']) } : {}),
+    ...(a['complexModel'] !== undefined ? { complexModel: String(a['complexModel']) } : {}),
     ...(a['allowed'] !== undefined ? { allowed: a['allowed'] as string[] } : {}),
     mode: (a['mode'] ?? (a['allowed'] === undefined ? 'guided' : 'assisted')) as 'assisted' | 'guided' | 'auto',
     parallel: Number(a['parallel'] ?? 3), depth: Number(a['depth'] ?? 2), rounds: Number(a['rounds'] ?? 5), tokens: Number(a['tokens'] ?? 200000),

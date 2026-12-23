@@ -303,3 +303,23 @@ it('[R131.5] consulta, busca, pausa y olvida desde el panel de recuerdos', async
   fireEvent.click(screen.getByText('Olvidar'));
   await waitFor(() => expect(screen.queryByText('Escudos')).toBeNull());
 });
+
+it('[R132.5] el equipo elige modelos del motor y muestra por qué se pidió otra opinión', async () => {
+  const agent = { id: 'a', name: 'Arte', engine: 'codex', model: 'gpt-5.4' };
+  render(<TeamPanel agents={[agent]} notify={vi.fn()} onRun={vi.fn()} call={async () => ({
+    projects: [], global: false, chat: {
+      schemaVersion: 1, id: 'chat', goal: 'Revisa', status: 'completed', tokens: 10, messages: [],
+      limits: { mode: 'auto', parallel: 1, depth: 1, tokens: 100, rounds: 2, allowed: ['a'] },
+      rounds: [{ status: 'succeeded', records: [], tasks: [{ agentId: 'a', id: 't2', depth: 0, dependsOn: ['t1'],
+        reviewOf: 't1', rationale: 'Hay mediciones contradictorias', difficulty: 'complex', task: 'Contrasta' }] }],
+    },
+  })}/>);
+  expect(await screen.findByText(/Segunda opinión sobre/)).toBeTruthy();
+  expect(screen.getByText('Hay mediciones contradictorias')).toBeTruthy();
+  fireEvent.click(screen.getByText('Equipo y permisos'));
+  fireEvent.click(screen.getByText('Modelos por dificultad'));
+  const model = screen.getByLabelText('Tareas sencillas') as HTMLSelectElement;
+  expect(model.textContent).not.toContain('Claude');
+  fireEvent.change(model, { target: { value: 'gpt-5.4-mini' } });
+  expect(model.value).toBe('gpt-5.4-mini');
+});

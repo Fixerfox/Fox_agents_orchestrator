@@ -51,3 +51,4 @@ export { TOKEN_GROUP_CHARS, TOKEN_GROUP_MS } from './run/run-emitter';
 export * from './records';
 export * from './recall';
 export * from './team';
+export { recoveryFor } from './team-strategy';

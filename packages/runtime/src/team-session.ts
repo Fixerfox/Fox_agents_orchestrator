@@ -1,4 +1,4 @@
-import { mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
+import { recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 interface TeamPorts {
@@ -188,6 +188,15 @@ export class TeamSession {
       const end = events.find(e => e.type === 'run.finished');
       round.status = end?.status ?? 'interrupted';
       if (end?.reason) round.reason = redactString(end.reason);
+      if (round.status === 'failed') {
+        const errors = events.filter((e): e is Extract<RunEvent, { type: 'error' }> => e.type === 'error');
+        const diagnostic = errors.at(-1)?.message;
+        if (diagnostic) round.reason = redactString(diagnostic).slice(0, 500);
+        const rejected = round.tasks.flatMap(t => t.profile?.model && errors.some(e => e.nodeId === t.id &&
+          /model.{0,100}(not supported|unsupported|not available|not found|does not exist|not allowed)|do not have access to (?:the )?model|model_not_found/i.test(e.message))
+          ? [t.profile.model] : []);
+        if (rejected.length) round.unavailableModels = [...new Set(rejected)];
+      }
       for (const task of round.tasks) {
         if (!task.requiredMcp || round.status !== 'succeeded') continue;
         const prefix = 'mcp__' + mcpKey({ id: task.requiredMcp }) + '__';
@@ -199,6 +208,7 @@ export class TeamSession {
         }
       }
       if (round.status !== 'succeeded' || round.verification?.status === 'unmet') {
+        if (recoveryFor(chat)) return this.plan();
         const reason = round.verification?.detail || round.reason || 'Consulta la ejecución antes de continuar.';
         throw new Error('La tanda no terminó correctamente. ' + reason);
       }

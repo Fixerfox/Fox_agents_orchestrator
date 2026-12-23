@@ -1,4 +1,4 @@
-// Integración con Electron. Solo --codex, --handoff, --inventory, --recall, --order y --complex usan el proveedor real.
+// Integración con Electron. Solo --codex, --handoff, --inventory, --strategy, --recall, --order y --complex usan el proveedor real.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -254,6 +254,52 @@ async function codexCheck(complex = false) {
     permissions: 'ask', maxParallel: 2, supervisorReview: true,
   } });
   assert.equal(settings.ok, true, JSON.stringify(settings.error));
+  if (process.argv.includes('--strategy')) {
+    const allowed = [];
+    for (const [name, description] of [['Sonido', 'Diseña efectos de sonido'], ['Logistica', 'Calcula la capacidad de los envíos'], ['Auditoria', 'Contrasta de forma independiente los resultados de logística']]) {
+      const { id } = await call('create_agent', { name, description, model: 'codex-default',
+        instructions: description + '. No uses herramientas ni archivos. Devuelve un resumen y un handoff JSON con outputs.cajas como entero.' });
+      await readOnly(id);
+      allowed.push(id);
+    }
+    const simpleModel = process.argv.find(arg => arg.startsWith('--simple-model='))?.split('=')[1];
+    const ask = async goal => {
+      await call('team_start', { goal, allowed, simpleModel, mode: 'auto', rounds: 3, parallel: 2, tokens: 200000 });
+      for (let n = 0; n < 12; n++) {
+        const state = await call('team_wait', { timeoutMs: 20000 });
+        if (state.timedOut) continue;
+        console.log('Decisión', state.status, state.tokens, state.message.text, JSON.stringify(state.rounds.map(r => r.tasks)));
+        assert.equal(state.status, 'completed');
+        return state;
+      }
+      assert.fail('Tiempo agotado');
+    };
+    const direct = await ask('¿Cuánto es 18 por 7? Responde solo el número.');
+    assert.equal(direct.rounds.length, 0);
+    assert.equal(direct.message.text.trim(), '126');
+    const review = await ask('Pide al especialista de logística que calcule cuántas cajas de 12 se necesitan para 317 piezas, descontando 9 dañadas. Después pide una segunda opinión independiente a auditoría sobre ese resultado y dame la cifra contrastada. Ambos deben indicar el número de cajas como entero en outputs.cajas del handoff. Sin herramientas ni archivos.');
+    const successful = review.rounds.filter(r => r.status === 'succeeded');
+    assert.deepEqual(successful.map(r => r.tasks.map(t => t.agentId)), [['logistica'], ['auditoria']]);
+    assert.equal(successful[1].tasks[0].reviewOf, successful[0].tasks[0].id);
+    if (simpleModel) {
+      const simple = review.rounds.flatMap(r => r.tasks).filter(t => t.difficulty === 'simple');
+      assert.equal(simple[0]?.model, simpleModel);
+      if (review.rounds.length > successful.length) {
+        const rejected = review.rounds.find(r => r.unavailableModels?.includes(simpleModel));
+        assert.ok(rejected, 'Solo se acepta una recuperación por modelo incompatible');
+        assert.ok(successful.some(r => r.tasks[0].retryOf === rejected.tasks[0].id));
+        assert.ok(successful.every(r => r.tasks[0].model === 'codex-default'));
+      } else assert.ok(simple.every(t => t.model === simpleModel));
+    }
+    for (const round of successful) {
+      assert.equal(round.verification?.status, 'met');
+      const result = (await call('run_records', { runId: round.runId })).records.find(r => r.kind === 'result');
+      assert.equal(result.declared?.outputs?.cajas, Math.ceil((317 - 9) / 12));
+      assert.equal(result.supervisor.status, 'reviewed');
+    }
+    assert.match(review.message.text, /\b26\b/);
+    return;
+  }
   if (process.argv.includes('--recall')) {
     const color = '#' + randomBytes(3).toString('hex');
     const ask = async goal => {
@@ -316,7 +362,7 @@ try {
   const { tools } = await rpc('tools/list');
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   assert.equal((await call('app_state')).screen, 'start');
-  if (['--codex','--complex','--handoff','--inventory','--recall','--order'].some(flag => process.argv.includes(flag))) {
+  if (['--codex','--complex','--handoff','--inventory','--strategy','--recall','--order'].some(flag => process.argv.includes(flag))) {
     await codexCheck(process.argv.includes('--complex'));
   } else {
   await call('studio_global');

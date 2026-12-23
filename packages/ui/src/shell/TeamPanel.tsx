@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ArrowUp, BookOpen, Check, ChevronDown, CircleAlert, CircleCheck, CircleDashed, Clock3, GitFork, Layers, MessageSquarePlus, MessagesSquare, Network, Pause, Play, ShieldCheck, SlidersHorizontal, Square, Workflow, X } from 'lucide-react';
-import { inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type WorkRecord, type PendingQuestion } from '@orquestador/core';
+import { modelsFor, inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type WorkRecord, type PendingQuestion } from '@orquestador/core';
 import { galleryItems, type ProjectApi, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { AgentAvatar, Markdown, RecordList } from '../common';
 import { Gallery } from '../runs';
@@ -123,7 +123,9 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const members = agents.filter(a => displayLimits.allowed.includes(a.id));
   const currentRounds = chat?.rounds.slice(chat.turnStart ?? 0) ?? [];
   const temporary = currentRounds.some(r => r.tasks.some(t => t.temporary));
-  const canSave = ended && !temporary && currentRounds.some(r => r.runId);
+  const engine = agents.find(a => a.engine)?.engine;
+  const canSave = ended && !temporary && currentRounds.some(r => r.runId) &&
+    currentRounds.every(r => r.status === 'succeeded' && r.verification?.status !== 'unmet');
   const running = active?.status === 'running' || active?.status === 'paused';
   const panelOpen = panel === 'recall' || panel === 'team' || panel === 'history' || (panel === 'save' && canSave) || (panel === 'usage' && !!chat?.usage);
   const runLocked = active?.id !== context?.chatId ? 'El encargo cambió. Vuelve al chat y abre el contexto de nuevo.' :
@@ -239,6 +241,22 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
               onChange={e => configure({ ...limits, [id]: Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)))) })}/>
           </label>)}</div>
         </details>
+        {engine && engine !== 'simulated' && <details><summary>Modelos por dificultad</summary>
+          <p>En automático, el orquestador puede elegir entre los modelos del equipo. Las tareas normales conservan el modelo del agente.</p>
+          {(['simpleModel', 'complexModel'] as const).map(key => <label className="orq-space-row" key={key}>
+            {key === 'simpleModel' ? 'Tareas sencillas' : 'Tareas complejas'}
+            <select disabled={busy || !!active} value={displayLimits[key] ?? ''}
+              onChange={e => {
+                const next = { ...limits };
+                if (e.target.value) next[key] = e.target.value;
+                else delete next[key];
+                configure(next);
+              }}>
+              <option value="">Automático</option>
+              {modelsFor(engine).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </label>)}
+        </details>}
         <h4>Agentes disponibles · {members.length}</h4>
         {!agents.length && <p>Puedes añadir agentes en la biblioteca.</p>}
         {agents.map(a => <label className="orq-space-row" key={a.id}><input type="checkbox" checked={displayLimits.allowed.includes(a.id)}
@@ -346,6 +364,7 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
       <strong><Layers size={15}/>Tanda {index + 1}{r.tasks.length > 1 && ' · ' + r.tasks.length + ' en paralelo'}</strong>
       {r.runId && <button className={compact} onClick={() => onRun(r.runId!)}>Abrir ejecución</button>}
     </header>
+    {r.status === 'approval' && r.tasks.some(t => t.retryOf) && <p className="orq-thread-notice">Comprueba los efectos del intento anterior antes de aprobar la nueva estrategia.</p>}
     <div className="orq-thread-tasks">
       {r.tasks.map(t => {
         const records = r.records.filter(e => e.taskId === t.id);
@@ -361,6 +380,10 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
             <span className="orq-thread-head"><Identity agent={t.temporary ? { ...member, name: t.temporary.name } : member}/><ChevronDown size={16}/></span>
             {t.temporary && <strong>Especialista temporal · Agente base · {member.name}</strong>}
             <span className="orq-thread-step"><Indicator state={state}/>{status[state] ?? state} · {t.id}</span>
+            {t.reviewOf && <strong>Segunda opinión sobre {names.get(t.reviewOf) ?? t.reviewOf} · {t.reviewOf}</strong>}
+            {t.retryOf && <strong>Nueva estrategia tras {t.retryOf}</strong>}
+            {t.difficulty && <span>Dificultad · {{ simple: 'Sencilla', normal: 'Normal', complex: 'Compleja' }[t.difficulty]}</span>}
+            {t.rationale && <span className="orq-team-description">{t.rationale}</span>}
             {t.parent && <span>Subtarea de {t.parent} · Nivel {t.depth}</span>}
             {t.dependsOn.length > 0 && <span className="orq-thread-step"><GitFork size={14}/>Tras {t.dependsOn.map(id => names.get(id) ?? id).join(' + ')}</span>}
             {t.requiredMcp && <span className="orq-thread-step">MCP solicitado · {serverLabel(member, t.requiredMcp)}</span>}

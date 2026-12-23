@@ -267,3 +267,64 @@ it('[R128.3] aunque un agente declare éxito no se acepta una llamada fallida ni
     if (expected === 'blocked') expect(session.chat.rounds[0]?.verification?.status).toBe('unmet');
   }
 });
+
+it('[R132.4] cambia de especialista tras un fallo, respeta el presupuesto y no reenvía salidas rechazadas', async () => {
+  const alternate = { ...work, tasks: [{ agentId: 'aux', task: 'Contrasta la fuente', retryOf: 't1', rationale: 'La primera fuente falló' }] };
+  for (const failure of ['once', 'twice', 'cancelled', 'unmet']) {
+    const { ports, inputs, startTeam } = fixture(work, alternate, finish);
+    const agents = ports.agents;
+    ports.agents = async () => [...await agents(), { ...((await agents())[0]!), id: 'aux' }];
+    const subscribe = ports.runs.subscribe;
+    ports.runs.subscribe = async (...args) => {
+      const current = await subscribe(...args);
+      const n = startTeam.mock.calls.length;
+      if (n === 1 || failure === 'twice') {
+        const last = current.backlog.at(-1)!;
+        if (failure === 'unmet') current.backlog.splice(2, 0, { ...last, type: 'supervisor.verified', met: false, detail: 'No coincide' } as RunEvent);
+        else if (last.type === 'run.finished') {
+          last.status = failure === 'cancelled' ? 'cancelled' : 'failed';
+          last.reason = 'Error de fuente';
+        }
+      }
+      return current;
+    };
+    const session = new TeamSession(ports, 'chat', 'Consultar', { ...limits, allowed: ['dev','aux'], rounds: 4 });
+    session.start();
+    const success = failure === 'once' || failure === 'unmet';
+    await vi.waitFor(() => expect(session.chat.status).toBe(success ? 'completed' : 'blocked'));
+    expect(startTeam.mock.calls.length).toBe(failure === 'cancelled' ? 1 : 2);
+    if (failure === 'cancelled') continue;
+    expect(JSON.parse(inputs[1]!).recovery.tasks[0].id).toBe('t1');
+    expect(JSON.parse(inputs[1]!).records).toEqual([]);
+    expect(startTeam.mock.calls[1]?.[0].nodes[1]?.agentId).toBe('aux');
+    expect(startTeam.mock.calls[1]?.[2]).toBe(180);
+    expect(session.chat.rounds[1]!.tasks[0]!.received).toBe('[]');
+    expect(session.chat.tokens).toBe(success ? 30 : 20);
+  }
+});
+
+it('[R132.6] ante un rechazo del modelo cambia a la ficha y conserva el diagnóstico para el coordinador', async () => {
+  const task = { ...work.tasks[0], difficulty: 'simple', rationale: 'Extracción literal' };
+  const { ports, inputs, startTeam } = fixture({ ...work, tasks: [task] }, {
+    ...work, tasks: [{ ...task, retryOf: 't1', rationale: 'El modelo no está disponible' }],
+  }, finish);
+  const agents = ports.agents;
+  ports.agents = async () => (await agents()).map(a => ({ ...a, engine: 'codex', model: 'codex-default' }));
+  const subscribe = ports.runs.subscribe;
+  ports.runs.subscribe = async (...args) => {
+    const current = await subscribe(...args);
+    if (startTeam.mock.calls.length === 1) {
+      current.backlog.splice(1, 1, { type: 'error', nodeId: 't1', message: "The 'gpt-5.4-mini' model is not supported when using Codex with a ChatGPT account.", retriable: false, runId: 'run', seq: 2, ts: '2026-01-01' });
+      const end = current.backlog.at(-1)!;
+      if (end.type === 'run.finished') end.status = 'failed';
+    }
+    return current;
+  };
+  const chat = new TeamSession(ports, 'chat', 'Consultar', { ...limits, rounds: 2, simpleModel: 'gpt-5.4-mini' });
+  chat.start();
+  await vi.waitFor(() => expect(chat.chat.status).toBe('completed'));
+  expect(JSON.parse(inputs[1]!).unavailableModels).toEqual(['gpt-5.4-mini']);
+  expect(JSON.parse(inputs[1]!).recovery.reason).toContain('not supported');
+  expect(startTeam.mock.calls.map(c => c[0].nodes[1]?.model)).toEqual(['gpt-5.4-mini', undefined]);
+  expect(chat.chat.rounds[1]!.tasks[0]!.profile?.model).toBe('codex-default');
+});

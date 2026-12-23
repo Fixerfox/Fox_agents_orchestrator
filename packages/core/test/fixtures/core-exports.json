@@ -583,6 +583,7 @@
   "recentId",
   "recordContext",
   "recordsOf",
+  "recoveryFor",
   "redactSecrets",
   "redactString",
   "redactWith",

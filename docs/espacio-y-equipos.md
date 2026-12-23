@@ -91,3 +91,21 @@ En trabajos con tandas, el chat espera al cierre satisfactorio y la verificació
 - El índice local guarda los últimos 300 recuerdos distintos en `.orquestador/memory/recall.json`. Se alimenta con trabajo nuevo. No analiza retroactivamente todos los chats ni llama a otro modelo para clasificar el historial.
 
 Un resumen puede contener datos del proyecto. Revisa los recuerdos antes de compartir la carpeta. La detección automática de posibles secretos tiene límites.
+
+## Cómo decide el orquestador a quién llamar
+
+El coordinador puede resolver una pregunta en el chat con lo que ya sabe. Si necesita trabajar en el proyecto o consultar una fuente, elige especialistas entre los habilitados en **Equipo y permisos**. Puede proponer una especialización temporal para un encargo. Se revisan sus instrucciones antes de aprobarla y conserva las capacidades de su agente base.
+
+Las tareas sin dependencias pueden ejecutarse en paralelo dentro de las plazas disponibles. Para comparar, combinar o revisar resultados, el coordinador espera a la tanda siguiente. En las tarjetas puedes comprobar el modelo, la dificultad y el motivo que comunicó el coordinador.
+
+### Seleccionar modelos
+
+Abre **Equipo y permisos → Modelos por dificultad** antes de enviar el encargo. Puedes reservar un modelo para extracción y formato y otro para tareas complejas. Las tareas normales conservan la configuración del especialista. En automático, el coordinador puede elegir otro modelo ya configurado en el equipo seleccionado para el mismo motor. Si solo hay un modelo de trabajo, se conserva. La selección se aplica al paso y no cambia la ficha del agente. Comprueba que tu cuenta tenga acceso al modelo elegido. Si el proveedor lo rechaza explícitamente por falta de acceso o compatibilidad, se excluye durante el resto del encargo. El coordinador puede volver al modelo de la ficha si es distinto y queda margen para otra tanda. La selección de un modelo alternativo no modifica tu configuración general.
+
+### Segunda opinión y recuperación
+
+Para solicitar un contraste, puedes escribir «Encarga el cálculo a Logística y pide a Auditoría que lo compruebe por separado». El segundo especialista debe ser distinto y de solo lectura. Recibe una entrega de la primera tarea y puede señalar discrepancias. El coordinador explica cómo las resuelve o pregunta cómo proceder. El supervisor mantiene sus propias revisiones.
+
+Tras una tanda fallida o rechazada, el coordinador puede sustituir las tareas con una estrategia distinta una vez por encargo. La tanda nueva consume el presupuesto y las tandas restantes. Se conserva el historial y se excluyen las salidas rechazadas de los resultados utilizables. Una cancelación no activa otro intento. Si hubo herramientas, archivos o permisos de escritura, comprueba los efectos del intento anterior antes de aprobar la propuesta. El cambio de estrategia no deshace operaciones ya realizadas.
+
+La recuperación es por tanda completa. No se puede guardar como flujo una secuencia que contenga una tanda fallida o rechazada. Para probar de nuevo con otros límites, envía un encargo nuevo.

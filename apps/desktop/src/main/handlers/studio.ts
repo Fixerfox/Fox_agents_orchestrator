@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { askOnce, extractJson } from '@orquestador/claude';
-import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, TEAM_PLANNER, type TeamAgent, type TeamLimits } from '@orquestador/core';
+import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelsFor, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, TEAM_PLANNER, type TeamAgent, type TeamLimits } from '@orquestador/core';
 import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { TeamSession } from '@orquestador/runtime';
 import { projectKey, publishDiagram, StoreError } from '@orquestador/store';
@@ -53,6 +53,11 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   const limits: TeamLimits = {
     ...(req.limits ?? { mode: 'guided', parallel: 3, depth: 2, rounds: 5, tokens: 200000 }), allowed,
   };
+  for (const model of [limits.simpleModel, limits.complexModel]) {
+    if (model !== undefined && (h.settings.engine === 'simulated' || !modelsFor(h.settings.engine).some(m => m.id === model))) {
+      throw new StoreError('invalid', 'El modelo elegido no corresponde al motor activo.');
+    }
+  }
   // Otro mensaje puede haber iniciado una sesión mientras leíamos el historial o el catálogo.
   if (h.team !== last) throw new StoreError('invalid', 'La conversación ha cambiado.');
   const runs = requireRuns(h);
