@@ -4,8 +4,8 @@ import { isSensitivePath } from './assistant-read';
 import type { ClaudeQueryOptions } from './sdk-types';
 
 const descriptions = {
-  Read: 'Leer texto {file_path, offset?: número de caracteres desde 0}.',
-  Glob: 'Listar una carpeta {path}, sin recursión. Usa "." para la raíz.',
+  Read: 'Leer texto {file_path, find?: literal para filtrar líneas, offset?: caracteres desde 0, limit?: hasta 16000, por defecto 3500}. Para varias fuentes usa UNA llamada {files:[{file_path, find?, offset?, limit?}, ...]} hasta 12 archivos y 24000 caracteres totales. Usa find para localizar fragmentos. ',
+  Glob: 'Listar una carpeta {path, find?: parte del nombre, offset?: caracteres}, sin recursión. Usa "." para la raíz.',
   Write: 'Crear o sustituir un archivo de texto {file_path, content}.',
   AskUserQuestion: 'Preguntar {questions:[{question,header,options:[{label,description}],multiSelect:false}]}.',
 };
@@ -32,9 +32,43 @@ async function checkedPath(root: string, file: string) {
   return current;
 }
 
-export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string) {
+export function readPage(text: string, args: Record<string, unknown>) {
+  const offset = Math.max(0, Math.floor(Number(args['offset']) || 0));
+  const size = Math.min(16000, Math.max(1, Math.floor(Number(args['limit']) || 3500)));
+  const find = typeof args['find'] === 'string' ? args['find'].trim().toLowerCase() : '';
+  const content = find ? text.split('\n').filter(line => line.toLowerCase().includes(find)).join('\n') : text;
+  const end = offset + size;
+  return content.slice(offset, end) + (end < content.length ? '\n[Continúa con los mismos filtros y offset=' + end + ']' : '');
+}
+
+export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string): Promise<string> {
   if (!options.cwd || !localTools(options).some(t => t.name === action)) throw new Error('Herramienta no disponible.');
   const signal = options.abortController?.signal;
+  if (action === 'Read' && args['files'] !== undefined) {
+    const files = args['files'];
+    if (!Array.isArray(files) || !files.length || files.length > 12) throw new Error('Agrupa de 1 a 12 lecturas.');
+    let remaining = 24000;
+    const pages = [];
+    for (const [index, item] of files.entries()) {
+      signal?.throwIfAborted();
+      if (typeof item?.file_path !== 'string' || item.file_path.length > 512 || item.files !== undefined)
+        throw new Error('Se requiere file_path por archivo, sin anidar consultas.');
+      if (remaining < 100) {
+        pages.push('Límite del lote. Quedan ' + (files.length - index) + ' archivos sin consultar.');
+        break;
+      }
+      const limit = Math.max(1, Math.min(remaining - 80, Number(item.limit) || 3500));
+      try {
+        const page = await runLocal(options, 'Read', { ...item, limit }, id + '-' + index);
+        remaining -= page.length;
+        pages.push({ file: item.file_path, page });
+      } catch {
+        signal?.throwIfAborted();
+        pages.push({ file: item.file_path, error: 'Lectura no disponible o denegada.' });
+      }
+    }
+    return JSON.stringify(pages);
+  }
   const root = await realpath(options.cwd);
   const file = action === 'Glob' ? args['path'] ?? '.' : args['file_path'];
   const target = await checkedPath(root, action === 'AskUserQuestion' ? '.' : String(file ?? ''));
@@ -45,11 +79,10 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
   signal?.throwIfAborted();
   if (action === 'AskUserQuestion') return JSON.stringify(decision.updatedInput);
   await checkedPath(root, target);
-  if (action === 'Glob') return (await readdir(target, { withFileTypes: true })).filter(e => !blocked(e.name) && !e.isSymbolicLink()).map(e => e.name + (e.isDirectory() ? '/' : '')).slice(0, 1000).join('\n');
+  if (action === 'Glob') return readPage((await readdir(target, { withFileTypes: true })).filter(e => !blocked(e.name) && !e.isSymbolicLink()).map(e => e.name + (e.isDirectory() ? '/' : '')).sort().join('\n'), args);
   if (action === 'Read') {
     if ((await lstat(target)).size > 8_000_000) throw new Error('Archivo demasiado grande.');
-    const offset = Math.max(0, Number(args['offset']) || 0);
-    return (await readFile(target, 'utf8')).slice(offset, offset + 60000);
+    return readPage(await readFile(target, 'utf8'), args);
   }
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, args['content'] as string, 'utf8');

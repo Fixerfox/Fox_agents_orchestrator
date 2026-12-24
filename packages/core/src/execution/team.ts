@@ -13,7 +13,7 @@ export interface TeamLimits {
   parallel: number;
   depth: number;
   rounds: number;
-  tokens: number;
+  tokens?: number;
   allowed: string[];
 }
 export interface TeamAgent {

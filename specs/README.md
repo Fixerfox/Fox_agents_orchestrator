@@ -16,6 +16,8 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [135](135-presupuesto-opcional.md) | Presupuesto opcional en el chat | M23 | Implementada |
+| [134](134-supervision-adaptativa.md) | Supervisión adaptativa y continuidad de Codex | M23 | Implementada |
 | [133](133-chat-visual.md) | Seguimiento visual e intervención desde el chat | M23 | Implementada |
 | [132](132-delegacion-adaptativa.md) | Delegación adaptativa en el chat | M23 | Implementada |
 | [131](131-recuerdos.md) | Recuerdos automáticos de proyecto | M23 | Implementada |

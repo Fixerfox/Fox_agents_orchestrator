@@ -21,6 +21,7 @@ export type NodeStatus =
 export type RunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface RunOptions {
+  partialReview?: import('./run/adaptive').PartialReview;
   /** Canal local del chat. Solo se consulta antes de revisar la primera entrega. */
   takeGuidance?(taskId: string): { id: string; text: string }[];
   /** Rama de git acordada para la ejecución y de dónde partió [R97.10][R97.12]. */

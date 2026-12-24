@@ -12,8 +12,11 @@ import { CodexMcp } from './codex-mcp';
 
 // Electron empaqueta el proceso principal en CommonJS y el SDK es ESM.
 const loadSdk = new Function('return import("@openai/codex-sdk")') as () => Promise<typeof import('@openai/codex-sdk')>;
-type Start = (config: CodexOptions, options: ThreadOptions) => Promise<{ run(input: string, opts: TurnOptions): Promise<Pick<RunResult, 'finalResponse' | 'usage'>> }>;
-const start: Start = async (config, options) => new (await loadSdk()).Codex(config).startThread(options);
+type Start = (config: CodexOptions, options: ThreadOptions, resume?: string) => Promise<{ readonly id?: string | null; run(input: string, opts: TurnOptions): Promise<Pick<RunResult, 'finalResponse' | 'usage'>> }>;
+const start: Start = async (config, options, resume) => {
+  const client = new (await loadSdk()).Codex(config);
+  return resume ? client.resumeThread(resume, options) : client.startThread(options);
+};
 
 // Solo los servidores creados por la app pueden aportar funciones al proceso principal.
 const servers = new WeakMap<object, AppToolDef[]>();
@@ -44,7 +47,8 @@ function configFor(options: ClaudeQueryOptions, profile?: string): CodexOptions 
       // Las skills asignadas y los permisos ya se entregan por la aplicación.
       skills: { include_instructions: false },
       ...(profile ? { model_instructions_file: profile } : {}),
-      features: { hooks: false, shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false, apps: false },
+      features: { hooks: false, shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false, apps: false,
+        code_mode_host: false, browser_use: false, computer_use: false, goals: false, plugins: false, remote_plugin: false, sleep_tool: false },
     },
     configOverrides: ['mcp_servers={}', 'plugins={}'],
   };
@@ -64,10 +68,13 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
         yield { type: 'system', subtype: 'init', tools: [...external.tools.keys()], mcp_servers: external.status };
         signal?.throwIfAborted();
       }
-      if (options.maxTurns === 1 && Array.isArray(options.tools) && !options.tools.length &&
+      const compact = options.compactRead && Array.isArray(options.tools) && !options.tools.includes('Write');
+      if (compact || options.maxTurns === 1 && Array.isArray(options.tools) && !options.tools.length &&
           !options.mcpServers && typeof options.systemPrompt === 'string') {
         const profile = join(tmpdir(), 'orq-analysis-' + randomUUID() + '.md');
-        await writeFile(profile, ANALYSIS_ROLE, { flag: 'wx', mode: 0o600 });
+        const instructions = compact ? ANALYSIS_ROLE.replace('No tienes acceso a terminal, red, archivos, otros agentes ni herramientas en esta consulta.',
+          'Usa solo las herramientas autorizadas por la aplicación mediante el protocolo action/value. No escribas archivos ni ejecutes comandos. Nunca simules los resultados de herramientas.') : ANALYSIS_ROLE;
+        await writeFile(profile, instructions, { flag: 'wx', mode: 0o600 });
         try { yield* runThread(prompt, options, external, profile); }
         finally { await unlink(profile); }
       } else yield* runThread(prompt, options, external);
@@ -83,7 +90,7 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
       ...(options.reasoning ? { modelReasoningEffort: options.reasoning } : {}),
       workingDirectory: tmpdir(), skipGitRepoCheck: true, sandboxMode: 'read-only',
       approvalPolicy: 'never', networkAccessEnabled: false, webSearchMode: 'disabled',
-    });
+    }, ...(options.resume ? [options.resume] as const : []));
     const app = new Map<string, AppToolDef>();
     for (const [name, server] of Object.entries(options.mcpServers ?? {})) {
       for (const tool of servers.get(server) ?? []) app.set('mcp__' + name + '__' + tool.name, tool);
@@ -110,6 +117,7 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
         throw new AgentError('Codex: ' + reason, kind !== 'fatal', [], { kind });
       });
       signal?.throwIfAborted();
+      if (n === 1 && options.persistSession && thread.id) yield { type: 'system', subtype: 'init', session_id: thread.id };
       if (turn.usage) {
         // CLI 0.180.0 reanuda el mismo hilo tras una herramienta y devuelve su acumulado [R129.4].
         // El mapper común espera que la entrada nueva no incluya la caché que suma por separado.
@@ -119,10 +127,14 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
         usage.input_tokens = input_tokens - usage.cache_read_input_tokens - usage.cache_creation_input_tokens;
         usage.output_tokens = output_tokens;
       }
+      if (options.reportTurns && turn.usage) {
+        yield { type: 'system', subtype: 'codex_usage', usage: { ...usage }, num_turns: 1 };
+        signal?.throwIfAborted();
+      }
       const { action, value } = tools.length ? JSON.parse(turn.finalResponse) as { action: string; value: string } : { action: 'finish', value: turn.finalResponse };
       if (action === 'finish') {
         yield { type: 'assistant', message: { content: [{ type: 'text', text: value }] } };
-        yield { type: 'result', result: value, num_turns: n, usage };
+        yield { type: 'result', result: value, ...(!options.reportTurns ? { num_turns: n, usage } : {}) };
         return;
       }
       const id = randomUUID();
@@ -161,7 +173,7 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
       yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: failed }] } };
       input = JSON.stringify({ action, failed, result: input.slice(0, 60000) });
     }
-    yield { type: 'result', subtype: 'error_max_turns', is_error: true, num_turns: maxTurns, usage };
+    yield { type: 'result', subtype: 'error_max_turns', is_error: true, ...(!options.reportTurns ? { num_turns: maxTurns, usage } : {}) };
   }
 }
 export const codexQuery = createCodexQuery();

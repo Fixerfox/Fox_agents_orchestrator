@@ -1,6 +1,18 @@
 import { containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
+/** Gramática cerrada. La aritmética ambigua se deja al coordinador. */
+export function exactArithmetic(text: string): string | undefined {
+  const match = /^(?:(?:calcula|cuánto es|¿cuánto es)\s+)?(-?\d{1,15})\s*([+\-×*x/÷])\s*(-?\d{1,15})[?]?$/iu.exec(text.trim());
+  if (!match) return;
+  const a = BigInt(match[1]!);
+  const b = BigInt(match[3]!);
+  const op = match[2]!.toLowerCase();
+  if (['/', '÷'].includes(op) && (b === 0n || a % b !== 0n)) return;
+  const result = op === '+' ? a + b : op === '-' ? a - b : ['/', '÷'].includes(op) ? a / b : a * b;
+  if (Number.isSafeInteger(Number(result))) return a + ' ' + op + ' ' + b + ' = ' + result;
+}
+
 interface TeamPorts {
   runs: Pick<RunService, 'startTeam' | 'settled' | 'subscribe' | 'pause' | 'resume' | 'cancel' | 'pending' | 'answer'>;
   save(chat: TeamChat): Promise<void>;
@@ -131,7 +143,13 @@ export class TeamSession {
     const chat = this.chat;
     chat.status = 'planning';
     await this.persist();
-    if (chat.messages.length - this.messageStart >= 50 || chat.tokens >= chat.limits.tokens) throw new Error('Límite de mensajes o tokens del encargo alcanzado.');
+    if (chat.messages.length - this.messageStart >= 50 || (chat.limits.tokens !== undefined && chat.tokens >= chat.limits.tokens)) throw new Error('Límite de mensajes o tokens del encargo alcanzado.');
+    const local = !this.messageStart && chat.messages.length === 1 ? exactArithmetic(chat.goal) : undefined;
+    if (local) {
+      chat.messages.push({ by: 'planner', text: local });
+      chat.status = 'completed';
+      return this.persist();
+    }
     const agents = (await this.ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
     const context = [await this.ports.context(), new Map(chat.contexts).get('*')].filter(Boolean).join('\n\n');
     this.catalog = JSON.stringify(agents);
@@ -168,8 +186,8 @@ export class TeamSession {
     round.status = 'running';
     try {
       await this.persist();
-      const remaining = chat.limits.tokens - chat.tokens;
-      if (remaining <= 0) throw new Error('Presupuesto agotado.');
+      const remaining = chat.limits.tokens === undefined ? undefined : chat.limits.tokens - chat.tokens;
+      if (remaining !== undefined && remaining <= 0) throw new Error('Presupuesto agotado.');
       const current = (await ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
       this.abort.signal.throwIfAborted();
       if (revision !== chat.messages.length) {
@@ -188,7 +206,7 @@ export class TeamSession {
       const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal, chat.contexts, round.tasks.filter(t => t.temporary), taskId => {
         (round.closedTasks ??= []).push(taskId);
         return (round.guidance ?? []).filter(n => n.taskId === taskId && n.status === 'pending');
-      });
+      }, round.tasks.length === 1 && !updates ? { task: round.tasks[0]!, goal: chat.goal } : undefined);
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }

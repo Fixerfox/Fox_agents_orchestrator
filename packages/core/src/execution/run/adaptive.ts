@@ -1,0 +1,81 @@
+import type { RunEvent } from '../events';
+import type { TeamTask } from '../team';
+import { handoffOf } from '../records';
+
+export interface PartialReview { task: TeamTask; goal: string }
+
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+function product(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
+  const match = /(?:^|\s)(\d{1,9})\s*(?:€|euros?)\s+(?:por unidad|cada una)\b/i.exec(goal);
+  if (!match || goal.match(/\d+/g)?.length !== 1 || /descuento|recargo|redonde|comisi[oó]n|envío|iva\b|impuestos/i.test(goal)) return;
+  const records: unknown = JSON.parse(task.received ?? '[]');
+  if (!Array.isArray(records) || records.length !== 1) return;
+  if (task.dependsOn.some(id => id !== records[0]?.taskId)) return;
+  const data: unknown = records[0]?.declared?.outputs;
+  if (!object(data) || Object.keys(data).length !== 1) return;
+  const units = data['unidades'] ?? data['quantity'];
+  if (typeof units !== 'number' || !Number.isSafeInteger(units) || units < 0) return;
+  const price = Number(match[1]);
+  const total = units * price;
+  if (!Number.isSafeInteger(total)) return;
+  let found = false;
+  for (const [k,v] of Object.entries(outputs)) {
+    if (/^total(?:_?sin_?impuestos)?(?:_?eur)?$/i.test(k) && v === total) found = true;
+    else if (/^(?:moneda|currency)$/i.test(k) && (v === 'EUR' || v === '€')) continue;
+    else if (/^(?:unidades|quantity)$/i.test(k) && v === units) continue;
+    else if (/^(?:precio|price)(?:_?unitario|_?por_?unidad)?(?:_?eur)?$/i.test(k) && v === price) continue;
+    else return;
+  }
+  const numbers = text.split('<handoff>')[0]!.match(/-?\d+(?:[.,]\d+)?/g)?.map(Number) ?? [];
+  if (found && numbers.includes(total) && numbers.every(n => [price, units, total].includes(n))) return units + ' × ' + price + ' = ' + total + ' €';
+}
+
+/** Evidencia adicional para una entrega parcial. Nunca sustituye la revisión del agente. */
+export class PartialProof {
+  private invalid = false;
+  private requests = 0;
+  private tool?: string;
+  private data?: string;
+  private proof?: string;
+  constructor(private readonly input: PartialReview) {}
+
+  observe(e: RunEvent) {
+    switch (e.type) {
+      case 'agent.request':
+        if (++this.requests !== 1 || e.nodeId !== this.input.task.id || e.attempt !== 1) this.invalid = true;
+        break;
+      case 'tool.called':
+        if (this.tool || !this.input.task.requiredMcp || !e.tool.startsWith('mcp__' + this.input.task.requiredMcp + '__') ||
+          !/^(?:consulta[r]?|listar|get|read|list|fetch)(?:_|$)/i.test(e.tool.split('__').at(-1)!)) this.invalid = true;
+        this.tool = e.tool;
+        break;
+      case 'tool.result':
+        if (!e.ok || !e.output || e.tool !== this.tool || this.data !== undefined || e.output.length > 2000) this.invalid = true;
+        else this.data = e.output;
+        break;
+      case 'tool.media': case 'file.produced': case 'file.partial': case 'error': case 'agent.question':
+      case 'agent.answer': case 'check.result': case 'verify.result': case 'supervisor.alert':
+        this.invalid = true;
+    }
+  }
+
+  reviewed(text: string) {
+    const { task, goal } = this.input;
+    if (this.invalid || this.requests !== 1 || task.profile?.permission !== 'readonly' || task.retryOf || task.reviewOf ||
+        task.difficulty === 'complex' || task.temporary || task.parent || task.dependsOn.length > 1) return;
+    try {
+      const out = handoffOf(text)?.['outputs'];
+      if (!object(out) || !Object.keys(out).length) return;
+      if (!task.requiredMcp && !this.tool) this.proof = product(task, goal, out, text);
+      else if (!task.dependsOn.length && this.data && (!task.received || task.received === '[]')) {
+        const source: unknown = JSON.parse(this.data);
+        if (object(source) && Object.keys(source).length === Object.keys(out).length &&
+            Object.entries(source).every(([k,v]) => Object.hasOwn(out, k) && ['string','number','boolean'].includes(typeof v) && out[k] === v))
+          this.proof = 'campos cotejados con la respuesta de ' + this.tool;
+      }
+    } catch { this.invalid = true; }
+  }
+
+  result() { return this.invalid ? undefined : this.proof; }
+}

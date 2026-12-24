@@ -328,3 +328,25 @@ it('[R132.6] ante un rechazo del modelo cambia a la ficha y conserva el diagnós
   expect(startTeam.mock.calls.map(c => c[0].nodes[1]?.model)).toEqual(['gpt-5.4-mini', undefined]);
   expect(chat.chat.rounds[1]!.tasks[0]!.profile?.model).toBe('codex-default');
 });
+
+it('[R134.1] resuelve expresiones cerradas sin inferir intenciones ni ejecutar texto', async () => {
+  const { exactArithmetic } = await import('../src/team-session');
+  expect(exactArithmetic('¿Cuánto es 37 × 7?')).toBe('37 × 7 = 259');
+  expect(exactArithmetic('18 / 3')).toBe('18 / 3 = 6');
+  for (const input of ['4/0','4/3','3*2 y guarda','Consulta 3*2','3**5','999999999999999*20'])
+    expect(exactArithmetic(input)).toBeUndefined();
+});
+
+it('[R135.3] sin máximo no corta por tokens y con máximo descuenta la coordinación', async () => {
+  for (const capped of [false,true]) {
+    const { ports, startTeam } = fixture(work, finish);
+    const config = { ...limits, mode: 'auto' as const };
+    if (!capped) delete config.tokens;
+    const session = new TeamSession(ports, 'chat', 'Investiga', config);
+    if (!capped) session.chat.tokens = 9_000_000;
+    session.start();
+    await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+    expect(startTeam.mock.calls[0]?.[2]).toBe(capped ? 190 : undefined);
+    expect(session.chat.tokens).toBe(capped ? 20 : 9_000_020);
+  }
+});

@@ -98,8 +98,8 @@ it('[R124.1] [R124.2] [R124.3] muestra ficha, actividad y miniatura de una herra
   expect(await screen.findByRole('dialog')).toBeTruthy();
 });
 
-it('[R125.2] envío directo con Intro y continuación del hilo sin exigir agentes ni ajuste de modos', async () => {
-  const limits = { mode: 'guided' as const, parallel: 3, depth: 2, rounds: 5, tokens: 200000, allowed: [] };
+it('[R135.1] [R125.2] envío directo con Intro y continuación del hilo sin exigir agentes ni ajuste de modos', async () => {
+  const limits = { mode: 'guided' as const, parallel: 3, depth: 2, rounds: 5, allowed: [] };
   const chat = { schemaVersion: 1 as const, id: 'mismo', goal: '¿Qué sabes?', status: 'completed' as const, tokens: 10, limits, rounds: [],
     messages: [{ by: 'user' as const, text: '¿Qué sabes?' }, { by: 'planner' as const, text: 'Tengo el **contexto**.' }] };
   const call = vi.fn(async (request: import('@orquestador/editor').StudioRequest) => ({
@@ -322,4 +322,17 @@ it('[R132.5] el equipo elige modelos del motor y muestra por qué se pidió otra
   expect(model.textContent).not.toContain('Claude');
   fireEvent.change(model, { target: { value: 'gpt-5.4-mini' } });
   expect(model.value).toBe('gpt-5.4-mini');
+});
+
+it('[R135.1] deja el tope vacío por defecto y permite ponerlo y quitarlo', async () => {
+  const call = vi.fn(async () => ({ projects: [], global: false, chat: null }));
+  render(<TeamPanel agents={[]} notify={vi.fn()} onRun={vi.fn()} call={call}/>);
+  fireEvent.click(await screen.findByText('Equipo y permisos'));
+  fireEvent.click(screen.getByText('Límites por encargo'));
+  const box = screen.getByPlaceholderText('Sin límite') as HTMLInputElement;
+  expect(box.value).toBe('');
+  fireEvent.change(box, { target: { value: '550000' } });
+  expect(box.value).toBe('550000');
+  fireEvent.change(box, { target: { value: '' } });
+  expect(box.value).toBe('');
 });

@@ -56,7 +56,7 @@ const main: Diagram = {
 
 afterEach(async () => {
   h.dispose();
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe('SPEC-052 · copia de lo que usa cada ejecución', () => {

@@ -405,6 +405,7 @@ try {
   assert.equal(approval.status, 'approval');
   await assert.rejects(call('team_select', { id: greeting.id }), /trabajo/);
   assert.equal(approval.rounds[0].tasks.length, 2);
+  assert.equal(approval.limits.tokens, undefined); // [R135.2]
   await call('team_reply', { text: 'Comprueba también los límites' });
   assert.equal((await call('team_wait')).status, 'approval');
   await project('Dos');

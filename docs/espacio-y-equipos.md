@@ -117,3 +117,7 @@ Al empezar la primera tanda, abre **Mapa de agentes**. Selecciona una tarea para
 Durante el trabajo puedes enviar hasta tres indicaciones de 1.500 caracteres por tarea. Se agrupan en un turno adicional del agente antes de revisar su entrega. Ese turno consume presupuesto. La etiqueta de envío confirma que la petición incluyó la indicación. Comprueba en el resultado si se aplicó. Si el agente pregunta, responde desde la conversación.
 
 En **Archivos** selecciona una ruta y las entregas que quieras comparar. Se compara una copia por paso, no cada edición intermedia. Si solo existe el archivo actual, se puede consultar por separado. Los formatos compatibles incluyen texto, imágenes y modelos GLB, glTF, OBJ y STL.
+
+## Presupuesto del chat
+
+El chat empieza sin límite de tokens. En **Equipo y permisos → Límites por encargo** puedes escribir un máximo de 100 a 5.000.000. Borra la cifra para quitarlo. El consumo se registra también sin límite. Los límites de mensajes, tandas, profundidad y permisos siguen vigentes. Un cambio se aplica antes de enviar el encargo y no altera los encargos terminados.

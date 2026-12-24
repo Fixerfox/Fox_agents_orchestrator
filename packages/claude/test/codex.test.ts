@@ -76,3 +76,24 @@ it('[R113.4] separa las claves y respeta las denegaciones, rutas y escrituras', 
     expect(await readFile(join(cwd, 'nota.txt'), 'utf8')).toBe('hola');
   } finally { await rm(cwd, { force: true, recursive: true }); }
 });
+
+it('[R134.7] comprueba permisos y tamaño por archivo dentro del lote de lectura', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'orq-read-'));
+  const { writeFile } = await import('node:fs/promises');
+  try {
+    await writeFile(join(cwd, 'ok'), 'a'.repeat(20000));
+    await writeFile(join(cwd, 'private'), 'PROHIBIDO');
+    const canUseTool = vi.fn(async (_: string, input: Record<string, unknown>) => String(input['file_path']).endsWith('private')
+      ? { behavior: 'deny' as const, message: 'denegado' } : { behavior: 'allow' as const, updatedInput: input });
+    const options = { cwd, tools: ['Read'], canUseTool };
+    const file = { file_path: 'ok', limit: 16000 };
+    const files = [file, { file_path: 'private' }, { file_path: '../fuera' }, file];
+    const pages = await runLocal(options, 'Read', { files }, 'batch');
+    expect(pages).not.toContain('PROHIBIDO');
+    expect(pages).toContain('offset=16000');
+    expect(canUseTool).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(pages).map((p: { page?: string }) => p.page?.length || 0).reduce((a: number,b: number) => a+b)).toBeLessThanOrEqual(24000);
+    await expect(runLocal(options, 'Read', { files: Array(13).fill(file) }, 'many')).rejects.toThrow();
+    await expect(runLocal(options, 'Read', { files: [{ ...file, files }] }, 'nested')).rejects.toThrow();
+  } finally { await rm(cwd, { force: true, recursive: true }); }
+});
