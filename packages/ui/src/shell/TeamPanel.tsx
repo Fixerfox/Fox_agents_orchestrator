@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ArrowUp, BookOpen, Check, ChevronDown, CircleAlert, CircleCheck, CircleDashed, Clock3, GitFork, Layers, MessageSquarePlus, MessagesSquare, Network, Pause, Play, ShieldCheck, SlidersHorizontal, Square, Workflow, X } from 'lucide-react';
-import { inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type WorkRecord, type PendingQuestion } from '@orquestador/core';
+import { modelsFor, inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type WorkRecord, type PendingQuestion } from '@orquestador/core';
 import { galleryItems, type ProjectApi, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { AgentAvatar, Markdown, RecordList } from '../common';
 import { Gallery } from '../runs';
+import { RecallPanel } from './RecallPanel';
+import { TeamWorkspace } from './TeamWorkspace';
 import { ChatUsage } from './ChatUsage';
 import { ChatContext, wantsContext } from './ChatContext';
 import type { StudioCall } from './StudioPanel';
@@ -45,7 +47,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const [context, editContext] = useState<{ initial: string; chatId?: string }>();
   const [busy, wait] = useState(false);
   const [fresh, create] = useState(false);
-  const [panel, show] = useState<'team' | 'save' | 'history' | 'usage'>();
+  const [panel, show] = useState<'team' | 'save' | 'history' | 'usage' | 'recall'>();
   const [name, rename] = useState('');
   const seq = useRef(0);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -93,6 +95,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       follow.current = true;
       set(result);
       create(false);
+      if (request.action === 'guide') return true;
       if (request.action === 'selectChat') {
         configure(initialLimits(agents));
         rename('');
@@ -122,9 +125,11 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const members = agents.filter(a => displayLimits.allowed.includes(a.id));
   const currentRounds = chat?.rounds.slice(chat.turnStart ?? 0) ?? [];
   const temporary = currentRounds.some(r => r.tasks.some(t => t.temporary));
-  const canSave = ended && !temporary && currentRounds.some(r => r.runId);
+  const engine = agents.find(a => a.engine)?.engine;
+  const canSave = ended && !temporary && currentRounds.some(r => r.runId) &&
+    currentRounds.every(r => r.status === 'succeeded' && r.verification?.status !== 'unmet');
   const running = active?.status === 'running' || active?.status === 'paused';
-  const panelOpen = panel === 'team' || panel === 'history' || (panel === 'save' && canSave) || (panel === 'usage' && !!chat?.usage);
+  const panelOpen = panel === 'recall' || panel === 'team' || panel === 'history' || (panel === 'save' && canSave) || (panel === 'usage' && !!chat?.usage);
   const runLocked = active?.id !== context?.chatId ? 'El encargo cambió. Vuelve al chat y abre el contexto de nuevo.' :
     running || active?.status === 'planning' ? 'Para cambiar el contexto de este encargo, espera a que el orquestador te pregunte o pida aprobación.' : undefined;
   const canLeave = () => !busy && !active && (!text.trim() || window.confirm('¿Descartar el mensaje sin enviar?'));
@@ -143,12 +148,15 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       <header className="orq-thread-switch">
         <button className={compact} aria-expanded={panel === 'history'} disabled={context !== undefined}
           onClick={() => show(panel === 'history' ? undefined : 'history')}><MessagesSquare size={15}/>Conversaciones</button>
+        <button className={compact} aria-expanded={panel === 'recall'} disabled={context !== undefined}
+          onClick={() => show(panel === 'recall' ? undefined : 'recall')}>Memoria</button>
         <strong title={title}>{title}</strong>
         {chat && <button className={compact} disabled={busy || !!active || context !== undefined}
           title={active ? 'Termina o cancela el trabajo para cambiar de conversación.' : undefined} onClick={newChat}>
           <MessageSquarePlus size={15}/>Nuevo chat
         </button>}
       </header>
+      <TeamWorkspace key={chat?.id ?? 'new'} chat={chat ?? undefined} api={api} agents={agents} guide={send} busy={busy} pending={!!firstQuestion}>
       <div key={chat?.id ?? 'new'} ref={thread} className="orq-thread-scroll" onScroll={e => {
         const scroller = e.currentTarget;
         follow.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
@@ -168,6 +176,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
           })}
         </div>}
       </div>
+      </TeamWorkspace>
       <div className="orq-thread-bottom">
         {context !== undefined ? <div className="orq-thread-context"><ChatContext initial={context.initial} call={call}
           agents={members} runLocked={runLocked} chatId={active?.id}
@@ -222,10 +231,10 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       </div>
     </div>
     {panelOpen && <aside className="orq-thread-drawer">
-      <header><h3>{panel === 'team' ? 'Equipo y permisos' : panel === 'history' ? 'Conversaciones' : panel === 'usage' ? 'Consumo del encargo' : 'Reutilizar como flujo'}</h3>
+      <header><h3>{panel === 'recall' ? 'Memoria del proyecto' : panel === 'team' ? 'Equipo y permisos' : panel === 'history' ? 'Conversaciones' : panel === 'usage' ? 'Consumo del encargo' : 'Reutilizar como flujo'}</h3>
         <button className="orq-ib" aria-label="Cerrar panel" onClick={() => show(undefined)}><X size={15}/></button>
       </header>
-      {panel === 'usage' && chat?.usage ? <ChatUsage usage={chat.usage} tokens={chat.tokens}/> :
+      {panel === 'recall' ? <RecallPanel call={call}/> : panel === 'usage' && chat?.usage ? <ChatUsage usage={chat.usage} tokens={chat.tokens}/> :
         panel === 'history' ? <Sessions call={call} current={chat} busy={busy} active={!!active}
         onSelect={id => { if (canLeave()) void send({ action: 'selectChat', id }); }}
         onCreate={newChat}/> : panel === 'team' ? <>
@@ -236,6 +245,22 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
               onChange={e => configure({ ...limits, [id]: Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)))) })}/>
           </label>)}</div>
         </details>
+        {engine && engine !== 'simulated' && <details><summary>Modelos por dificultad</summary>
+          <p>En automático, el orquestador puede elegir entre los modelos del equipo. Las tareas normales conservan el modelo del agente.</p>
+          {(['simpleModel', 'complexModel'] as const).map(key => <label className="orq-space-row" key={key}>
+            {key === 'simpleModel' ? 'Tareas sencillas' : 'Tareas complejas'}
+            <select disabled={busy || !!active} value={displayLimits[key] ?? ''}
+              onChange={e => {
+                const next = { ...limits };
+                if (e.target.value) next[key] = e.target.value;
+                else delete next[key];
+                configure(next);
+              }}>
+              <option value="">Automático</option>
+              {modelsFor(engine).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </label>)}
+        </details>}
         <h4>Agentes disponibles · {members.length}</h4>
         {!agents.length && <p>Puedes añadir agentes en la biblioteca.</p>}
         {agents.map(a => <label className="orq-space-row" key={a.id}><input type="checkbox" checked={displayLimits.allowed.includes(a.id)}
@@ -343,6 +368,7 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
       <strong><Layers size={15}/>Tanda {index + 1}{r.tasks.length > 1 && ' · ' + r.tasks.length + ' en paralelo'}</strong>
       {r.runId && <button className={compact} onClick={() => onRun(r.runId!)}>Abrir ejecución</button>}
     </header>
+    {r.status === 'approval' && r.tasks.some(t => t.retryOf) && <p className="orq-thread-notice">Comprueba los efectos del intento anterior antes de aprobar la nueva estrategia.</p>}
     <div className="orq-thread-tasks">
       {r.tasks.map(t => {
         const records = r.records.filter(e => e.taskId === t.id);
@@ -358,6 +384,10 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
             <span className="orq-thread-head"><Identity agent={t.temporary ? { ...member, name: t.temporary.name } : member}/><ChevronDown size={16}/></span>
             {t.temporary && <strong>Especialista temporal · Agente base · {member.name}</strong>}
             <span className="orq-thread-step"><Indicator state={state}/>{status[state] ?? state} · {t.id}</span>
+            {t.reviewOf && <strong>Segunda opinión sobre {names.get(t.reviewOf) ?? t.reviewOf} · {t.reviewOf}</strong>}
+            {t.retryOf && <strong>Nueva estrategia tras {t.retryOf}</strong>}
+            {t.difficulty && <span>Dificultad · {{ simple: 'Sencilla', normal: 'Normal', complex: 'Compleja' }[t.difficulty]}</span>}
+            {t.rationale && <span className="orq-team-description">{t.rationale}</span>}
             {t.parent && <span>Subtarea de {t.parent} · Nivel {t.depth}</span>}
             {t.dependsOn.length > 0 && <span className="orq-thread-step"><GitFork size={14}/>Tras {t.dependsOn.map(id => names.get(id) ?? id).join(' + ')}</span>}
             {t.requiredMcp && <span className="orq-thread-step">MCP solicitado · {serverLabel(member, t.requiredMcp)}</span>}

@@ -86,6 +86,7 @@ export class Orchestrator {
     const spaces = this.deps.spaces?.(runId);
     const passes = new Map<string, number>();
     const services: RunServices = {
+      ...(options.takeGuidance ? { takeGuidance: options.takeGuidance } : {}),
       signal: stop.signal,
       emitter,
       gate,
@@ -100,7 +101,7 @@ export class Orchestrator {
       ...(this.deps.loopContext ? { loops: new Map() } : {}),
       ...(this.deps.checks?.runner ? { checkRunner: this.deps.checks.runner } : {}),
       ...(this.deps.checks?.evidence ? { evidence: this.deps.checks.evidence } : {}),
-      ...(this.deps.projectMemory ? { projectMemory: (agentId: Id) => this.deps.projectMemory!(runId, { diagramId: diagram.id, agentId }).catch(() => undefined) } : {}),
+      ...(this.deps.projectMemory ? { projectMemory: (agentId: Id, query: string) => this.deps.projectMemory!(runId, { diagramId: diagram.id, agentId, query }).catch(() => undefined) } : {}),
       ...(this.deps.checks?.agentChecks ? { agentChecks: (agentId: Id) => this.deps.checks!.agentChecks!(agentId, runId) } : {}),
       ...(this.deps.canWrite ? { canWrite: async (agentId: Id) => this.deps.canWrite!(agentId, runId) } : {}),
       halt: (reason) => {

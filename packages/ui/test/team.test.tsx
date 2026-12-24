@@ -281,3 +281,45 @@ it('[R128.3] [R128.4] distingue el servidor pedido de la herramienta y evita exp
   expect(screen.queryByText('Guardar flujo')).toBeNull();
   expect(screen.getByText(/no se puede guardar como flujo/)).toBeTruthy();
 });
+
+it('[R131.5] consulta, busca, pausa y olvida desde el panel de recuerdos', async () => {
+  const item = { id: 'm1', kind: 'resource' as const, file: 'arte/atlas.png', text: 'Escudos', agentId: 'arte', at: '2026-12-01', source: 'r' };
+  const recall = { enabled: true, items: [item] };
+  render(<TeamPanel agents={[]} notify={vi.fn()} onRun={vi.fn()} call={async request => {
+    if (request.action === 'recall') {
+      if (request.enabled !== undefined) recall.enabled = request.enabled;
+      if (request.forget === item.id) recall.items = [];
+    }
+    return { projects: [], global: false, recall: structuredClone(recall) };
+  }}/>);
+  fireEvent.click(await screen.findByText('Memoria'));
+  expect(await screen.findByText('arte/atlas.png')).toBeTruthy();
+  const search = screen.getByLabelText('Buscar recuerdos');
+  fireEvent.change(search, { target: { value: 'música' } });
+  expect(screen.queryByText('Escudos')).toBeNull();
+  fireEvent.change(search, { target: { value: 'atlas' } });
+  fireEvent.click(screen.getByLabelText('Recordar automáticamente'));
+  expect(await screen.findByText(/En pausa/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Olvidar'));
+  await waitFor(() => expect(screen.queryByText('Escudos')).toBeNull());
+});
+
+it('[R132.5] el equipo elige modelos del motor y muestra por qué se pidió otra opinión', async () => {
+  const agent = { id: 'a', name: 'Arte', engine: 'codex', model: 'gpt-5.4' };
+  render(<TeamPanel agents={[agent]} notify={vi.fn()} onRun={vi.fn()} call={async () => ({
+    projects: [], global: false, chat: {
+      schemaVersion: 1, id: 'chat', goal: 'Revisa', status: 'completed', tokens: 10, messages: [],
+      limits: { mode: 'auto', parallel: 1, depth: 1, tokens: 100, rounds: 2, allowed: ['a'] },
+      rounds: [{ status: 'succeeded', records: [], tasks: [{ agentId: 'a', id: 't2', depth: 0, dependsOn: ['t1'],
+        reviewOf: 't1', rationale: 'Hay mediciones contradictorias', difficulty: 'complex', task: 'Contrasta' }] }],
+    },
+  })}/>);
+  expect(await screen.findByText(/Segunda opinión sobre/)).toBeTruthy();
+  expect(screen.getByText('Hay mediciones contradictorias')).toBeTruthy();
+  fireEvent.click(screen.getByText('Equipo y permisos'));
+  fireEvent.click(screen.getByText('Modelos por dificultad'));
+  const model = screen.getByLabelText('Tareas sencillas') as HTMLSelectElement;
+  expect(model.textContent).not.toContain('Claude');
+  fireEvent.change(model, { target: { value: 'gpt-5.4-mini' } });
+  expect(model.value).toBe('gpt-5.4-mini');
+});

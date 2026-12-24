@@ -169,7 +169,7 @@ export interface ReviewDeps {
 }
 
 export function composeRunPorts(store: ProjectStore, opts: { git?: () => boolean; reviews?: ReviewDeps } = {}): RunPorts {
-  return { runs: runRepositoryOf(store), library: libraryReaderOf(store), policy: claudePathPolicy, files: workspaceFiles, stepDir: stepSpaceDir, observations: observationsOf(store.paths, () => store.getWorkFolder()), memory: { load: () => store.loadProjectMemory(), save: (entries) => store.saveProjectMemory(entries) }, git: projectGit(store, opts.git), repo: new GitCli(() => store.getWorkFolder()),
+  return { runs: runRepositoryOf(store), library: libraryReaderOf(store), policy: claudePathPolicy, files: workspaceFiles, stepDir: stepSpaceDir, observations: observationsOf(store.paths, () => store.getWorkFolder()), memory: { remember: add => store.recall({ add }), load: () => store.loadProjectMemory(), save: (entries) => store.saveProjectMemory(entries) }, git: projectGit(store, opts.git), repo: new GitCli(() => store.getWorkFolder()),
     // El token solo se lee para el servidor de `origin`, y solo viaja a él [R99.5].
     reviews: async (repo) => connectReviewHost(repo, { cwd: await store.getWorkFolder(), token: await opts.reviews?.token?.(repo.host), ...(opts.reviews?.run ? { run: opts.reviews.run } : {}), ...(opts.reviews?.fetch ? { fetch: opts.reviews.fetch } : {}) }),
   };

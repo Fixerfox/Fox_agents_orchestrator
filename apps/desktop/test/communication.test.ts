@@ -145,3 +145,72 @@ it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesi
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 }, 30000);
+
+it('[R131.1][R131.2][R131.4][R131.5] un chat nuevo recupera la memoria tras reiniciar sin propagar campos privados', async () => {
+  const dir = await fs.mkdtemp(join(tmpdir(), 'orq-recall-'));
+  const planners: string[] = [];
+  const workers: string[] = [];
+  const create = () => new DesktopHandlers({
+    studio: new Studio(join(dir, 'studio')),
+    settings: new SettingsStore(join(dir, 'settings')),
+    pickFolder: async () => join(dir, 'proyecto'),
+    push: () => undefined,
+    codexQuery: async function* ({ prompt }) {
+      planners.push(String(prompt));
+      const { tasks } = JSON.parse(String(prompt));
+      const plan = tasks.length ? { action: 'finish', message: 'Atlas de cobre publicado' }
+        : { action: 'work', message: 'Reparto', tasks: [{ agentId: 'arte', task: 'Revisar el atlas' }] };
+      yield { type: 'result', subtype: 'success', result: JSON.stringify(plan) };
+    },
+    createOrchestrator: ctx => composeOrchestrator(ctx,
+      async function* () { yield { type: 'result', subtype: 'error', result: 'Motor equivocado' }; },
+      async function* ({ prompt }) {
+        const user = String(prompt);
+        let result: string;
+        if (user.includes('Responde {"ok":')) result = JSON.stringify({ ok: true, severity: 'none', summary: 'Conforme' });
+        else if (user.includes('Responde {"met":')) result = JSON.stringify({ met: true, missing: '' });
+        else {
+          workers.push(user);
+          result = '<handoff>{"summary":"Atlas pintado","decisions":["Atlas de 1024 píxeles"],"outputs":{"lote":"PRIVADO-36"}}</handoff>';
+        }
+        yield { type: 'result', subtype: 'success', result };
+      }),
+  });
+  let desktop = create();
+  const invoke = async (channel: string, value?: unknown) => {
+    const reply = await desktop.invoke(channel, value) as { ok: boolean; value: StudioView; error: unknown };
+    if (!reply.ok) throw new Error(JSON.stringify(reply.error));
+    return reply.value;
+  };
+  const chat = async (goal: string) => {
+    await invoke(CHANNELS.studio, { action: 'start', goal, limits: {
+      allowed: ['arte'], parallel: 1, depth: 1, rounds: 1, tokens: 20000, mode: 'auto',
+    } });
+    await vi.waitFor(async () => {
+      const current = (await invoke(CHANNELS.studio, { action: 'team' })).chat;
+      expect(current?.status, JSON.stringify(current?.messages)).toBe('completed');
+    }, { timeout: 10000 });
+  };
+  try {
+    await invoke(CHANNELS.createProject);
+    await invoke(CHANNELS.saveAgent, { ...newAgent('arte', 'Arte'), instructions: 'Diseñar' });
+    await invoke(CHANNELS.saveSettings, { ...defaultSettings(), engine: 'codex', supervisorReview: true });
+    await chat('Prefiero tonos cálidos. Prepara el atlas.');
+    desktop.dispose();
+    desktop = create();
+    await invoke(CHANNELS.openProject);
+    const index = (await invoke(CHANNELS.studio, { action: 'recall' })).recall!;
+    expect(index.items.map(i => i.kind)).toEqual(expect.arrayContaining(['preference','decision','conversation','result']));
+    expect(JSON.stringify(index)).not.toContain('PRIVADO-36');
+    await chat('Continúa con el atlas.');
+    expect(planners[2]).toContain('Atlas de cobre publicado');
+    expect(planners[2]).not.toMatch(/1024|PRIVADO-36/);
+    expect(workers[1]).toContain('Atlas de 1024 píxeles');
+    expect(workers[1]).toContain('Prefiero tonos cálidos');
+    expect(workers[1]).not.toMatch(/PRIVADO-36|Atlas de cobre publicado/);
+    await expect(invoke(CHANNELS.studio, { action: 'recall', clear: true, enabled: true })).rejects.toThrow();
+  } finally {
+    desktop.dispose();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+}, 30000);

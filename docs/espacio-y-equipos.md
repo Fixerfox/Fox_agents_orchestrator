@@ -75,3 +75,45 @@ Por ejemplo, pide «Consulta el inventario y pasa a Facturación solo las unidad
 El coordinador conoce el nombre y la descripción de los servidores habilitados de cada agente. Para una operación que necesita un servidor concreto, el plan indica su identificador en `requiredMcp`. En el chat se puede distinguir la asignación del servidor de la llamada realizada. El cliente descubre las herramientas y comprueba el resultado de cada llamada según el [protocolo MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). Una llamada denegada o fallida no cumple el requisito.
 
 Si falta el servidor, el coordinador puede recomendar configurar un agente. También puede proponer un **especialista temporal** para una tarea puntual. Revisa el nombre, las instrucciones y el agente base antes de aprobar. Hereda los permisos y servidores de la base. No se guarda en la biblioteca. Para reutilizarlo en un diagrama crea antes un agente permanente.
+
+## Memoria automática por proyecto
+
+Abre **Chat → Memoria** para buscar recuerdos por tema, archivo o agente, comprobar la fecha y el origen o pulsar **Olvidar**. El interruptor pausa la lectura y el aprendizaje automáticos. **Vaciar memoria** elimina el índice del proyecto. Las conversaciones, los registros de ejecución y las reglas aprobadas en Proyecto se conservan. Si continúas una conversación, su historial sigue disponible en ese hilo.
+
+En un encargo nuevo puedes escribir «Prefiero tonos cálidos para los interiores» o «Usaremos centímetros para los planos». Se reconocen expresiones explícitas en español al finalizar el encargo. Los consejos de los agentes quedan como antecedentes. Para establecer una regla permanente, utiliza la memoria aprobada en Proyecto.
+
+En trabajos con tandas, el chat espera al cierre satisfactorio y la verificación de todas ellas. Los diagramas también aportan recuerdos de pasos revisados en ejecuciones verificadas. Se registran resúmenes, decisiones declaradas en el handoff y archivos observados con su ruta relativa y tarea. Si una comprobación falla y luego pasa, se asocia a la entrega comunicada. No se presupone que una ruta antigua siga existiendo ni que la entrega pruebe la causa del fallo.
+
+- Las preferencias y decisiones generales del usuario se comparten dentro del proyecto.
+- El resumen final de la conversación se reserva a la coordinación. Cada agente recupera sus propios antecedentes y no recibe los de otros agentes por esta vía.
+- Un chat con contexto temporal queda fuera del aprendizaje automático. También puedes escribir «No lo memorices» en el encargo o pausar la función antes de empezar.
+- Los recuerdos se seleccionan por términos comunes, sin distinguir acentos, y por recencia. Se incluyen hasta seis, con un máximo de 1.800 caracteres dentro del presupuesto de memoria disponible. Los trabajos ya iniciados conservan su instantánea.
+- El índice local guarda los últimos 300 recuerdos distintos en `.orquestador/memory/recall.json`. Se alimenta con trabajo nuevo. No analiza retroactivamente todos los chats ni llama a otro modelo para clasificar el historial.
+
+Un resumen puede contener datos del proyecto. Revisa los recuerdos antes de compartir la carpeta. La detección automática de posibles secretos tiene límites.
+
+## Cómo decide el orquestador a quién llamar
+
+El coordinador puede resolver una pregunta en el chat con lo que ya sabe. Si necesita trabajar en el proyecto o consultar una fuente, elige especialistas entre los habilitados en **Equipo y permisos**. Puede proponer una especialización temporal para un encargo. Se revisan sus instrucciones antes de aprobarla y conserva las capacidades de su agente base.
+
+Las tareas sin dependencias pueden ejecutarse en paralelo dentro de las plazas disponibles. Para comparar, combinar o revisar resultados, el coordinador espera a la tanda siguiente. En las tarjetas puedes comprobar el modelo, la dificultad y el motivo que comunicó el coordinador.
+
+### Seleccionar modelos
+
+Abre **Equipo y permisos → Modelos por dificultad** antes de enviar el encargo. Puedes reservar un modelo para extracción y formato y otro para tareas complejas. Las tareas normales conservan la configuración del especialista. En automático, el coordinador puede elegir otro modelo ya configurado en el equipo seleccionado para el mismo motor. Si solo hay un modelo de trabajo, se conserva. La selección se aplica al paso y no cambia la ficha del agente. Comprueba que tu cuenta tenga acceso al modelo elegido. Si el proveedor lo rechaza explícitamente por falta de acceso o compatibilidad, se excluye durante el resto del encargo. El coordinador puede volver al modelo de la ficha si es distinto y queda margen para otra tanda. La selección de un modelo alternativo no modifica tu configuración general.
+
+### Segunda opinión y recuperación
+
+Para solicitar un contraste, puedes escribir «Encarga el cálculo a Logística y pide a Auditoría que lo compruebe por separado». El segundo especialista debe ser distinto y de solo lectura. Recibe una entrega de la primera tarea y puede señalar discrepancias. El coordinador explica cómo las resuelve o pregunta cómo proceder. El supervisor mantiene sus propias revisiones.
+
+Tras una tanda fallida o rechazada, el coordinador puede sustituir las tareas con una estrategia distinta una vez por encargo. La tanda nueva consume el presupuesto y las tandas restantes. Se conserva el historial y se excluyen las salidas rechazadas de los resultados utilizables. Una cancelación no activa otro intento. Si hubo herramientas, archivos o permisos de escritura, comprueba los efectos del intento anterior antes de aprobar la propuesta. El cambio de estrategia no deshace operaciones ya realizadas.
+
+La recuperación es por tanda completa. No se puede guardar como flujo una secuencia que contenga una tanda fallida o rechazada. Para probar de nuevo con otros límites, envía un encargo nuevo.
+
+## Seguimiento visual del chat
+
+Al empezar la primera tanda, abre **Mapa de agentes**. Selecciona una tarea para ver qué recibió, qué produjo y qué pasos dependen de ella. El árbol indica quién delegó. Los enlaces permiten seguir también resultados compartidos entre ramas. **Decisiones** filtra por agente o texto y permite saltar al paso correspondiente.
+
+Durante el trabajo puedes enviar hasta tres indicaciones de 1.500 caracteres por tarea. Se agrupan en un turno adicional del agente antes de revisar su entrega. Ese turno consume presupuesto. La etiqueta de envío confirma que la petición incluyó la indicación. Comprueba en el resultado si se aplicó. Si el agente pregunta, responde desde la conversación.
+
+En **Archivos** selecciona una ruta y las entregas que quieras comparar. Se compara una copia por paso, no cada edición intermedia. Si solo existe el archivo actual, se puede consultar por separado. Los formatos compatibles incluyen texto, imágenes y modelos GLB, glTF, OBJ y STL.

@@ -9,7 +9,7 @@ import { readVersioned, writeVersioned, type VersionedSpec } from './versioned-j
 const spec: VersionedSpec = { kind: 'memoria del proyecto', current: PROJECT_MEMORY_VERSION };
 
 /** La carpeta de la memoria, comprobada de verdad: nada se lee ni escribe fuera de ella [R76.3]. */
-async function memoryDir(paths: ProjectPaths): Promise<string> {
+export async function memoryDir(paths: ProjectPaths): Promise<string> {
   const dir = path.join(paths.orq, 'memory');
   await fs.mkdir(dir, { recursive: true });
   const real = await fs.realpath(dir);

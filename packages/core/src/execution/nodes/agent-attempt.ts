@@ -17,6 +17,7 @@ import { sessionPlan, type RepeatCause, type SessionRecord } from '../sessions';
 
 /** Lo que dura todos los intentos de un paso. */
 export interface AgentTurn {
+  guidanceIds?: string[];
   slot: Slot;
   /** Avisa de la primera respuesta del modelo a las ramas que esperan la caché [R109.18]. */
   warmed?: () => void;
@@ -134,6 +135,7 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
       ...(deliverable ? { deliverable } : {}),
       ...(hasExtra ? { extra: origin } : {}),
       ...(snapshot ? { snapshot } : {}),
+      ...(turn.guidanceIds ? { guidanceIds: turn.guidanceIds } : {}),
       ...(answered.length > 0 ? { previousAnswers: [...answered] } : {}),
       ...(turn.previous ? { previousAttempt: turn.previous } : {}),
       ...(step.space ? { isolated: true } : {}),

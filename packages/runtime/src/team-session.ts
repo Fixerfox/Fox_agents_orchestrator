@@ -1,4 +1,4 @@
-import { mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
+import { containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 interface TeamPorts {
@@ -28,6 +28,12 @@ function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
   const helpers = new Set<string>();
   for (const e of events) {
     if (e.type === 'agent.request') {
+      for (const note of round.guidance ?? []) {
+        if (note.taskId === e.nodeId && e.guidanceIds?.includes(note.id) && !note.seq) {
+          note.status = 'sent';
+          note.seq = e.seq;
+        }
+      }
       if (e.kind) helpers.add(e.nodeId);
       else helpers.delete(e.nodeId);
     } else if (e.type === 'verify.result') helpers.delete(e.nodeId);
@@ -55,6 +61,10 @@ function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
       case 'supervisor.reviewing': state.stage = 'reviewing'; break;
       case 'node.finished': state.stage = e.status; break;
     }
+  }
+  for (const note of round.guidance ?? []) {
+    if (note.status === 'pending' && (chat.status === 'cancelled' || events.some(e =>
+      e.type === 'run.finished' || (e.type === 'node.finished' && e.nodeId === note.taskId)))) note.status = 'unsent';
   }
   round.activity = activity;
   const verified = events.find(e => e.type === 'supervisor.verified');
@@ -175,7 +185,10 @@ export class TeamSession {
         'Evalúa cada entrega según la instrucción particular de su paso, sin exigir el trabajo de otras tandas.',
         'Contexto general del usuario para orientar el trabajo:', context,
       ].join('\n');
-      const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal, chat.contexts, round.tasks.filter(t => t.temporary));
+      const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal, chat.contexts, round.tasks.filter(t => t.temporary), taskId => {
+        (round.closedTasks ??= []).push(taskId);
+        return (round.guidance ?? []).filter(n => n.taskId === taskId && n.status === 'pending');
+      });
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }
@@ -188,6 +201,15 @@ export class TeamSession {
       const end = events.find(e => e.type === 'run.finished');
       round.status = end?.status ?? 'interrupted';
       if (end?.reason) round.reason = redactString(end.reason);
+      if (round.status === 'failed') {
+        const errors = events.filter((e): e is Extract<RunEvent, { type: 'error' }> => e.type === 'error');
+        const diagnostic = errors.at(-1)?.message;
+        if (diagnostic) round.reason = redactString(diagnostic).slice(0, 500);
+        const rejected = round.tasks.flatMap(t => t.profile?.model && errors.some(e => e.nodeId === t.id &&
+          /model.{0,100}(not supported|unsupported|not available|not found|does not exist|not allowed)|do not have access to (?:the )?model|model_not_found/i.test(e.message))
+          ? [t.profile.model] : []);
+        if (rejected.length) round.unavailableModels = [...new Set(rejected)];
+      }
       for (const task of round.tasks) {
         if (!task.requiredMcp || round.status !== 'succeeded') continue;
         const prefix = 'mcp__' + mcpKey({ id: task.requiredMcp }) + '__';
@@ -199,6 +221,7 @@ export class TeamSession {
         }
       }
       if (round.status !== 'succeeded' || round.verification?.status === 'unmet') {
+        if (recoveryFor(chat)) return this.plan();
         const reason = round.verification?.detail || round.reason || 'Consulta la ejecución antes de continuar.';
         throw new Error('La tanda no terminó correctamente. ' + reason);
       }
@@ -222,6 +245,24 @@ export class TeamSession {
     return { chat, pending: events.some(e => e.type === 'run.finished') ? [] : this.ports.runs.pending(round.runId) };
   }
 
+  async guide(chatId: string, runId: string, taskId: string, text: string) {
+    const { chat } = this;
+    const round = chat.rounds.at(-1);
+    const value = text.trim();
+    if (!value || value.length > 1500 || containsSecrets(value)) throw new Error('Indicación vacía, demasiado larga o con posibles secretos.');
+    const current = await this.view();
+    const stage = current.chat.rounds.at(-1)?.activity?.[taskId]?.stage;
+    if (chat.id !== chatId || !round || round.runId !== runId || round !== chat.rounds.at(-1) ||
+        !['running','paused'].includes(chat.status) || !round.tasks.some(t => t.id === taskId) ||
+        !stage || !['working','tool'].includes(stage) || round.closedTasks?.includes(taskId)) {
+      throw new Error('La tarea ya no acepta indicaciones. Revisa su estado.');
+    }
+    const notes = round.guidance ??= [];
+    if (notes.filter(n => n.taskId === taskId).length >= 3) throw new Error('Ya hay tres indicaciones para este paso.');
+    notes.push({ taskId, text: value, id: 'g' + (notes.length + 1), status: 'pending' });
+    await this.persist();
+  }
+
   control(action: string, text?: string, questionId?: string) {
     const { chat, ports } = this;
     if (!this.active) throw new Error('La conversación ha terminado.');
@@ -236,7 +277,9 @@ export class TeamSession {
         // No esperar al proveedor. Conservar los eventos publicados hasta la cancelación antes de retomar el hilo.
         this.saving = this.saving.catch(() => undefined).then(async () => {
           const events = await this.events(runId).catch(() => []);
-          if (events.length) projectRound(chat, chat.rounds.at(-1)!, events);
+          const round = chat.rounds.at(-1)!;
+          if (events.length) projectRound(chat, round, events);
+          else for (const note of round.guidance ?? []) if (note.status === 'pending') note.status = 'unsent';
           await ports.save(structuredClone(chat));
         });
         void this.saving.catch(() => undefined);

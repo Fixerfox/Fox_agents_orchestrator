@@ -11,10 +11,10 @@ function summary({ chat, pending }: StudioView) {
   return {
     id: chat.id, status: chat.status, tokens: chat.tokens, ...(chat.usage ? { usage: chat.usage } : {}), limits: chat.limits, turnStart: chat.turnStart ?? 0,
     message: chat.messages.at(-1), pending: pending ?? [],
-    rounds: chat.rounds.map(({ runId, status, verification, reason, tasks, records }) => ({
-      runId, status, verification, reason, recordCount: records.length,
-      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary }) =>
-        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary })),
+    rounds: chat.rounds.map(({ runId, status, verification, reason, unavailableModels, guidance, closedTasks, activity, tasks, records }) => ({
+      runId, status, verification, reason, unavailableModels, guidance, closedTasks, recordCount: records.length,
+      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, profile }) =>
+        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, stage: activity?.[id]?.stage, model: profile?.model })),
     })),
   };
 }
@@ -50,6 +50,7 @@ export function studioTools(host: TestHost): TestTool[] {
   function add(name: string, description: string, params: Record<string, ToolParam>, run: (args: Record<string, unknown>) => Promise<unknown>) {
     tools.push({ name, description, params, run: async args => ({ text: await run(args) }) });
   }
+  add('project_recall', 'Recuerdos automáticos del proyecto actual, sus orígenes y destinatarios.', {}, async () => (await request({ action: 'recall' })).recall);
   add('studio_overview', 'Proyectos abiertos, ejecuciones, versiones, recursos, contexto y roles del ámbito actual.', {}, () => request({ action: 'overview' }));
   add('studio_global', 'Abre la biblioteca global y recarga la ventana.', {}, () => change({ action: 'global' }));
   add('studio_switch', 'Cambia de proyecto y recarga la ventana. Para crear o abrir una carpeta usa open_project.', { id: string('Identificador de studio_overview') }, a => change({ action: 'switch', id: String(a['id']) }));
@@ -73,8 +74,11 @@ export function studioTools(host: TestHost): TestTool[] {
     goal: string('Mensaje'), chatId: string('Id del último chat para continuar tras recibir respuesta', true),
     allowed: { type: 'string[]', optional: true, description: 'Limita el catálogo a estos agentes. Al indicarlo se pide aprobación por tanda salvo modo explícito.' },
     mode: string('assisted, guided o auto', true), parallel: number('1 a 8, por defecto 3'), depth: number('0 a 5, por defecto 2'),
+    simpleModel: string('Modelo para tareas sencillas', true), complexModel: string('Modelo para tareas complejas', true),
     rounds: number('1 a 8, por defecto 5'), tokens: number('100 a 5000000, por defecto 200000'),
   }, async a => summary(await request({ action: 'start', goal: String(a['goal']), ...(a['chatId'] !== undefined ? { chatId: String(a['chatId']) } : {}), limits: {
+    ...(a['simpleModel'] !== undefined ? { simpleModel: String(a['simpleModel']) } : {}),
+    ...(a['complexModel'] !== undefined ? { complexModel: String(a['complexModel']) } : {}),
     ...(a['allowed'] !== undefined ? { allowed: a['allowed'] as string[] } : {}),
     mode: (a['mode'] ?? (a['allowed'] === undefined ? 'guided' : 'assisted')) as 'assisted' | 'guided' | 'auto',
     parallel: Number(a['parallel'] ?? 3), depth: Number(a['depth'] ?? 2), rounds: Number(a['rounds'] ?? 5), tokens: Number(a['tokens'] ?? 200000),
@@ -88,6 +92,9 @@ export function studioTools(host: TestHost): TestTool[] {
     if (action !== 'approve' && action !== 'pause' && action !== 'resume' && action !== 'cancel') throw new Error('Acción de equipo desconocida.');
     return summary(await request({ action }));
   });
+  add('team_guide', 'Dirige una indicación al siguiente turno de una tarea en curso. Consulta guidance para comprobar la entrega.', {
+    chatId: string('Conversación'), runId: string('Ejecución'), taskId: string('Tarea'), text: string('Indicación para el agente'),
+  }, async a => summary(await request({ action: 'guide', chatId: String(a['chatId']), runId: String(a['runId']), taskId: String(a['taskId']), text: String(a['text']) })));
   add('team_reply', 'Envía una indicación durante el trabajo o responde a una pregunta de un agente.', {
     text: string('Respuesta'), chatId: string('Id del chat en curso', true), questionId: string('Obligatorio si responde a un agente', true),
   }, async a => summary(await request({ ...a, action: 'reply', text: String(a['text']) })));

@@ -95,3 +95,17 @@ Para probar con Claude de verdad, cambia el motor en Ajustes (`ui_click` en «Aj
 - El servidor escucha solo en `127.0.0.1` y exige el token.
 - Rechaza cualquier petición que traiga cabecera `Origin`, así que ninguna web abierta en el navegador puede llamarlo.
 - No arranca en la app instalada y nunca toca los datos de la app normal.
+
+## Comprobar la memoria entre chats
+
+La herramienta `project_recall` muestra los recuerdos automáticos del proyecto actual, sus orígenes y el estado de la captura. La prueba simulada `npm run test:studio` comprueba el guardado. Con el escritorio ya compilado, `node scripts/test-studio-mcp.mjs --recall` abre tres chats con Codex real en un proyecto temporal y consume tokens. Guarda un color aleatorio, comprueba que un segundo chat lo recupera, borra el recuerdo y verifica que el tercero desconoce el color.
+
+## Probar la delegación adaptativa
+
+`team_start` acepta `simpleModel` y `complexModel` del motor activo. En `team_status` y `team_wait` se puede consultar el modelo efectivo de cada tarea. Los campos opcionales `difficulty`, `rationale`, `reviewOf` y `retryOf` describen su dificultad, motivo, entrega contrastada o intento sustituido.
+
+Tras compilar el escritorio, `node scripts/test-studio-mcp.mjs --strategy` comprueba una respuesta directa y un cálculo contrastado por dos especialistas. Se verifica el resultado de ambos y las revisiones del supervisor. Puedes añadir `--simple-model=gpt-5.4-mini` para comprobar una asignación concreta si tu cuenta dispone del modelo. Si el proveedor rechaza ese modelo, la prueba exige que conste en el campo `unavailableModels` de la tanda, que el reintento identifique la tarea fallida y que los dos especialistas acierten con su modelo de base. La prueba usa Codex real y consume tokens. La suite simulada reproduce fallos, cancelaciones y discrepancias sin consultar al proveedor.
+
+## Intervenir en una tarea del chat
+
+Consulta `team_status` y usa el identificador de conversación, el `runId` de la última tanda y el identificador de una tarea en fase `working` o `tool`. Envía `team_guide` con `chatId`, `runId`, `taskId` y `text`. Comprueba en `rounds[].guidance` la transición de `pending` a `sent` con la secuencia del evento de petición. Si no se confirma el envío al finalizar, figurará como `unsent`. Las preguntas se contestan mediante `team_reply`.

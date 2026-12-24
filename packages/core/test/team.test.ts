@@ -161,3 +161,80 @@ it('[R128.1] [R128.3] [R128.4] exige el MCP asignado y pide revisar toda especia
   expect(flow.nodes[1]?.extra?.mcpIds).toEqual(['inventario']);
   expect(() => teamDiagram('guardado','Flujo',[round])).toThrow(/permanente/);
 });
+
+it('[R132.1][R132.2] combina modelos por dificultad en paralelo sin alterar las fichas y conserva los nodos al guardar', () => {
+  const chat = conversation();
+  const catalog = agents.map(x => ({ ...x, engine: 'codex', model: 'codex-default' }));
+  chat.limits.simpleModel = 'gpt-5.4-mini';
+  chat.limits.complexModel = 'gpt-5.4';
+  const work = (...tasks: unknown[]) => teamPlan({ action: 'work', tasks, message: 'Dos tareas' }, chat, catalog);
+  const simple = { ...a, difficulty: 'simple', rationale: 'Extracción literal' };
+  const hard = { ...b, difficulty: 'complex', rationale: 'Cruzar restricciones' };
+  const { tasks } = work(simple, hard);
+  expect(tasks.map(t => t.profile?.model)).toEqual(['gpt-5.4-mini', 'gpt-5.4']);
+  expect(catalog[0]?.model).toBe('codex-default');
+  const round = { status: 'succeeded', tasks, runId: 'r', records: [] };
+  for (const live of [round, undefined]) {
+    const diagram = teamDiagram('d', 'Dos', [round], live);
+    expect(diagram.nodes.filter(n => n.kind === 'agent').map(n => n.model)).toEqual(['gpt-5.4-mini','gpt-5.4']);
+    expect(diagram.edges.filter(e => e.from === 'entry')).toHaveLength(2);
+  }
+  expect(() => work({ ...simple, model: 'claude-haiku-5-5' })).toThrow(/Modelo/);
+  expect(() => work({ ...simple, difficulty: 'imposible' })).toThrow(/Dificultad/);
+  delete chat.limits.simpleModel;
+  expect(() => work({ ...simple, model: 'gpt-5.4-mini' })).toThrow(/Modelo/);
+  catalog[1]!.model = 'gpt-5.4-mini';
+  expect(work({ ...simple, model: 'gpt-5.4-mini' }).tasks[0]?.model).toBe('gpt-5.4-mini');
+  expect(work({ ...simple, temporary: { name: 'Lector', instructions: 'Evalúa' } }).approval).toBe(true);
+  expect(teamPlan({ action: 'answer', message: '126' }, chat, catalog).tasks).toEqual([]);
+});
+
+it('[R132.3] requiere un revisor independiente, conserva la entrega dirigida y plantea desacuerdos', () => {
+  const chat = conversation();
+  chat.rounds.push({ status: 'succeeded', runId: 'r', records: reports('t1'), tasks: plan(chat, a).tasks });
+  const review = { ...b, reviewOf: 't1', task: 'Contrasta', inputs: [{ taskId: 't1', outputs: ['units'] }] };
+  chat.rounds[0]!.records.at(-1)!.declared = { outputs: { units: 7, private: 'OCULTO' } };
+  expect(() => plan(chat, review)).toThrow(/opinión/);
+  expect(() => plan(chat, { ...review, agentId: 'a' })).toThrow(/opinión/);
+  const catalog = agents.map(t => ({ ...t, permission: 'readonly' as const }));
+  const { tasks } = teamPlan({ action: 'work', tasks: [review], message: 'Contraste' }, chat, catalog);
+  expect(tasks[0]?.received).toContain('units');
+  expect(tasks[0]?.received).not.toContain('OCULTO');
+  const records = reports('t2');
+  records.at(-1)!.declared = { issues: ['Unidades sin confirmar'] };
+  chat.rounds.push({ status: 'succeeded', records, tasks });
+  const end = { action: 'finish', message: 'Listo' };
+  expect(teamPlan(end, chat, agents).action).toBe('ask');
+  expect(teamPlan({ ...end, resolution: 'Recuento confirmado' }, chat, agents).message).toContain('Recuento confirmado');
+});
+
+it('[R132.4] impide perder el MCP, elevar permisos, repetir el intento o volver a ejecutar efectos sin aprobación', () => {
+  const chat = conversation();
+  chat.limits.mode = 'auto';
+  const catalog = agents.map(t => ({ ...t, mcp: ['inventario'] }));
+  const choose = (item: object) => teamPlan({ action: 'work', tasks: [item], message: 'Cambio' }, chat, catalog);
+  const original = { ...a, requiredMcp: 'inventario' };
+  chat.rounds.push({ runId: 'r', status: 'failed', records: reports('t1'), tasks: choose(original).tasks });
+  const retry = { ...original, retryOf: 't1', rationale: 'Otro origen' };
+  expect(() => choose(retry)).toThrow(/repite/);
+  expect(() => choose({ ...retry, agentId: 'b' })).toThrow(/permisos/);
+  expect(() => choose({ ...retry, requiredMcp: undefined })).toThrow(/MCP/);
+  expect(() => choose(a)).toThrow(/fallida/);
+  expect(choose({ ...retry, task: 'Verifica antes de repetir' }).approval).toBe(true);
+  expect(() => teamDiagram('d','D',chat.rounds)).toThrow(/fallidas/);
+});
+
+it('[R132.4] una sustitución no puede ampliar los campos de una entrega ni borrar su selección', () => {
+  const chat = conversation();
+  const records = reports('t1');
+  records.at(-1)!.declared = { outputs: { units: 7, private: 'OCULTO' } };
+  chat.rounds.push({ status: 'succeeded', records, tasks: plan(chat, a).tasks });
+  const selected = plan(chat, { ...a, inputs: [{ taskId: 't1', outputs: ['units'] }] });
+  chat.rounds.push({ status: 'failed', records: [], tasks: selected.tasks });
+  const change = { ...a, task: 'Contrastar', retryOf: 't2', rationale: 'Nuevo cálculo' };
+  const retry = plan(chat, change);
+  expect(retry.approval).toBe(true);
+  expect(retry.tasks[0]?.received).toContain('units');
+  expect(retry.tasks[0]?.received).not.toContain('OCULTO');
+  expect(() => plan(chat, { ...change, inputs: [{ taskId: 't1' }] })).toThrow(/restringida/);
+});

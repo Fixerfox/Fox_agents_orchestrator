@@ -1,4 +1,4 @@
-import { templateIds, type AgentDefinition, type ContextDefinition, type Diagram, type Id, type LibraryReader, type McpServerDefinition, type MemoryEntry, type SkillDefinition } from '@orquestador/core';
+import { templateIds, type AgentDefinition, type ContextDefinition, type Diagram, type Id, type LibraryReader, type McpServerDefinition, type MemoryEntry, type Recollection, type SkillDefinition } from '@orquestador/core';
 
 /** Copia de lo que usa una ejecución, tomada al lanzarla [R52.1]. */
 export interface LibrarySnapshot {
@@ -10,6 +10,7 @@ export interface LibrarySnapshot {
   templates: Map<Id, Diagram>;
   /** Memoria del proyecto al lanzar la ejecución [R76.13]. */
   memory?: MemoryEntry[];
+  recollections?: Recollection[];
 }
 
 /** Toma la copia de R52.1: definiciones de la biblioteca y subdiagramas alcanzables. */
@@ -29,7 +30,8 @@ export async function takeSnapshot(library: LibraryReader, diagram: Diagram): Pr
     }
   }
   const memory = await library.projectMemory?.().catch(() => [] as MemoryEntry[]);
-  return { agents: structuredClone(agents), contexts: structuredClone(contexts), skills: structuredClone(skills), mcp: structuredClone(mcp), templates, ...(memory ? { memory: structuredClone(memory) } : {}) };
+  const recollections = await library.recollections?.().catch(() => []);
+  return { ...(recollections ? { recollections: structuredClone(recollections) } : {}), agents: structuredClone(agents), contexts: structuredClone(contexts), skills: structuredClone(skills), mcp: structuredClone(mcp), templates, ...(memory ? { memory: structuredClone(memory) } : {}) };
 }
 
 /** Copias de las ejecuciones en marcha, por `runId` [R52.1]. */
@@ -59,6 +61,7 @@ export function snapshotLibrary(base: LibraryReader, snapshots: RunSnapshots | u
     mcp: async (runId) => snap(runId)?.mcp ?? base.mcp(),
     diagram: async (id, runId) => snap(runId)?.templates.get(id) ?? base.diagram(id),
     diagramIds: () => base.diagramIds(),
+    recollections: async runId => snap(runId)?.recollections ?? (await base.recollections?.()) ?? [],
     projectMemory: async (runId) => snap(runId)?.memory ?? (await base.projectMemory?.()) ?? [],
   };
 }

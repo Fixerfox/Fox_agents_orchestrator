@@ -1,3 +1,4 @@
+import type { Recollection } from '../execution';
 import type { Diagram } from '../diagrams';
 import type { AgentDefinition, ContextDefinition, McpServerDefinition, MemoryEntry, SkillDefinition } from '../knowledge';
 import type { Id } from '../shared';
@@ -7,6 +8,7 @@ import type { Id } from '../shared';
  * una lectura sin copias ignora el `runId`.
  */
 export interface LibraryReader {
+  recollections?(runId?: Id): Promise<Recollection[]>;
   agents(runId?: Id): Promise<AgentDefinition[]>;
   contexts(runId?: Id): Promise<ContextDefinition[]>;
   skills(runId?: Id): Promise<SkillDefinition[]>;

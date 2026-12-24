@@ -17,8 +17,11 @@ export interface StudioView {
   records?: WorkRecord[];
   contextText?: string;
   profiles?: TeamAgent[];
+  recall?: import('@orquestador/core').RecallIndex;
 }
 export type StudioRequest =
+  | { action: 'guide'; chatId: string; runId: string; taskId: string; text: string }
+  | { action: 'recall'; enabled?: boolean; forget?: string; clear?: true }
   | { action: 'overview' | 'global' | 'publish' | 'team' | 'approve' | 'pause' | 'resume' | 'cancel' | 'history' }
   | { action: 'switch' | 'records'; id: string }
   | { action: 'selectChat'; id: string }
@@ -41,6 +44,19 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
   switch (op) {
     case 'overview': case 'global': case 'publish': case 'team': case 'approve': case 'pause': case 'resume': case 'cancel': case 'history': keys(); break;
     case 'switch': case 'records': case 'selectChat': keys('id'); checkId(value.id); break;
+    case 'guide':
+      keys('chatId','runId','taskId','text');
+      checkId(value.chatId);
+      checkId(value.runId);
+      checkId(value.taskId);
+      if (!str(value.text, 'indicación', 1500, 1).trim()) throw bad('Falta la indicación');
+      break;
+    case 'recall':
+      keys('enabled','forget','clear');
+      if (Object.keys(value).length > 2 || (value.enabled !== undefined && typeof value.enabled !== 'boolean') ||
+          (value.clear !== undefined && value.clear !== true)) throw bad('Cambio de memoria no válido');
+      if (value.forget !== undefined) checkId(value.forget);
+      break;
     case 'context':
       keys('scope','agentId','chatId','text','replace');
       if (value.scope !== 'project' && value.scope !== 'run') throw bad('Ámbito de contexto desconocido');
@@ -79,7 +95,8 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
       const l = value.limits;
       if (l === undefined) break;
       if (!isObject(l)) throw bad('Faltan límites');
-      exact(l, ['mode','parallel','rounds','tokens','depth','allowed']);
+      exact(l, ['mode','parallel','rounds','tokens','depth','allowed','simpleModel','complexModel']);
+      for (const model of [l.simpleModel, l.complexModel]) if (model !== undefined) checkId(model);
       if (!['assisted','guided','auto'].includes(str(l.mode, 'modo', 10))) throw bad('Modo no válido');
       integer(l.parallel, 1, 8);
       integer(l.depth, 0, 5);

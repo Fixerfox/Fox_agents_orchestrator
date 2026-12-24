@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { askOnce, extractJson } from '@orquestador/claude';
-import { containsSecrets, folderLabel, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, TEAM_PLANNER, type TeamAgent, type TeamLimits } from '@orquestador/core';
+import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelsFor, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, TEAM_PLANNER, type TeamAgent, type TeamLimits } from '@orquestador/core';
 import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { TeamSession } from '@orquestador/runtime';
 import { projectKey, publishDiagram, StoreError } from '@orquestador/store';
@@ -53,6 +53,11 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   const limits: TeamLimits = {
     ...(req.limits ?? { mode: 'guided', parallel: 3, depth: 2, rounds: 5, tokens: 200000 }), allowed,
   };
+  for (const model of [limits.simpleModel, limits.complexModel]) {
+    if (model !== undefined && (h.settings.engine === 'simulated' || !modelsFor(h.settings.engine).some(m => m.id === model))) {
+      throw new StoreError('invalid', 'El modelo elegido no corresponde al motor activo.');
+    }
+  }
   // Otro mensaje puede haber iniciado una sesión mientras leíamos el historial o el catálogo.
   if (h.team !== last) throw new StoreError('invalid', 'La conversación ha cambiado.');
   const runs = requireRuns(h);
@@ -62,8 +67,19 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
     throw new StoreError('invalid', 'Hay contexto preparado para un agente no seleccionado. Inclúyelo o borra su contexto de encargo.');
   }
   const session = new TeamSession({
-    runs, agents, context: async () => store.baseContext,
-    save: chat => studio.saveChat(store, chat),
+    runs, agents,
+    context: async () => {
+      const index = await store.recall().catch(() => undefined);
+      const approved = renderProjectMemory(await store.loadProjectMemory().catch(() => []), {}, settings.projectMemoryTokens);
+      const budget = Math.floor((settings.projectMemoryTokens ?? 1500) * 3.5) - (approved?.text.length ?? 0);
+      const history = index?.enabled ? recallFor(index.items, req.goal, undefined, budget) : '';
+      return [store.baseContext, approved?.text, history].filter(Boolean).join('\n\n');
+    },
+    save: async chat => {
+      await studio.saveChat(store, chat);
+      const add = chatRecollections(chat);
+      if (add.length) await store.recall({ add }).catch(() => undefined);
+    },
     async decide(input, signal) {
       if (settings.engine !== h.settings.engine) throw new Error('Cambió el motor. Revisa el equipo antes de continuar.');
       if (settings.engine === 'simulated') return { proposal: simulate(input, limits.parallel), tokens: 0 };
@@ -198,6 +214,18 @@ export class Workspaces {
       return this.overview(true);
     }
     const view: StudioView = { projects: [], global: false };
+    if (req.action === 'recall') {
+      const change = req.forget ? { forget: req.forget } : req.clear ? { clear: true as const }
+        : req.enabled === undefined ? undefined : { enabled: req.enabled };
+      return { ...view, recall: await store.recall(change) };
+    }
+    if (req.action === 'guide') {
+      const session = h.team;
+      if (!session) throw new StoreError('invalid', 'No hay una conversación activa.');
+      try { await session.guide(req.chatId, req.runId, req.taskId, req.text); }
+      catch (e) { throw new StoreError('invalid', e instanceof Error ? e.message : 'Indicación no disponible.'); }
+      return { ...view, ...await session.view() };
+    }
     if (req.action === 'context') return { ...view, contextText: await context(h, req) };
     if (req.action === 'records') {
       const { backlog, unsubscribe } = await requireRuns(h).subscribe(req.id, 1, () => undefined);
