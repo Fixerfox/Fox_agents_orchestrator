@@ -1,4 +1,4 @@
-// Integración con Electron. Solo --codex, --handoff, --inventory, --strategy, --recall, --order y --complex usan el proveedor real.
+// Integración con Electron. Solo --codex, --handoff, --inventory, --strategy, --recall, --order, --web y --complex usan el proveedor real.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -248,12 +248,14 @@ async function checkHandoff() {
 }
 
 async function codexCheck(complex = false) {
-  await project('Calculo');
+  const web = process.argv.includes('--web');
+  await project(web ? 'Talleres' : 'Calculo');
   const settings = await call('call_api', { method: 'saveSettings', payload: {
     schemaVersion: 2, engine: 'codex', authMode: 'claude-code', defaultModel: 'codex-default',
     permissions: 'ask', maxParallel: 2, supervisorReview: true,
   } });
   assert.equal(settings.ok, true, JSON.stringify(settings.error));
+  if (web) return (await import('./studio-web.mjs')).testWeb(call, join(root, 'Talleres'));
   if (process.argv.includes('--strategy')) {
     const allowed = [];
     for (const [name, description] of [['Sonido', 'Diseña efectos de sonido'], ['Logistica', 'Calcula la capacidad de los envíos'], ['Auditoria', 'Contrasta de forma independiente los resultados de logística']]) {
@@ -362,7 +364,7 @@ try {
   const { tools } = await rpc('tools/list');
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   assert.equal((await call('app_state')).screen, 'start');
-  if (['--codex','--complex','--handoff','--inventory','--strategy','--recall','--order'].some(flag => process.argv.includes(flag))) {
+  if (['--codex','--complex','--handoff','--inventory','--strategy','--recall','--order','--web'].some(flag => process.argv.includes(flag))) {
     await codexCheck(process.argv.includes('--complex'));
   } else {
   await call('studio_global');

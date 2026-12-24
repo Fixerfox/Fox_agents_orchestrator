@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [138](138-web-reservas.md) | Prueba de web de reservas | M23 | Implementada |
 | [137](137-consultas-compactas.md) | Consultas agrupadas y contexto compacto | M23 | Implementada |
 | [136](136-eficiencia-chat.md) | Eficiencia del equipo y de Codex | M23 | Implementada |
 | [135](135-presupuesto-opcional.md) | Presupuesto opcional en el chat | M23 | Implementada |
