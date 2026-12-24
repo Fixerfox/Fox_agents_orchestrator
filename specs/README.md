@@ -16,6 +16,12 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [154](154-contexto-coordinador.md) | Contexto proporcional del coordinador | M23 | Implementada |
+| [153](153-vigencia-archivos.md) | Vigencia de recursos y resultados | M23 | Implementada |
+| [152](152-vectores-locales.md) | Recuperación vectorial local | M23 | Implementada |
+| [151](151-supervision-proporcional.md) | Supervisión proporcional | M23 | Implementada |
+| [150](150-memoria-supervision.md) | Memoria de supervisión | M23 | Implementada |
+| [149](149-memoria-estructurada.md) | Memoria estructurada de entregas | M23 | Implementada |
 | [148](148-progreso-equivalente.md) | Progreso entre tandas | M23 | Implementada |
 | [147](147-checkpoint-equipo.md) | Recuperación del equipo | M23 | Implementada |
 | [146](146-revision-riesgo.md) | Supervisión según riesgo | M23 | Implementada |

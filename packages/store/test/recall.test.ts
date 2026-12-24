@@ -43,3 +43,23 @@ it('[R143.1] el último valor prevalece incluso al revertir en el mismo lote', a
   expect(index.items.map(i => i.version)).toEqual([3, 2, 1]);
   expect(index.items[0]?.text).toBe('Formato: A');
 });
+
+it('[R153.1] [R153.2] invalida resultados vinculados tras reemplazo o borrado y rechaza escapes', async () => {
+  const root = await tmp();
+  const store = await ProjectStore.create(root, { name: 'Recursos' });
+  const fs = await import('node:fs/promises');
+  const file = root + '/informe.txt';
+  await fs.writeFile(file, 'uno');
+  await store.recall({ add: [
+    { kind: 'resource', source: 's', file: 'informe.txt', text: 'Recurso' },
+    { kind: 'conversation', source: 's', dependencies: ['informe.txt'], text: 'Entregado', facts: { pending: ['Inspección'] } },
+    { kind: 'resource', source: 's', file: '../externo', text: 'Fuera' },
+  ] });
+  const reopened = await ProjectStore.open(root);
+  const read = async () => (await reopened.recall()).items.map(i => !!i.stale);
+  expect(await read()).toEqual([true, false, false]);
+  await fs.writeFile(file, 'dos');
+  expect(await read()).toEqual([true, true, true]);
+  await fs.unlink(file);
+  expect(await read()).toEqual([true, true, true]);
+});

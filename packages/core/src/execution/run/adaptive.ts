@@ -9,12 +9,15 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 function arithmetic(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
   if (task.dependsOn.length || (task.received && task.received !== '[]') || Object.keys(outputs).length !== 1) return;
   const match = /^(?:calcula\s+)?(-?\d{1,9})\s*([+*×-])\s*(-?\d{1,9})[.?]?$/i.exec(goal.trim());
-  const list = /^suma\s+(-?\d{1,9}(?:,\s+-?\d{1,9}){1,49})$/i.exec(goal.trim());
+  const list = /^(suma|media|mínimo|máximo)\s+(-?\d{1,9}(?:,\s+-?\d{1,9}){1,49})$/i.exec(goal.trim());
   if (task.task.trim() !== goal.trim()) return;
   if (list) {
-    const values = list[1]!.split(',').map(Number);
+    const values = list[2]!.split(',').map(Number);
     const total = values.reduce((sum, n) => sum + n, 0);
-    if (exactDelivery(total, outputs, text)) return 'suma de ' + values.length + ' enteros = ' + total;
+    const operation = list[1]!.toLowerCase();
+    const result = operation === 'media' ? total / values.length : operation === 'mínimo' ? Math.min(...values)
+      : operation === 'máximo' ? Math.max(...values) : total;
+    if (exactDelivery(result, outputs, text)) return operation + ' de ' + values.length + ' enteros = ' + result;
     return;
   }
   if (!match) return;
@@ -29,6 +32,20 @@ function exactDelivery(value: number, outputs: Record<string, unknown>, text: st
   const raw = /^-?\d+\s*<handoff>(.*?)<\/handoff>$/s.exec(text.trim());
   if (!raw || Object.keys(JSON.parse(raw[1]!)).length !== 1) return;
   return true;
+}
+
+function transfer(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
+  const field = /^devuelve solo el campo ([a-zA-Z]\w*)$/i.exec(goal.trim())?.[1];
+  if (!field || task.task.trim() !== goal.trim() || task.dependsOn.length !== 1 || Object.keys(outputs).length !== 1) return;
+  const records = JSON.parse(task.received ?? '[]');
+  if (!Array.isArray(records) || records.length !== 1) return;
+  const r = records[0];
+  if (r.kind !== 'result' || r.status !== 'succeeded' || r.taskId !== task.dependsOn[0] ||
+      r.supervisor?.status !== 'reviewed' || r.supervisor.alerts?.length !== 0 ||
+      r.supervisor.messages?.some((m: { text: string }) => /sin verificar/i.test(m.text))) return;
+  const value = r.declared?.outputs?.[field];
+  if (Number.isSafeInteger(value) && outputs[field] === value && exactDelivery(value, { result: value }, text))
+    return 'campo entero cotejado con la entrega revisada';
 }
 
 function product(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
@@ -92,7 +109,7 @@ export class PartialProof {
     try {
       const out = handoffOf(text)?.['outputs'];
       if (!object(out) || !Object.keys(out).length) return;
-      if (!task.requiredMcp && !this.tool) this.proof = arithmetic(task, goal, out, text) ?? product(task, goal, out, text);
+      if (!task.requiredMcp && !this.tool) this.proof = arithmetic(task, goal, out, text) ?? transfer(task, goal, out, text) ?? product(task, goal, out, text);
       else if (!task.dependsOn.length && this.data && (!task.received || task.received === '[]')) {
         const source: unknown = JSON.parse(this.data);
         if (object(source) && Object.keys(source).length === Object.keys(out).length &&

@@ -35,10 +35,14 @@ export function RecallPanel({ call }: { call: StudioCall }) {
     {!items.length && <p>{index.items.length ? 'Sin coincidencias.' : 'Aquí aparecerán los recuerdos de los próximos encargos.'}</p>}
     {items.map(i => <article key={i.id}>
       <strong>{recallLabels[i.kind]}</strong>
-      {i.version && <small>v{i.version} · {i.supersededBy ? 'Sustituida · ' + i.replacementReason : 'Vigente'}</small>}
+      {i.stale && <small>Archivo cambiado o no disponible · excluido del contexto</small>}
+      {!i.stale && i.version && <small>v{i.version} · {i.supersededBy ? 'Sustituida · ' + i.replacementReason : 'Vigente'}</small>}
       <small>{i.agentId ?? (i.kind === 'conversation' ? 'Coordinación' : 'Proyecto')} · {new Date(i.at).toLocaleDateString('es')}</small>
       {i.file && <code>{i.file}</code>}
       <p>{i.text}</p>
+      {i.facts?.pending?.map(s => <p key={s}>Pendiente · {s}</p>)}
+      {i.facts?.risks?.map(s => <p key={s}>Riesgo · {s}</p>)}
+      {i.facts?.review?.map(s => <small key={s}>Supervisión · {s}</small>)}
       <small>{i.taskId ? 'Tarea ' + i.taskId + ' · ' : ''}{i.source}</small>
       <button disabled={busy} className="orq-btn orq-btn--ghost orq-btn--small" onClick={() => void change({ forget: i.id })}>Olvidar</button>
     </article>)}

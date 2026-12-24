@@ -63,3 +63,17 @@ it('[R146.1] [R146.2] exige concordancia exacta y un encargo acotado', () => {
     expect(p.result()).toBeUndefined();
   }
 });
+
+it('[R151.1] [R151.2] media exacta, extremos y copia comprobada, sin tolerar cambios ni alertas', () => {
+  for (const [goal, value, ok] of [['Media 1, 3', 2, true], ['Media 1, 2', 2, false], ['Máximo 3, 5', 5, true], ['Mínimo 3, 5', 3, true]] as const) {
+    const p = start({}, goal);
+    p.reviewed(value + ' <handoff>{"outputs":{"result":' + value + '}}</handoff>');
+    expect(Boolean(p.result())).toBe(ok);
+  }
+  for (const [value, alerts, pass] of [[7, [], true], [8, [], false], [7, [{}], false]] as const) {
+    const record = { kind: 'result', taskId: 'src', status: 'succeeded', supervisor: { status: 'reviewed', messages: [], alerts }, declared: { outputs: { count: 7 } } };
+    const p = start({ dependsOn: ['src'], received: JSON.stringify([record]) }, 'Devuelve solo el campo count');
+    p.reviewed(value + ' <handoff>{"outputs":{"count":' + value + '}}</handoff>');
+    expect(Boolean(p.result())).toBe(pass);
+  }
+});

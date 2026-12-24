@@ -55,3 +55,14 @@ it('[R139.3] separa las pruebas ejecutables de las revisiones en Codex', async (
   expect(teamInstructions('codex')).toContain('MCP específico');
   expect(teamInstructions('codex')).toContain('verificación externa');
 });
+
+it('[R154.1] [R154.2] reduce las instrucciones solo en conversación sin equipo ni trabajo previo', async () => {
+  const { teamInstructions } = await import('../src/main/team-capabilities');
+  const full = teamInstructions('codex');
+  const turn = { agents: [], tasks: [], previousTasks: [] };
+  const brief = teamInstructions('codex', JSON.stringify(turn));
+  expect(brief.length).toBeLessThan(full.length / 3);
+  expect(brief).toContain('supervisor');
+  for (const change of [{ agents: [{}] }, { checkpoint: {} }, { previousTasks: [{}] }, { tasks: [{}] }])
+    expect(teamInstructions('codex', JSON.stringify({ ...turn, ...change }))).toBe(full);
+});

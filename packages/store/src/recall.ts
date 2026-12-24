@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { normalMemoryText, safeRecollection, type RecallIndex, type Recollection } from '@orquestador/core';
 import { StoreError } from './errors';
-import type { ProjectPaths } from './paths';
+import { resolveInside, type ProjectPaths } from './paths';
 import { memoryDir } from './project-memory';
 import { readVersioned, writeVersioned } from './versioned-json';
 
@@ -11,7 +11,42 @@ const spec = { kind: 'recuerdos del proyecto', current: 1 };
 type Change = { add: Recollection[] } | { enabled: boolean } | { forget: string } | { clear: true };
 const writes = new Map<string, Promise<unknown>>();
 
-type Entry = RecallIndex['items'][number];
+type Entry = RecallIndex['items'][number] & { stamps?: string[] };
+
+async function fingerprint(root: string, file: string): Promise<string> {
+  try {
+    const parts = file.split(/[\\/]/);
+    if (parts.some(p => !p || p === '.' || p === '..' || p === '.orquestador' || p.includes(':'))) return '';
+    const target = resolveInside(root, file);
+    let at = root;
+    for (const part of parts) {
+      at = path.join(at, part);
+      if ((await fs.lstat(at)).isSymbolicLink()) return '';
+    }
+    const stat = await fs.lstat(target);
+    if (!stat.isFile() || stat.nlink !== 1) return '';
+    if (stat.size > 524288) return [stat.size, stat.mtimeMs, stat.ctimeMs].join('/');
+    const handle = await fs.open(target, 'r');
+    try {
+      const current = await handle.stat();
+      if (current.ino !== stat.ino || current.dev !== stat.dev || current.size !== stat.size) return '';
+      const bytes = Buffer.alloc(stat.size);
+      if ((await handle.read(bytes)).bytesRead !== stat.size) return '';
+      return createHash('sha256').update(bytes).digest('hex');
+    } finally { await handle.close(); }
+  } catch { return ''; }
+}
+
+function fileChecks(root: string) {
+  const cache = new Map<string, Promise<string>>();
+  return async (entry: Entry) => {
+    const files = entry.file ? [entry.file] : entry.dependencies ?? [];
+    return Promise.all(files.map(file => {
+      if (!cache.has(file)) cache.set(file, fingerprint(root, file));
+      return cache.get(file)!;
+    }));
+  };
+}
 
 function subject(r: Recollection) {
   if (r.kind === 'resource' && r.file) return r.file;
@@ -33,7 +68,8 @@ function register(active: Map<string, Entry>, item: Entry, adding = false) {
   if (!key || item.supersededBy) return true;
   const scope = JSON.stringify([item.kind, item.agentId, key]);
   const old = active.get(scope);
-  if (adding && old?.text === item.text) return false;
+  if (adding && old?.text === item.text && JSON.stringify(old.stamps) === JSON.stringify(item.stamps) &&
+      JSON.stringify(old.facts) === JSON.stringify(item.facts) && JSON.stringify(old.dependencies) === JSON.stringify(item.dependencies)) return false;
   if (old) {
     old.supersededBy = item.id;
     old.replacementReason = item.file ? 'Nueva entrega de la misma ruta' : 'Nueva declaración del mismo atributo';
@@ -69,7 +105,15 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
   const next = pending.catch(() => undefined).then(async () => {
     const active = new Map<string, Entry>();
     const index = await read(file, active);
-    if (!change) return index;
+    const check = fileChecks(paths.root);
+    if (!change) {
+      if (index.enabled) for (const entry of index.items as Entry[]) {
+        if (entry.supersededBy || !entry.stamps) continue;
+        const now = await check(entry);
+        if (now.includes('') || JSON.stringify(now) !== JSON.stringify(entry.stamps)) entry.stale = true;
+      }
+      return index;
+    }
     if ('enabled' in change) index.enabled = change.enabled;
     else if ('forget' in change) index.items = index.items.filter(i => i.id !== change.forget);
     else if ('clear' in change) index.items = [];
@@ -77,8 +121,10 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
       if (!index.enabled || !change.add.length) return index;
       for (const r of change.add.filter(safeRecollection)) {
         const { kind, text, file: resource, source, taskId, agentId } = r;
-        const entry: Entry = { kind, text, source, file: resource, taskId, agentId,
+        const entry: Entry = { kind, text, source, file: resource, taskId, agentId, facts: r.facts, dependencies: r.dependencies,
           id: randomUUID(), at: new Date().toISOString() };
+        const stamps = await check(entry);
+        if (stamps.length) entry.stamps = stamps;
         if (!register(active, entry, true)) continue;
         if (!entry.version) index.items = index.items.filter(i =>
           i.agentId !== agentId || i.kind !== kind || i.text !== text || i.file !== resource);
@@ -91,6 +137,10 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
         return false;
       }).reverse().slice(0, 300);
     }
+    // El índice siempre debe caber en el límite de lectura, incluso con notas multibyte.
+    let bytes = 128;
+    const over = index.items.findIndex(item => (bytes += Buffer.byteLength(JSON.stringify(item, null, 2)) + 1024) > 3700000);
+    if (over >= 0) index.items.length = over;
     await writeVersioned(file, { schemaVersion: 1, ...index }, spec);
     return index;
   });

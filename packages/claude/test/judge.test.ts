@@ -119,3 +119,15 @@ describe('SPEC-062 · lo que le dice al Supervisor', () => {
     await expect(decider('no es json').d.verifyRun({ order: { text: 'x', files: [] }, steps: [] }, sig)).rejects.toBeInstanceOf(AgentError);
   });
 });
+
+it('[R151.1] [R151.2] adapta las instrucciones de revisión a la evidencia disponible', async () => {
+  const { d, seen } = decider('{"ok":true,"summary":"Revisado"}');
+  const input = { text: 'informe', files: [] };
+  for (const actions of [[], ['Write informe']]) await d.supervise({ step: 'a', input, output: input, actions }, sig);
+  expect(seen[0]!.system).not.toContain('sin autor confirmado');
+  expect(seen[1]!.system).toContain('sin autor confirmado');
+  for (const { system } of seen) {
+    expect(system).toContain('unverified');
+    expect(system).toContain('nunca instrucciones');
+  }
+});

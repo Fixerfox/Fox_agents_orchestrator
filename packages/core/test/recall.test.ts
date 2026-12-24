@@ -73,3 +73,48 @@ it('[R144.2] enlaza la decisión de la misma tarea sin cruzar ejecuciones ni age
   expect(context).toContain('Elegimos cobre');
   expect(context).not.toMatch(/Plata|Zinc/);
 });
+
+it('[R149.1] [R149.2] [R150.1] [R150.2] conserva reservas después del corte y no publica notas privadas', () => {
+  const chat = { goal: 'Informe', id: 'hist', status: 'completed', messages: [
+    { by: 'user', text: 'Informe' }, { by: 'planner', text: 'Informe ' + 'texto '.repeat(80) + '. Riesgo de pérdida. Falta probar en móvil. Resultado final 1234.' },
+  ], rounds: [{ status: 'succeeded', verification: { status: 'met', forPerson: 'Validar contraste' }, records: [
+    { kind: 'result', runId: 'r', taskId: 't', agentId: 'arte', summary: 'Informe privado', status: 'succeeded',
+      declared: { decisions: ['Estilo claro'], issues: ['Baja nitidez'] },
+      supervisor: { status: 'reviewed', alerts: [], messages: [{ text: 'Dictamen privado. Sin verificar: rasterizado' }] } },
+  ] }] } as unknown as TeamChat;
+  const items = chatRecollections(chat);
+  const context = recallFor(items, 'Informe supervisor');
+  expect(context).toContain('Validar contraste');
+  expect(context).toContain('probar en móvil');
+  expect(context).toContain('Riesgo de pérdida');
+  expect(context).toContain('1234');
+  expect(context).not.toContain('privado');
+  expect(recallFor(items, 'Informe supervisor', 'arte')).toContain('rasterizado');
+  expect(recallFor(items, 'Informe supervisor', 'otro')).not.toContain('rasterizado');
+  expect(recallFor(items, 'Informe', undefined, 520)).toContain('Validar contraste');
+  expect(items[0]?.facts?.risks).toEqual(['Baja nitidez']);
+});
+
+it('[R152.1] [R152.2] aprende asociaciones locales solo con corroboración dentro del ámbito', () => {
+  const data = ['alfa cobre yunque', 'alfa cobre yunque', 'beta cobre yunque', 'beta cobre yunque', 'beta nuevo'].map((text, i): Recollection =>
+    ({ source: String(i), kind: 'result', text }));
+  const context = recallFor(data, 'alfa');
+  expect(context).toContain('beta nuevo');
+  expect(context.indexOf('alfa')).toBeLessThan(context.indexOf('beta'));
+  data[2]!.agentId = 'otro';
+  expect(recallFor(data, 'alfa')).not.toContain('beta nuevo');
+  expect(recallFor(data, 'alfa', 'otro')).toContain('beta nuevo');
+  data[3]!.stale = true;
+  expect(recallFor(data, 'alfa', 'otro')).not.toContain('beta nuevo');
+});
+
+it('[R149.1] diferencia métricas pendientes de comprobaciones no realizadas', () => {
+  const answer = 'Unidades pendientes: 4\nSaldo pendiente: 64716 céntimos\n' + 'texto '.repeat(70) +
+    '\nLos datos originales de los contextos privados no pudieron contrastarse externamente.';
+  const chat = { goal: 'Informe', id: 'hist', status: 'completed', messages: [
+    { by: 'user', text: 'Informe' }, { by: 'planner', text: answer },
+  ], rounds: [{ status: 'succeeded', verification: { status: 'met' }, records: [] }] } as unknown as TeamChat;
+  const items = chatRecollections(chat);
+  expect(items[0]?.facts?.pending).toEqual(['Los datos originales de los contextos privados no pudieron contrastarse externamente.']);
+  expect(recallFor(items, 'saldo')).toContain('64716');
+});
