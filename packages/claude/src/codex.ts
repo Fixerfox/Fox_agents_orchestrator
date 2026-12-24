@@ -127,10 +127,14 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
         usage.input_tokens = input_tokens - usage.cache_read_input_tokens - usage.cache_creation_input_tokens;
         usage.output_tokens = output_tokens;
       }
+      if (options.reportTurns && turn.usage) {
+        yield { type: 'system', subtype: 'codex_usage', usage: { ...usage }, num_turns: 1 };
+        signal?.throwIfAborted();
+      }
       const { action, value } = tools.length ? JSON.parse(turn.finalResponse) as { action: string; value: string } : { action: 'finish', value: turn.finalResponse };
       if (action === 'finish') {
         yield { type: 'assistant', message: { content: [{ type: 'text', text: value }] } };
-        yield { type: 'result', result: value, num_turns: n, usage };
+        yield { type: 'result', result: value, ...(!options.reportTurns ? { num_turns: n, usage } : {}) };
         return;
       }
       const id = randomUUID();
@@ -169,7 +173,7 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
       yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: failed }] } };
       input = JSON.stringify({ action, failed, result: input.slice(0, 60000) });
     }
-    yield { type: 'result', subtype: 'error_max_turns', is_error: true, num_turns: maxTurns, usage };
+    yield { type: 'result', subtype: 'error_max_turns', is_error: true, ...(!options.reportTurns ? { num_turns: maxTurns, usage } : {}) };
   }
 }
 export const codexQuery = createCodexQuery();

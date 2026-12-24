@@ -180,6 +180,7 @@ export class ProviderAdapter implements AgentAdapter {
           claudeCode: true,
           projectTrusted: (await this.env.projectConfigTrusted?.(folder ?? this.env.projectRoot)) ?? true,
         }),
+        ...(settings.engine === 'codex' ? { reportTurns: true } : {}),
         ...(settings.engine === 'codex' && level === 'readonly' && !request.input.files.length &&
           /\bno (?:uses|utilices) archivos\b/i.test(request.input.text) ? { compactRead: true } : {}),
         ...(settings.engine === 'codex' && agent.reasoning ? { reasoning: agent.reasoning } : {}),

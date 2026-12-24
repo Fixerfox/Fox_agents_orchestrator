@@ -87,3 +87,37 @@ it('[R134.3] [R134.4] reanuda el hilo real y solo cobra el incremento, con instr
   expect(events).toContainEqual({ type: 'session', sessionId: 'thread', resumed: true });
   expect(events).toContainEqual(expect.objectContaining({ type: 'usage', inputTokens: 160, outputTokens: 8, cachedTokens: 80, turns: 1 }));
 });
+
+it('[R134.5] comunica el incremento antes de la acción y conserva las cifras al cancelar', async () => {
+  const action = vi.fn();
+  const server = await codexServer('test',[{name:'read',description:'Lee',params:{},handler:action}]);
+  const query = createCodexQuery(async () => ({ async run() {
+    return { finalResponse: '{"action":"mcp__test__read","value":"{}"}', usage: { input_tokens: 300, cached_input_tokens: 115, cache_write_input_tokens: 0, output_tokens: 20, reasoning_output_tokens: 0 } };
+  } }));
+  const mapper = new MessageMapper(undefined);
+  mapper.codexCumulative = true;
+  mapper.previous = { inputTokens: 140, outputTokens: 12, cachedTokens: 35, turns: 2 };
+  const events: ReturnType<MessageMapper['map']> = [];
+  const abortController = new AbortController();
+  const options = { abortController, reportTurns: true, tools: [], mcpServers: { test: server as SdkMcpServer } };
+  const run = async () => {
+    for await (const m of query({ prompt: 'Lee', options })) {
+      events.push(...mapper.map(m));
+      if (events.length) abortController.abort();
+    }
+  };
+  await expect(run()).rejects.toThrow();
+  expect(action).not.toHaveBeenCalled();
+  expect(events).toMatchObject([{ type: 'usage', inputTokens: 160, outputTokens: 8, cachedTokens: 80, turns: 1 }]);
+  expect(mapper.map({ type: 'system', subtype: 'codex_usage', usage: { input_tokens: 300, cache_read_input_tokens: 170, output_tokens: 25 }, num_turns: 1 }))
+    .toMatchObject([{ inputTokens: 170, outputTokens: 5, cachedTokens: 55, turns: 1 }]);
+});
+
+it('[R134.6] pagina con límites, conserva el filtro literal y no pierde la última página', async () => {
+  const { readPage } = await import('../src/codex-files');
+  expect(readPage('x'.repeat(4000), {})).toContain('offset=3500');
+  expect(readPage('x'.repeat(20000), { limit: 50000 })).toContain('offset=16000');
+  const data = 'a.b\naxb\nA.B';
+  expect(readPage(data, { find: 'a.b', limit: 4 })).toContain('offset=4');
+  expect(readPage(data, { find: 'a.b', offset: 4 })).toBe('A.B');
+});

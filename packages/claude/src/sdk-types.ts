@@ -63,6 +63,7 @@ export interface ClaudeQueryOptions {
   settingSources?: string[];
   persistSession?: boolean;
   compactRead?: boolean;
+  reportTurns?: boolean;
   /** Sesión que se continúa [R109.5]. */
   resume?: string;
   mcpServers?: Record<string, SdkMcpServer>;

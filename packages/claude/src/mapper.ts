@@ -64,6 +64,11 @@ export class MessageMapper {
     if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string' && msg.session_id) {
       return [{ type: 'session', sessionId: msg.session_id, ...(this.resumed ? { resumed: true } : {}) }];
     }
+    if (this.codexCumulative && msg.type === 'system' && msg.subtype === 'codex_usage' && msg.usage) {
+      const current = this.usage(msg);
+      if (current.type === 'usage') this.previous = current.reported ?? reportedOf(current);
+      return [current];
+    }
     if (msg.type === 'assistant') {
       if (msg.error) throw explainAssistantError(msg.error);
       // Lo que ocupa el contexto en esta llamada: decide si conviene continuar la sesión [R109.6].

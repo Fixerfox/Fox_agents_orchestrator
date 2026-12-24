@@ -16,9 +16,13 @@ it('[R134.2] solo reutiliza una revisión si el importe cuadra con el registro y
   const p = start({ received, dependsOn: ['source'] });
   p.reviewed(valid);
   expect(p.result()).toContain('259');
+  const currency = start({ received });
+  currency.reviewed('259 € <handoff>{"outputs":{"total_sin_impuestos":259,"moneda":"EUR"}}</handoff>');
+  expect(currency.result()).toContain('259');
   p.observe({ ...event, type: 'file.produced', path: 'datos' });
   expect(p.result()).toBeUndefined();
   for (const [proof, text] of [
+    [start({ received }), '259 € <handoff>{"outputs":{"total_sin_impuestos":259,"moneda":"USD"}}</handoff>'],
     [start({ received }), valid.replaceAll('259','258')],
     [start({ received }), valid.replace('259','99')],
     [start({ received }, '7 € por unidad con descuento'), valid],

@@ -22,6 +22,7 @@ function product(task: TeamTask, goal: string, outputs: Record<string, unknown>,
   let found = false;
   for (const [k,v] of Object.entries(outputs)) {
     if (/^total(?:_?sin_?impuestos)?(?:_?eur)?$/i.test(k) && v === total) found = true;
+    else if (/^(?:moneda|currency)$/i.test(k) && (v === 'EUR' || v === '€')) continue;
     else if (/^(?:unidades|quantity)$/i.test(k) && v === units) continue;
     else if (/^(?:precio|price)(?:_?unitario|_?por_?unidad)?(?:_?eur)?$/i.test(k) && v === price) continue;
     else return;
