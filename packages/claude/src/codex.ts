@@ -107,6 +107,7 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
     ].filter(t => !options.disallowedTools?.includes(t.name));
     const system = typeof options.systemPrompt === 'string' ? options.systemPrompt : options.systemPrompt?.append;
     const catalog = toolCatalog(tools);
+    const described = new Set<string>();
     const pages = new Map<string, string>();
     const batch = ['Read','Glob'].every(name => tools.some(t => t.name === name));
     const protocol = tools.length ? 'Responde con action=finish y value con tu respuesta final completa, o action con el nombre exacto de una herramienta y value con sus argumentos como objeto JSON serializado. Solo existen estas herramientas de la aplicación. Usa rutas relativas al proyecto. ' + catalog.text + (batch ? ' ' + INSPECT : '') : '';
@@ -160,7 +161,7 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
         continue;
       }
       if (action === 'DescribeTools' && catalog.deferred.size) {
-        input = describeTools(catalog.deferred, args?.['names']);
+        input = describeTools(catalog.deferred, args?.['names'], described, args?.['refresh'] === true);
         continue;
       }
       if (!args || typeof args !== 'object' || Array.isArray(args) || !tools.some(t => t.name === action)) throw new AgentError('Acción de Codex no válida.', false);

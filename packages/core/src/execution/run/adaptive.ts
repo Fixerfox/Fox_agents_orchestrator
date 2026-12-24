@@ -34,6 +34,35 @@ function exactDelivery(value: number, outputs: Record<string, unknown>, text: st
   return true;
 }
 
+function projection(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
+  const match = /^devuelve solo los campos ([a-z]\w*(?:,\s*[a-z]\w*){1,15}) en JSON$/i.exec(goal.trim());
+  if (!match || task.task.trim() !== goal.trim() || task.dependsOn.length !== 1) return;
+  const fields = match[1]!.split(/,\s*/);
+  if (new Set(fields).size !== fields.length || Object.keys(outputs).length !== fields.length) return;
+  const records = JSON.parse(task.received ?? '[]');
+  if (!Array.isArray(records) || records.some(r => r.taskId !== task.dependsOn[0] ||
+      !['task', 'usage', 'review', 'result'].includes(r.kind) || r.status === 'failed')) return;
+  const results = records.filter(r => r.kind === 'result');
+  if (results.length !== 1) return;
+  const source = results[0];
+  const review = source?.supervisor;
+  const data = source?.declared?.outputs;
+  if (source?.kind !== 'result' || source.status !== 'succeeded' || source.taskId !== task.dependsOn[0] ||
+      !object(data) || review?.status !== 'reviewed' || review.alerts?.length !== 0 ||
+      !Array.isArray(review.messages) || !review.messages.length || review.messages.some((m: { text: string }) => /sin verificar|pendiente|no se pudo/i.test(m.text)) ||
+      ['issues', 'questions', 'requests'].some(k => source.declared[k]?.length)) return;
+  for (const key of fields) {
+    const value = data[key];
+    if (!Object.hasOwn(data, key) || !Object.hasOwn(outputs, key) || value !== outputs[key] ||
+        !(Number.isSafeInteger(value) || typeof value === 'boolean' || (typeof value === 'string' && value.length <= 256))) return;
+  }
+  const visible = JSON.stringify(outputs);
+  const marker = text.indexOf('<handoff>');
+  if (marker < 0 || text.slice(0, marker).trim() !== visible ||
+      text.slice(marker).trim() !== '<handoff>' + JSON.stringify({ outputs }) + '</handoff>') return;
+  return fields.length + ' campos cotejados con el resultado revisado';
+}
+
 function transfer(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
   const field = /^devuelve solo el campo ([a-zA-Z]\w*)$/i.exec(goal.trim())?.[1];
   if (!field || task.task.trim() !== goal.trim() || task.dependsOn.length !== 1 || Object.keys(outputs).length !== 1) return;
@@ -109,7 +138,7 @@ export class PartialProof {
     try {
       const out = handoffOf(text)?.['outputs'];
       if (!object(out) || !Object.keys(out).length) return;
-      if (!task.requiredMcp && !this.tool) this.proof = arithmetic(task, goal, out, text) ?? transfer(task, goal, out, text) ?? product(task, goal, out, text);
+      if (!task.requiredMcp && !this.tool) this.proof = arithmetic(task, goal, out, text) ?? projection(task, goal, out, text) ?? transfer(task, goal, out, text) ?? product(task, goal, out, text);
       else if (!task.dependsOn.length && this.data && (!task.received || task.received === '[]')) {
         const source: unknown = JSON.parse(this.data);
         if (object(source) && Object.keys(source).length === Object.keys(out).length &&

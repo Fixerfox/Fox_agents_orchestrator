@@ -1,13 +1,12 @@
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { isSensitivePath } from './assistant-read';
 import type { ClaudeQueryOptions } from './sdk-types';
 
 const descriptions = {
   Read: 'Leer texto {file_path, find?: literal o lista de hasta 12 literales alternativos para filtrar líneas en una pasada, offset?: caracteres desde 0, limit?: hasta 16000, por defecto 3500}. Para varias fuentes usa UNA llamada {files:[{file_path, find?, offset?, limit?}, ...]} hasta 12 archivos y 24000 caracteres totales. Usa find para localizar fragmentos. Reutiliza páginas sin cambios o pide refresh:true para repetir el texto. ',
-  Glob: 'Listar una carpeta {path, find?: parte del nombre, offset?: caracteres}, sin recursión. Usa "." para la raíz.',
-  Write: 'Crear o sustituir un archivo de texto {file_path, content}. Si es la última acción y ya verificaste tu trabajo, incluye finish (texto final completo con entrega y handoff) para terminar al comprobarse el guardado. Si faltan pruebas, omítelo.',
+  Glob: 'Listar una carpeta {path, find?: parte del nombre, offset?: caracteres}, sin recursión. refresh:true repite el listado. Usa "." para la raíz.',
+  Write: 'Crear o sustituir un archivo de texto {file_path, content}. Se coteja con el disco automáticamente, no releas solo para confirmar el guardado. Si es la última acción y ya verificaste tu trabajo, incluye finish (texto final completo con entrega y handoff) para terminar al comprobarse el guardado. Si faltan pruebas, omítelo.',
   AskUserQuestion: 'Preguntar {questions:[{question,header,options:[{label,description}],multiSelect:false}]}.',
 };
 
@@ -33,7 +32,7 @@ async function checkedPath(root: string, file: string) {
   return current;
 }
 
-export function readPage(text: string, args: Record<string, unknown>) {
+function pageParts(text: string, args: Record<string, unknown>) {
   const offset = Math.max(0, Math.floor(Number(args['offset']) || 0));
   const size = Math.min(16000, Math.max(1, Math.floor(Number(args['limit']) || 3500)));
   const find = typeof args['find'] === 'string' ? args['find'].trim().toLowerCase() : '';
@@ -49,7 +48,41 @@ export function readPage(text: string, args: Record<string, unknown>) {
     return filters.some(term => lower.includes(term));
   }).join('\n') : text;
   const end = offset + size;
-  return content.slice(offset, end) + (end < content.length ? '\n[Continúa con los mismos filtros y offset=' + end + ']' : '');
+  const more = end < content.length ? '\n[Continúa con los mismos filtros y offset=' + end + ']' : '';
+  return { body: content.slice(offset, end), more, offset, filters };
+}
+
+export function readPage(text: string, args: Record<string, unknown>) {
+  const { body, more } = pageParts(text, args);
+  return body + more;
+}
+
+function remember(pages: Map<string, string>, key: string, offset: number, body: string) {
+  pages.delete(key);
+  if (body.length < 512) return;
+  if (pages.size >= 24) pages.delete(pages.keys().next().value!);
+  pages.set(key, JSON.stringify([offset, body.slice(0, 16000)]));
+}
+
+function compactPage(text: string, args: Record<string, unknown>, action: string, target: string, pages?: Map<string,string>) {
+  const { body, offset, more, filters } = pageParts(text, args);
+  if (!pages) return body + more;
+  const key = JSON.stringify([action, target, filters]);
+  const prior = pages.get(key);
+  if (prior && !args['refresh']) {
+    const [start, previous]: [number, string] = JSON.parse(prior);
+    const overlap = Math.min(start + previous.length - offset, body.length);
+    if (offset >= start && overlap >= 512 &&
+        previous.slice(offset - start, offset - start + overlap) === body.slice(0, overlap)) {
+      const end = offset + overlap;
+      const note = '[Coincide el tramo [' + offset + ',' + end + '). refresh:true repite el texto.]';
+      if (overlap === body.length) return note + (more || ' [Fin en ' + end + ']');
+      remember(pages, key, offset, body);
+      return note + '\n' + body.slice(overlap) + more;
+    }
+  }
+  remember(pages, key, offset, body);
+  return body + more;
 }
 
 export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string, seenPages?: Map<string, string>, verifyWrite = false): Promise<string> {
@@ -90,23 +123,19 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
   signal?.throwIfAborted();
   if (action === 'AskUserQuestion') return JSON.stringify(decision.updatedInput);
   await checkedPath(root, target);
-  if (action === 'Glob') return readPage((await readdir(target, { withFileTypes: true })).filter(e => !blocked(e.name) && !e.isSymbolicLink()).map(e => e.name + (e.isDirectory() ? '/' : '')).sort().join('\n'), args);
+  if (action === 'Glob') return compactPage((await readdir(target, { withFileTypes: true })).filter(e => !blocked(e.name) && !e.isSymbolicLink()).map(e => e.name + (e.isDirectory() ? '/' : '')).sort().join('\n'), args, action, target, seenPages);
   if (action === 'Read') {
     if ((await lstat(target)).size > 8_000_000) throw new Error('Archivo demasiado grande.');
-    const page = readPage(await readFile(target, 'utf8'), args);
-    if (!seenPages || page.length < 512) return page;
-    const key = JSON.stringify([target, args['find'], args['offset'], args['limit']]);
-    const hash = createHash('sha256').update(page).digest('hex');
-    if (!args['refresh'] && seenPages.get(key) === hash) return 'Página sin cambios en este hilo. Reutiliza la lectura anterior o pide refresh:true.';
-    seenPages.set(key, hash);
-    return page;
+    return compactPage(await readFile(target, 'utf8'), args, action, target, seenPages);
   }
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, args['content'] as string, 'utf8');
-  if (verifyWrite) {
+  if (verifyWrite || seenPages) {
     signal?.throwIfAborted();
     await checkedPath(root, target);
     if (await readFile(target, 'utf8') !== args['content']) throw new Error('El archivo guardado no coincide con lo enviado.');
+    if (seenPages) remember(seenPages, JSON.stringify(['Read', target, []]), 0, args['content'] as string);
+    return 'Guardado y cotejado con el texto enviado. No implica pruebas funcionales.';
   }
   return 'Archivo guardado.';
 }

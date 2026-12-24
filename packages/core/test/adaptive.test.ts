@@ -77,3 +77,25 @@ it('[R151.1] [R151.2] media exacta, extremos y copia comprobada, sin tolerar cam
     expect(Boolean(p.result())).toBe(pass);
   }
 });
+
+it('[R157.1] [R157.2] coteja una proyección completa y rechaza discrepancias, reservas y efectos', () => {
+  const goal = 'Devuelve solo los campos units, ok, name en JSON';
+  const outputs = { units: 7, ok: true, name: 'azul' };
+  const visible = JSON.stringify(outputs);
+  const check = (out: object, shown = visible, note = 'Conforme', origin = 'src', write = false) => {
+    const record = { taskId: origin, kind: 'result', status: 'succeeded', declared: { outputs: { ...outputs, other: 1 } },
+      supervisor: { status: 'reviewed', alerts: [], messages: note ? [{ text: note }] : [] } };
+    const proof = start({ dependsOn: ['src'], received: JSON.stringify([record]) }, goal);
+    proof.reviewed(shown + ' <handoff>' + JSON.stringify({ outputs: out }) + '</handoff>');
+    if (write) proof.observe({ ...event, type: 'file.produced', path: 'efecto' });
+    return proof.result();
+  };
+  expect(check(outputs)).toContain('3 campos');
+  expect(check(outputs, 'otro')).toBeUndefined();
+  expect(check(outputs, visible, '')).toBeUndefined();
+  expect(check(outputs, visible, 'Sin verificar: fuente')).toBeUndefined();
+  expect(check(outputs, visible, 'Bien', 'otro')).toBeUndefined();
+  expect(check(outputs, visible, 'Bien', 'src', true)).toBeUndefined();
+  for (const altered of [{ ...outputs, units: '7' }, { ...outputs, extra: 1 }, { units: 7 }, { ...outputs, ok: false }])
+    expect(check(altered, JSON.stringify(altered))).toBeUndefined();
+});

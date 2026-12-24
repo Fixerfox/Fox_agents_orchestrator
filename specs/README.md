@@ -16,6 +16,9 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [157](157-contratos-verificables.md) | Contratos estructurados verificables | M23 | Implementada |
+| [156](156-contexto-herramientas.md) | Contexto entre llamadas a herramientas | M23 | Implementada |
+| [155](155-lecturas-solapadas.md) | Lecturas solapadas en Codex | M23 | Implementada |
 | [154](154-contexto-coordinador.md) | Contexto proporcional del coordinador | M23 | Implementada |
 | [153](153-vigencia-archivos.md) | Vigencia de recursos y resultados | M23 | Implementada |
 | [152](152-vectores-locales.md) | Recuperación vectorial local | M23 | Implementada |
