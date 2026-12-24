@@ -123,14 +123,21 @@ it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesi
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ id: source.id, taskId: 't1', agentId: 'arsenal', supervisor: { status: 'reviewed', messages: [], alerts: [] }, summary: '' });
     expect(sent[0]?.declared).toEqual({ outputs: { attack: 90 } });
-    expect(recipient.user.split(task.received!)).toHaveLength(2);
+    // SPEC-140 conserva el registro íntegro en disco y compacta la vista del modelo.
+    const { id: _id, runId: _run, schemaVersion: _version, path: _path, ...delivery } = sent[0]!;
+    expect([_id, _run, _version, _path]).toEqual([source.id, round.runId, 1, []]);
+    expect(recipient.user.split(JSON.stringify([delivery]))).toHaveLength(2);
+    expect(recipient.user).not.toContain(source.runId);
     expect(recipient.user).toContain(laterGoal);
     expect(recipient.system).toContain('CONTEXTO-COMÚN');
     expect(recipient.user + recipient.system).not.toMatch(/Revisión conforme|Usó la escala común|DATO-INTERNO|NOTA-ALFA|NOTA-BETA|Resumen exclusivo|Límite exclusivo|defense|TAREA-ALFA|TAREA-BETA/);
     expect(planners.join('')).not.toMatch(/NOTA-ALFA|NOTA-BETA/);
     const next = JSON.parse(planners[2]!);
     expect(next.previousTasks).toMatchObject([{ id: 't1' }, { id: 't2' }]);
-    expect(next.records).toContainEqual(source);
+    const { id: _sourceId, runId: _sourceRun, schemaVersion: _schema, path: _sourcePath, summary: _summary, ...compact } = source;
+    expect([_sourceId, _sourceRun, _schema, _sourcePath]).toEqual([_id, _run, _version, _path]);
+    expect(next.records).toContainEqual(compact);
+    expect(compact.declared?.['summary']).toBe(_summary);
     expect(JSON.parse(planners[3]!).tasks[0].delivered).toEqual([{ taskId: 't1', outputs: ['attack'] }]);
     expect(next.tasks).toEqual([]);
     desktop.dispose();

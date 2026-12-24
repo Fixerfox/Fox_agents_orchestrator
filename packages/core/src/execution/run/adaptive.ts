@@ -6,6 +6,31 @@ export interface PartialReview { task: TeamTask; goal: string }
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
+function arithmetic(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
+  if (task.dependsOn.length || (task.received && task.received !== '[]') || Object.keys(outputs).length !== 1) return;
+  const match = /^(?:calcula\s+)?(-?\d{1,9})\s*([+*×-])\s*(-?\d{1,9})[.?]?$/i.exec(goal.trim());
+  const list = /^suma\s+(-?\d{1,9}(?:,\s+-?\d{1,9}){1,49})$/i.exec(goal.trim());
+  if (task.task.trim() !== goal.trim()) return;
+  if (list) {
+    const values = list[1]!.split(',').map(Number);
+    const total = values.reduce((sum, n) => sum + n, 0);
+    if (exactDelivery(total, outputs, text)) return 'suma de ' + values.length + ' enteros = ' + total;
+    return;
+  }
+  if (!match) return;
+  const a = Number(match[1]), b = Number(match[3]);
+  const value = match[2] === '+' ? a + b : match[2] === '-' ? a - b : a * b;
+  if (exactDelivery(value, outputs, text)) return a + ' ' + match[2] + ' ' + b + ' = ' + value;
+}
+
+function exactDelivery(value: number, outputs: Record<string, unknown>, text: string) {
+  if (!Number.isSafeInteger(value) || (outputs['result'] ?? outputs['resultado']) !== value ||
+      text.split('<handoff>')[0]!.trim() !== String(value)) return;
+  const raw = /^-?\d+\s*<handoff>(.*?)<\/handoff>$/s.exec(text.trim());
+  if (!raw || Object.keys(JSON.parse(raw[1]!)).length !== 1) return;
+  return true;
+}
+
 function product(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
   const match = /(?:^|\s)(\d{1,9})\s*(?:€|euros?)\s+(?:por unidad|cada una)\b/i.exec(goal);
   if (!match || goal.match(/\d+/g)?.length !== 1 || /descuento|recargo|redonde|comisi[oó]n|envío|iva\b|impuestos/i.test(goal)) return;
@@ -67,7 +92,7 @@ export class PartialProof {
     try {
       const out = handoffOf(text)?.['outputs'];
       if (!object(out) || !Object.keys(out).length) return;
-      if (!task.requiredMcp && !this.tool) this.proof = product(task, goal, out, text);
+      if (!task.requiredMcp && !this.tool) this.proof = arithmetic(task, goal, out, text) ?? product(task, goal, out, text);
       else if (!task.dependsOn.length && this.data && (!task.received || task.received === '[]')) {
         const source: unknown = JSON.parse(this.data);
         if (object(source) && Object.keys(source).length === Object.keys(out).length &&

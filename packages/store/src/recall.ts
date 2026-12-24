@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { safeRecollection, type RecallIndex, type Recollection } from '@orquestador/core';
+import { normalMemoryText, safeRecollection, type RecallIndex, type Recollection } from '@orquestador/core';
 import { StoreError } from './errors';
 import type { ProjectPaths } from './paths';
 import { memoryDir } from './project-memory';
@@ -11,15 +11,51 @@ const spec = { kind: 'recuerdos del proyecto', current: 1 };
 type Change = { add: Recollection[] } | { enabled: boolean } | { forget: string } | { clear: true };
 const writes = new Map<string, Promise<unknown>>();
 
-async function read(file: string): Promise<RecallIndex> {
+type Entry = RecallIndex['items'][number];
+
+function subject(r: Recollection) {
+  if (r.kind === 'resource' && r.file) return r.file;
+  if (r.kind !== 'preference' && r.kind !== 'decision') return;
+  const text = r.text.trim().replace(/^(?:prefiero|preferimos|decisi[oó]n)\s+/i, '');
+  if (/https?:\/\//i.test(text)) return;
+  const explicit = /^([^:=]{2,100})\s*[:=]\s*\S/.exec(text);
+  if (explicit) return normalMemoryText(explicit[1]!);
+  if (r.kind !== 'preference') return;
+  const scoped = /^(?:el|la)\s+([\p{L}]+)\s+(?:#[\da-f]+|[\w-]+|"[^"]+") para (.+) de este proyecto[.!]?$/iu.exec(text);
+  if (scoped) return normalMemoryText(scoped[1]! + ' para ' + scoped[2]!);
+  const attribute = /^(?:el|la)\s+([\p{L}]+(?: de [\p{L}]+)*)\s+(?:#[\da-f]+|[\w-]+|"[^"]+")(?: para este proyecto)?[.!]?$/iu.exec(text);
+  return attribute && !/^(?:de|para|con|sin)\b/i.test(attribute[1]!) ? normalMemoryText(attribute[1]!) : undefined;
+}
+
+// Orden del índice, no del reloj. Migración aditiva de índices v1.
+function register(active: Map<string, Entry>, item: Entry, adding = false) {
+  const key = subject(item);
+  if (!key || item.supersededBy) return true;
+  const scope = JSON.stringify([item.kind, item.agentId, key]);
+  const old = active.get(scope);
+  if (adding && old?.text === item.text) return false;
+  if (old) {
+    old.supersededBy = item.id;
+    old.replacementReason = item.file ? 'Nueva entrega de la misma ruta' : 'Nueva declaración del mismo atributo';
+  }
+  item.version ??= (old?.version ?? 0) + 1;
+  active.set(scope, item);
+  return true;
+}
+
+async function read(file: string, active: Map<string, Entry>): Promise<RecallIndex> {
   try {
     const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.size > 4000000) throw new StoreError('invalid', 'Índice de recuerdos no válido.');
     const { data } = await readVersioned<RecallIndex>(file, spec);
     if (typeof data.enabled !== 'boolean' || !Array.isArray(data.items) || data.items.length > 300 ||
-      !data.items.every(r => safeRecollection(r) && typeof r.id === 'string' && typeof r.at === 'string')) {
+      !data.items.every(r => safeRecollection(r) && typeof r.id === 'string' && typeof r.at === 'string' &&
+        (r.version === undefined || (Number.isSafeInteger(r.version) && r.version > 0)) &&
+        (r.supersededBy === undefined || (typeof r.supersededBy === 'string' && !!r.supersededBy &&
+          typeof r.replacementReason === 'string' && r.replacementReason.length <= 120)))) {
       throw new StoreError('corrupt', 'Índice de recuerdos no válido.');
     }
+    for (const item of [...data.items].reverse()) register(active, item);
     return { enabled: data.enabled, items: data.items };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { enabled: true, items: [] };
@@ -31,7 +67,8 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
   const file = path.join(await memoryDir(paths), 'recall.json');
   const pending = writes.get(file) ?? Promise.resolve();
   const next = pending.catch(() => undefined).then(async () => {
-    const index = await read(file);
+    const active = new Map<string, Entry>();
+    const index = await read(file, active);
     if (!change) return index;
     if ('enabled' in change) index.enabled = change.enabled;
     else if ('forget' in change) index.items = index.items.filter(i => i.id !== change.forget);
@@ -39,12 +76,20 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
     else {
       if (!index.enabled || !change.add.length) return index;
       for (const r of change.add.filter(safeRecollection)) {
-        const same = (i: Recollection) => r.agentId === i.agentId && r.kind === i.kind &&
-          (r.file ? r.file === i.file : r.text === i.text);
-        index.items = index.items.filter(i => !same(i));
-        index.items.unshift({ ...r, id: randomUUID(), at: new Date().toISOString() });
+        const { kind, text, file: resource, source, taskId, agentId } = r;
+        const entry: Entry = { kind, text, source, file: resource, taskId, agentId,
+          id: randomUUID(), at: new Date().toISOString() };
+        if (!register(active, entry, true)) continue;
+        if (!entry.version) index.items = index.items.filter(i =>
+          i.agentId !== agentId || i.kind !== kind || i.text !== text || i.file !== resource);
+        index.items.unshift(entry);
       }
-      index.items.length = Math.min(300, index.items.length);
+      let excess = index.items.length - 300;
+      if (excess > 0) index.items = index.items.reverse().filter(item => {
+        if (excess <= 0 || !item.supersededBy) return true;
+        excess--;
+        return false;
+      }).reverse().slice(0, 300);
     }
     await writeVersioned(file, { schemaVersion: 1, ...index }, spec);
     return index;

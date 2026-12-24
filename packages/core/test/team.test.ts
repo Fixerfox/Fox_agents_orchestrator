@@ -302,3 +302,17 @@ it('[R142.1] el historial voluminoso deja espacio para los nuevos resultados', (
   expect(ctx.records.at(-1).declared.outputs.value).toBe('Y'.repeat(4000));
   expect(ctx.previousTasks).toHaveLength(8);
 });
+
+it('[R148.1] [R148.2] detecta repetición no consecutiva y respeta cifras y rutas', () => {
+  const chat = conversation();
+  for (const task of ['Revisa A/1', 'Investiga']) {
+    const tasks = plan(chat, { ...a, task }).tasks;
+    const result = reports(tasks[0]!.id).at(-1)!;
+    result.declared = {};
+    result.supervisor = { status: 'reviewed', alerts: [], messages: [] };
+    chat.messages.push({ by: 'planner', text: task, round: chat.rounds.length });
+    chat.rounds.push({ tasks, records: [result], status: 'succeeded', verification: { status: 'met', detail: '' } });
+  }
+  expect(() => plan(chat, { ...a, task: 'Por favor, revisa A/1' })).toThrow(/Ya se verificó/);
+  for (const task of ['Revisa A/2', 'Revisa a/1', 'No revises A/1']) expect(plan(chat, { ...a, task }).tasks).toHaveLength(1);
+});

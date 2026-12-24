@@ -33,6 +33,28 @@ function account(chat: TeamChat, role: keyof NonNullable<TeamChat['usage']>, usa
 }
 
 /** Al leer se proyecta sobre una copia. En el encargo solo se aplica una vez, al terminar la tanda. */
+function summarize(round: TeamRound): NonNullable<TeamRound['state']> {
+  const state: NonNullable<TeamRound['state']> = {
+    tasks: round.tasks.map(t => t.id), decisions: [], blockers: [], evidence: [],
+  };
+  for (const r of round.records) {
+    if (r.kind === 'artifact' || r.kind === 'validation') state.evidence.push(r.id);
+    if (r.kind === 'issue' || r.status === 'failed') state.blockers.push([r.id, r.summary.slice(0, 120)]);
+    if (r.kind === 'decision') state.decisions.push([r.id, r.summary.slice(0, 120)]);
+    if (r.kind !== 'result') continue;
+    for (const key of ['decisions', 'issues', 'questions']) {
+      const values = r.declared?.[key];
+      if (Array.isArray(values)) for (const value of values) {
+        if (typeof value === 'string') (key === 'decisions' ? state.decisions : state.blockers).push([r.id, value.slice(0, 120)]);
+      }
+    }
+  }
+  state.evidence = state.evidence.slice(-8);
+  state.decisions = state.decisions.slice(-4);
+  state.blockers = state.blockers.slice(-4);
+  return state;
+}
+
 function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
   round.records = recordsOf(events);
   round.media = events.filter((e): e is Extract<RunEvent, { type: 'file.produced' | 'tool.media' }> => e.type === 'file.produced' || e.type === 'tool.media');
@@ -110,6 +132,26 @@ export class TeamSession {
     const text = redactString(goal);
     messages.push({ by: 'user', text });
     this.chat = { schemaVersion: 1, id, contexts, goal: text, limits, messages, rounds, turnStart: rounds.length, status: 'planning', tokens: 0 };
+    if (previous && previous.status !== 'completed') {
+      const start = previous.turnStart ?? 0;
+      let verified = -1;
+      for (let i = start; i < rounds.length; i++) {
+        const round = rounds[i]!;
+        if (round.status === 'succeeded' && round.verification?.status === 'met' &&
+            !round.verification.forPerson && round.tasks.length > 0 &&
+            round.tasks.every(t => round.records.some(e => e.taskId === t.id && e.kind === 'result' && e.status === 'succeeded'))) {
+          verified = i;
+        } else round.excludedFromReuse = true;
+      }
+      const pending = rounds.slice(Math.max(start, verified + 1));
+      this.chat.checkpoint = {
+        goal: previous.goal, verifiedRound: verified < 0 ? null : verified,
+        tasks: rounds[verified]?.tasks.map(t => t.id) ?? [],
+        pending: pending.flatMap(r => r.tasks.map(t => t.id)),
+        inspectBeforeRetry: pending.flatMap(r => r.records.filter(e => e.kind === 'artifact' || e.kind === 'action')
+          .map((e): [string, string, string] => [e.taskId, e.id, e.summary.slice(0, 120)])).slice(-8),
+      };
+    }
     const history = structuredClone(previous?.usageHistory ?? []);
     if (previous?.usage) history.push({ through: this.messageStart - 1, tokens: previous.tokens, usage: structuredClone(previous.usage) });
     if (history.length) this.chat.usageHistory = history;
@@ -249,6 +291,8 @@ export class TeamSession {
           round.verification = { status: 'unmet', detail: round.reason };
         }
       }
+      // plan() y block() guardan el estado antes de continuar.
+      round.state = summarize(round);
       if (round.status !== 'succeeded' || round.verification?.status === 'unmet') {
         if (recoveryFor(chat)) return this.plan();
         const reason = round.verification?.detail || round.reason || 'Consulta la ejecución antes de continuar.';

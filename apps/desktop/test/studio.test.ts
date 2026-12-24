@@ -25,8 +25,9 @@ beforeEach(async () => {
     codexQuery: async function* ({ prompt }) {
       plannerInputs.push(String(prompt));
       const input = JSON.parse(String(prompt));
+      const result = input.records.find((r: { kind: string }) => r.kind === 'result');
       const decision = !gate ? { action: 'ask', message: 'Codex · ' + input.context }
-        : input.tasks.length ? { action: 'finish', message: 'Recibido ' + input.records.find((r: { kind: string }) => r.kind === 'result')?.summary }
+        : input.tasks.length ? { action: 'finish', message: 'Recibido ' + (result?.summary ?? result?.declared?.summary) }
         : { action: 'work', message: 'Diseñar', tasks: [{ agentId: 'arte', task: 'Dibuja' }] };
       yield { type: 'result', subtype: 'success', result: JSON.stringify(decision) };
     },

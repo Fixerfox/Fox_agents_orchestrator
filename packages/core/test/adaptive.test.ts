@@ -48,3 +48,18 @@ it('[R134.2] conserva la segunda revisión ante cambios, errores y datos omitido
     expect(!!p.result()).toBe(pass);
   }
 });
+
+it('[R146.1] [R146.2] exige concordancia exacta y un encargo acotado', () => {
+  for (const [goal, value, pass] of [['Calcula 3 + 4', 7, true], ['3 * 4', 12, true], ['3 - 4', -1, true],
+    ['Suma 4, 5, -1', 8, true], ['Suma 3,5', 8, false],
+    ['3 + 4', 8, false], ['3 + 4 y guarda', 7, false], ['999999999 * 999999999', 1, false]] as const) {
+    const p = start({}, goal);
+    p.reviewed(value + ' <handoff>{"outputs":{"resultado":' + value + '}}</handoff>');
+    expect(Boolean(p.result())).toBe(pass);
+  }
+  for (const extra of [{ difficulty: 'complex' as const }, { received: '[{}]' }]) {
+    const p = start(extra, '2 + 2');
+    p.reviewed('4 <handoff>{"outputs":{"result":4}}</handoff>');
+    expect(p.result()).toBeUndefined();
+  }
+});

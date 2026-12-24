@@ -10,9 +10,9 @@ function summary({ chat, pending }: StudioView) {
   if (!chat) return { status: 'idle' };
   return {
     id: chat.id, status: chat.status, tokens: chat.tokens, ...(chat.usage ? { usage: chat.usage } : {}), limits: chat.limits, turnStart: chat.turnStart ?? 0,
-    message: chat.messages.at(-1), pending: pending ?? [],
-    rounds: chat.rounds.map(({ runId, status, verification, reason, unavailableModels, guidance, closedTasks, activity, tasks, records }) => ({
-      runId, status, verification, reason, unavailableModels, guidance, closedTasks, recordCount: records.length,
+    checkpoint: chat.checkpoint, message: chat.messages.at(-1), pending: pending ?? [],
+    rounds: chat.rounds.map(({ runId, state, status, verification, reason, unavailableModels, guidance, closedTasks, activity, tasks, records }) => ({
+      runId, state, status, verification, reason, unavailableModels, guidance, closedTasks, recordCount: records.length,
       tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, profile }) =>
         ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, stage: activity?.[id]?.stage, model: profile?.model })),
     })),

@@ -53,3 +53,23 @@ it('[R142.2] duplicados y recuerdos demasiado largos no desplazan información �
   const context = recallFor([...Array(7).fill(item), brief, brief], 'Inventario', undefined, 280);
   expect(context.split(brief.text)).toHaveLength(2);
 });
+
+it('[R144.1] [R144.2] [R143.2] prioriza lo literal y recupera equivalencias vigentes del ámbito', () => {
+  const items: Recollection[] = ['Bug viejo', 'Bug privado', 'Bug nuevo', 'Fallo local'].map(text => ({ kind: 'result', text, source: 'r' }));
+  items[0]!.supersededBy = 'v2';
+  items[1]!.agentId = 'otro';
+  const context = recallFor(items, 'Fallo');
+  expect(context).toContain('Bug nuevo');
+  expect(context.indexOf('Fallo local')).toBeLessThan(context.indexOf('Bug nuevo'));
+  expect(context).not.toMatch(/viejo|privado/);
+  expect(recallFor(items, 'avería', undefined, 10)).toBe('');
+});
+
+it('[R144.2] enlaza la decisión de la misma tarea sin cruzar ejecuciones ni agentes', () => {
+  const origin = { taskId: 't1', agentId: 'a', source: 'run' };
+  const decision = { ...origin, kind: 'decision' as const, text: 'Elegimos cobre' };
+  const context = recallFor([{ ...origin, kind: 'resource', file: 'motor.obj', text: 'Pieza' },
+    decision, { ...decision, source: 'otro', text: 'Plata' }, { ...decision, agentId: 'b', text: 'Zinc' }], 'motor', 'a');
+  expect(context).toContain('Elegimos cobre');
+  expect(context).not.toMatch(/Plata|Zinc/);
+});

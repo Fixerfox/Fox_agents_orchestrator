@@ -16,6 +16,12 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [148](148-progreso-equivalente.md) | Progreso entre tandas | M23 | Implementada |
+| [147](147-checkpoint-equipo.md) | Recuperación del equipo | M23 | Implementada |
+| [146](146-revision-riesgo.md) | Supervisión según riesgo | M23 | Implementada |
+| [145](145-estado-equipo.md) | Estado compartido del equipo | M23 | Implementada |
+| [144](144-recuperacion-conceptual.md) | Recuperación por conceptos | M23 | Implementada |
+| [143](143-memoria-versionada.md) | Memoria versionada del proyecto | M23 | Implementada |
 | [142](142-progreso-contexto.md) | Progreso y recuperación de contexto | M23 | Implementada |
 | [141](141-ponytail.md) | Ponytail y cierre comprobado | M23 | Implementada |
 | [140](140-contexto-equipo.md) | Contexto de equipo | M23 | Implementada |

@@ -384,3 +384,34 @@ it('[R142.3] reutiliza el dictamen sin lanzar de nuevo al especialista', async (
   expect(JSON.parse(inputs[2]!).repair).toContain('Ya se verificó t1');
   expect(session.chat.tokens).toBe(30);
 });
+
+it('[R145.1] [R145.2] [R147.1] [R147.2] conserva el estado y separa los efectos sin verificar', async () => {
+  const { ports, inputs, startTeam } = fixture(work, finish, answer);
+  const subscribe = ports.runs.subscribe;
+  ports.runs.subscribe = async (...args) => {
+    const [id] = args;
+    const response = await subscribe(...args);
+    response.backlog.splice(2, 0, { type: 'supervisor.verified', met: true, detail: 'OK', seq: 3, runId: id, ts: '' });
+    return response;
+  };
+  const initial = new TeamSession(ports, 'chat', 'Analiza', limits);
+  initial.start();
+  await vi.waitFor(() => expect(initial.chat.status).toBe('completed'));
+  expect(JSON.parse(inputs[1]!).verifications[0].state.tasks).toEqual(['t1']);
+  const saved = (await initial.view()).chat;
+  saved.status = 'blocked';
+  const valid = saved.rounds[0]!;
+  saved.rounds.push({ status: 'running', tasks: [{ ...valid.tasks[0]!, id: 't2' }],
+    records: [{ ...valid.records[0]!, taskId: 't2', kind: 'artifact', summary: 'parcial' }] });
+  saved.rounds.push({ status: 'succeeded', tasks: [{ ...valid.tasks[0]!, id: 't3' }],
+    verification: { status: 'unverified', detail: 'Sin evaluar' }, records: [] });
+
+  const next = new TeamSession(ports, 'chat', 'Continúa', limits, [], saved);
+  next.start();
+  await vi.waitFor(() => expect(next.chat.status).toBe('completed'));
+  const input = JSON.parse(inputs[2]!);
+  expect(input.checkpoint).toMatchObject({ verifiedRound: 0, tasks: ['t1'], pending: ['t2', 't3'] });
+  expect(input.checkpoint.inspectBeforeRetry[0][2]).toBe('parcial');
+  expect(input.previousTasks.map((t: { id: string }) => t.id)).toEqual(['t1']);
+  expect(startTeam).toHaveBeenCalledTimes(1);
+});

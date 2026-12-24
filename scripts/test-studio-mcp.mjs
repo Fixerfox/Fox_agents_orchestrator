@@ -322,6 +322,13 @@ async function codexCheck(complex = false) {
     const second = await ask(question);
     assert.notEqual(second.id, first.id);
     assert.ok(second.message.text.toLowerCase().includes(color));
+    const next = '#' + randomBytes(3).toString('hex');
+    await ask('Prefiero el color ' + next + ' para los títulos de este proyecto. Sustituye la preferencia anterior. Responde solo entendido.');
+    const current = (await call('project_recall')).items.find(i => i.text.includes(next));
+    assert.equal(current?.version, 2);
+    assert.ok((await ask(question)).message.text.toLowerCase().includes(next));
+    await call('call_api', { method: 'studio', payload: { action: 'recall', forget: current.id } });
+    assert.match((await ask(question)).message.text, /DESCONOCIDO/i);
     const removed = await call('call_api', { method: 'studio', payload: { action: 'recall', forget: saved.id } });
     assert.equal(removed.ok, true);
     assert.equal((await call('project_recall')).items.length, 0);
