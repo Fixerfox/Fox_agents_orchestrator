@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [137](137-consultas-compactas.md) | Consultas agrupadas y contexto compacto | M23 | Implementada |
 | [136](136-eficiencia-chat.md) | Eficiencia del equipo y de Codex | M23 | Implementada |
 | [135](135-presupuesto-opcional.md) | Presupuesto opcional en el chat | M23 | Implementada |
 | [134](134-supervision-adaptativa.md) | Supervisión adaptativa y continuidad de Codex | M23 | Implementada |

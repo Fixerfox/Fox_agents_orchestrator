@@ -5,7 +5,7 @@ import { isSensitivePath } from './assistant-read';
 import type { ClaudeQueryOptions } from './sdk-types';
 
 const descriptions = {
-  Read: 'Leer texto {file_path, find?: literal para filtrar líneas, offset?: caracteres desde 0, limit?: hasta 16000, por defecto 3500}. Para varias fuentes usa UNA llamada {files:[{file_path, find?, offset?, limit?}, ...]} hasta 12 archivos y 24000 caracteres totales. Usa find para localizar fragmentos. Reutiliza páginas sin cambios o pide refresh:true para repetir el texto. ',
+  Read: 'Leer texto {file_path, find?: literal o lista de hasta 12 literales alternativos para filtrar líneas en una pasada, offset?: caracteres desde 0, limit?: hasta 16000, por defecto 3500}. Para varias fuentes usa UNA llamada {files:[{file_path, find?, offset?, limit?}, ...]} hasta 12 archivos y 24000 caracteres totales. Usa find para localizar fragmentos. Reutiliza páginas sin cambios o pide refresh:true para repetir el texto. ',
   Glob: 'Listar una carpeta {path, find?: parte del nombre, offset?: caracteres}, sin recursión. Usa "." para la raíz.',
   Write: 'Crear o sustituir un archivo de texto {file_path, content}.',
   AskUserQuestion: 'Preguntar {questions:[{question,header,options:[{label,description}],multiSelect:false}]}.',
@@ -37,7 +37,17 @@ export function readPage(text: string, args: Record<string, unknown>) {
   const offset = Math.max(0, Math.floor(Number(args['offset']) || 0));
   const size = Math.min(16000, Math.max(1, Math.floor(Number(args['limit']) || 3500)));
   const find = typeof args['find'] === 'string' ? args['find'].trim().toLowerCase() : '';
-  const content = find ? text.split('\n').filter(line => line.toLowerCase().includes(find)).join('\n') : text;
+  const list = args['find'];
+  const filters = find ? [find] : [];
+  if (Array.isArray(list)) {
+    if (!list.length || list.length > 12 || list.some(v => typeof v !== 'string' || !v.trim() || v.length > 512))
+      throw new Error('Indica de 1 a 12 literales no vacíos de hasta 512 caracteres.');
+    for (const value of list) filters.push(value.trim().toLowerCase());
+  }
+  const content = filters.length ? text.split('\n').filter(line => {
+    const lower = line.toLowerCase();
+    return filters.some(term => lower.includes(term));
+  }).join('\n') : text;
   const end = offset + size;
   return content.slice(offset, end) + (end < content.length ? '\n[Continúa con los mismos filtros y offset=' + end + ']' : '');
 }
