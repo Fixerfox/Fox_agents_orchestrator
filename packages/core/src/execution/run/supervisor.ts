@@ -1,6 +1,8 @@
+import { actionsOf, pushAction, type StepTrail } from './supervisor-trail';
+import { PartialProof, type PartialReview } from './adaptive';
 import { clipMiddle, redactString, stops, type AiReviewMode, type CheckResult, type Id, type Payload, type Severity, type StopAt } from '../../shared';
 import type { EvidenceSource } from '../checks-port';
-import { usageFields, type ConfirmVerdict, type Decider, type PartialReason, type ReviewEvidence, type RunVerification, type SupervisorReview, type SupervisorVerdict, type VerifyFinding } from '../adapter';
+import { usageFields, type ConfirmVerdict, type Decider, type ReviewEvidence, type RunVerification, type SupervisorReview, type SupervisorVerdict } from '../adapter';
 import { alertEvidence, claimsOf, confirmedVerdict, noteText, outOfScopeLevel, questionText } from './supervisor-confirm';
 import { pathKey } from '../replay';
 import type { EventBody, RunEvent } from '../events';
@@ -20,37 +22,7 @@ const CONFIRM_MS = 120_000;
 /** Notas de pasos anteriores que ve la revisión [R110.11]. */
 const PREVIOUS_NOTES = 12;
 const PREVIOUS_CHARS = 400;
-/** Acciones que ve la revisión: las primeras y las últimas [R63.1]. */
-const HEAD_ACTIONS = 10, TAIL_ACTIONS = 30;
 const ACTION_CHARS = 160;
-
-/** Lo que el Supervisor sabe de un paso mientras trabaja. */
-interface StepTrail {
-  nodeId: Id;
-  path: readonly Id[];
-  agentId?: Id;
-  input: Payload;
-  task?: string;
-  /** Primeras acciones, últimas y cuántas se omitieron entre ambas [R63.1]. */
-  head: string[];
-  tail: string[];
-  omitted: number;
-  files: Set<string>;
-  /** Archivos que pueden ser de otro paso: no cuentan a favor ni en contra [R107.6]. */
-  uncertain: Set<string>;
-  /** Cómo cambió cada archivo, para la evidencia [R75.7]. */
-  changes: Map<string, { change?: 'created' | 'modified'; via?: string }>;
-  /** Archivos que cambió un comando o un MCP: su diff no está entero [R110.1]. */
-  partial: Map<string, PartialReason>;
-  /** Trabajó en el espacio aislado de su rama [R110.10]. */
-  isolated?: boolean;
-  /** Herramientas que fallaron y sus últimos mensajes [R75.7]. */
-  toolErrors: { count: number; last: string[] };
-  checks: CheckResult[];
-  verification?: { met: boolean; findings: VerifyFinding[] };
-  /** Ya se revisó antes de cerrarse [R62.1]. */
-  checked?: boolean;
-}
 
 /** Tope del diff que ve la revisión [R75.7][R107.10]. */
 export const EVIDENCE_DIFF_CHARS = 24_000;
@@ -71,7 +43,10 @@ export interface CheckMode {
   priority?: readonly string[];
 }
 
+
+
 export interface SupervisorDeps {
+  partialReview?: PartialReview;
   sanitize(text: string): string;
   emitter: RunEmitter;
   decider: Decider;
@@ -110,19 +85,8 @@ export interface SupervisorDeps {
   falseAlarms?(agentId?: Id): Promise<string[]>;
 }
 
-function pushAction(trail: StepTrail, text: string): void {
-  if (trail.head.length < HEAD_ACTIONS) return void trail.head.push(text);
-  trail.tail.push(text);
-  if (trail.tail.length > TAIL_ACTIONS) {
-    trail.tail.shift();
-    trail.omitted++;
-  }
-}
-
 /** Por qué falló una revisión, en una línea; el emisor tapa los secretos [R107.13]. */
 const reasonOf = (err: unknown): string => (err instanceof Error && err.message === TIMED_OUT ? 'la revisión no respondió a tiempo.' : (err instanceof Error ? err.message : String(err)).split('\n')[0]!.slice(0, 300));
-
-const actionsOf = (t: StepTrail): string[] => [...t.head, ...(t.omitted > 0 ? [`… (${t.omitted} acciones omitidas) …`] : []), ...t.tail];
 
 /** Vigila una ejecución: reglas, revisión con IA y memoria [R60.1][R60.12][R60.18]. */
 export class Supervisor {
@@ -153,10 +117,14 @@ export class Supervisor {
   /** Notas de los pasos ya revisados, para los siguientes [R110.11]. */
   private readonly notes: string[] = [];
 
-  constructor(private readonly d: SupervisorDeps) {}
+  private readonly proof?: PartialProof;
+  constructor(private readonly d: SupervisorDeps) {
+    if (d.partialReview) this.proof = new PartialProof(d.partialReview);
+  }
 
   /** Escucha cada evento; un fallo aquí nunca llega a la ejecución [R60.3]. */
   observe(e: RunEvent): void {
+    this.proof?.observe(e);
     if (e.type.startsWith('supervisor.')) return;
     try {
       if (e.type === 'run.started') this.started();
@@ -344,6 +312,8 @@ export class Supervisor {
       });
       const { verdict: final, confirmed } = await this.confirmed(trail, verdict, how.dir, output);
       const severity = this.reviewed(trail, final, confirmed);
+      if (final.ok && severity === 'none' && !final.unverified?.length && !final.problems?.length && confirmed === undefined && !output.files.length && !how.coordinator)
+        this.proof?.reviewed(output.text);
       if (final.ok && !(trail.verification && !trail.verification.met && severity === 'high')) return undefined;
       return stops(severity, this.d.stopAt?.() ?? 'high') ? questionText(final, confirmed) : undefined;
     } catch (err) {
@@ -406,6 +376,11 @@ export class Supervisor {
       return `${REQUIREMENTS_UNMET}: ${missing}`;
     }
     if (!decider.verifyRun || !review()) return undefined;
+    const proof = this.proof?.result();
+    if (proof && this.results.length === 1 && this.reviews.length === 1 && !checks.length && !deliverable && !correction) {
+      this.d.emitter.emit({ type: 'supervisor.verified', met: true, detail: 'Revisión del paso y comprobación local de la entrega parcial (' + proof + ').' });
+      return undefined;
+    }
     try {
       const evidence = await this.fileEvidence(signal);
       const falseAlarms = (await this.d.falseAlarms?.().catch(() => [])) ?? [];

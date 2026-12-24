@@ -62,6 +62,7 @@ export interface ClaudeQueryOptions {
   env?: Record<string, string | undefined>;
   settingSources?: string[];
   persistSession?: boolean;
+  compactRead?: boolean;
   /** Sesión que se continúa [R109.5]. */
   resume?: string;
   mcpServers?: Record<string, SdkMcpServer>;

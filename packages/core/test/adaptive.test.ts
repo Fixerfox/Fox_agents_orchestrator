@@ -1,0 +1,46 @@
+import { expect, it } from 'vitest';
+import { PartialProof } from '../src/execution/run/adaptive';
+import type { TeamTask } from '../src/execution/team';
+
+const event = { nodeId: 't1', runId: 'r', seq: 1, ts: '' };
+const received = JSON.stringify([{ taskId: 'source', declared: { outputs: { unidades: 37 } } }]);
+function start(extra: Partial<TeamTask> = {}, goal = 'Calcula a 7 € por unidad') {
+  const proof = new PartialProof({ goal, task: { id: 't1', depth: 0, agentId: 'a', task: goal, dependsOn: [],
+    profile: { id: 'a', name: 'A', description: '', permission: 'readonly', skills: [] }, ...extra } });
+  proof.observe({ ...event, type: 'agent.request', agentId: 'a', input: { text: '', files: [] }, attempt: 1 });
+  return proof;
+}
+
+it('[R134.2] solo reutiliza una revisión si el importe cuadra con el registro y la tarifa del usuario', () => {
+  const valid = '259 € <handoff>{"outputs":{"total":259}}</handoff>';
+  const p = start({ received, dependsOn: ['source'] });
+  p.reviewed(valid);
+  expect(p.result()).toContain('259');
+  p.observe({ ...event, type: 'file.produced', path: 'datos' });
+  expect(p.result()).toBeUndefined();
+  for (const [proof, text] of [
+    [start({ received }), valid.replaceAll('259','258')],
+    [start({ received }), valid.replace('259','99')],
+    [start({ received }, '7 € por unidad con descuento'), valid],
+    [start({ received, difficulty: 'complex' }), valid],
+    [start({ received: '[]' }), valid],
+  ] as const) {
+    proof.reviewed(text);
+    expect(proof.result()).toBeUndefined();
+  }
+});
+
+it('[R134.2] conserva la segunda revisión ante cambios, errores y datos omitidos o alterados', () => {
+  for (const [name, ok, output, pass] of [
+    ['get_stock', true, '{"a":1}', true], ['set_stock', true, '{"a":1}', false],
+    ['get_stock', false, '{"a":1}', false], ['get_stock', true, '{"a":2}', false],
+    ['get_stock', true, '{"a":1,"b":2}', false], ['get_stock', true, 'texto', false],
+  ] as const) {
+    const p = start({ requiredMcp: 'stock' });
+    const tool = 'mcp__stock__' + name;
+    p.observe({ ...event, type: 'tool.called', tool, input: {} });
+    p.observe({ ...event, type: 'tool.result', tool, ok, output });
+    p.reviewed('<handoff>{"outputs":{"a":1}}</handoff>');
+    expect(!!p.result()).toBe(pass);
+  }
+});

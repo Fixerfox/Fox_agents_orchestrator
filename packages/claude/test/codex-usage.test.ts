@@ -66,3 +66,24 @@ it.each([2, 3])('[R129.1] [R129.2] [R129.4] uso acumulado de un hilo con MCP has
   }
   expect(tool).toHaveBeenCalledTimes(4);
 });
+
+it('[R134.3] [R134.4] reanuda el hilo real y solo cobra el incremento, con instrucciones breves de consulta', async () => {
+  const query = createCodexQuery(async (config, _, resume) => {
+    expect(resume).toBe('thread');
+    expect(config.config?.['features']).toMatchObject({ goals: false, computer_use: false, plugins: false });
+    expect(await readFile(String(config.config?.['model_instructions_file']), 'utf8')).toContain('action/value');
+    return { id: 'thread', async run() {
+      return { finalResponse: '{"action":"finish","value":"ok"}', usage: {
+        input_tokens: 300, cache_write_input_tokens: 0, cached_input_tokens: 115, output_tokens: 20, reasoning_output_tokens: 0,
+      } };
+    } };
+  });
+  const mapper = new MessageMapper(undefined);
+  mapper.codexCumulative = mapper.resumed = true;
+  mapper.previous = { inputTokens: 140, outputTokens: 12, cachedTokens: 35, turns: 2 };
+  const events = [];
+  for await (const m of query({ prompt: 'Revisa', options: { resume: 'thread', persistSession: true, compactRead: true, tools: ['Read'] } }))
+    events.push(...mapper.map(m));
+  expect(events).toContainEqual({ type: 'session', sessionId: 'thread', resumed: true });
+  expect(events).toContainEqual(expect.objectContaining({ type: 'usage', inputTokens: 160, outputTokens: 8, cachedTokens: 80, turns: 1 }));
+});

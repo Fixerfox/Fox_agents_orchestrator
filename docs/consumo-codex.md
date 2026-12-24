@@ -56,3 +56,21 @@ node scripts/test-supervisor-codex.mjs --real
 ```
 
 Para comparar versiones, usa el mismo guion de prueba en ambas compilaciones y guarda los resultados de cada ejecución por separado. El desglose de la referencia se obtuvo observando los contadores numéricos de cada turno del SDK en una copia de prueba de la compilación anterior. Esa instrumentación no forma parte del ejecutable.
+
+## Segunda comparación con supervisión adaptativa (SPEC-134)
+
+El 24 de diciembre se repitió `node scripts/test-studio-mcp.mjs --inventory` en Windows con Codex y la misma tarifa de 7 euros. El servidor genera un identificador de lote distinto en cada prueba.
+
+| Ejecución | Coordinación | Agentes | Supervisor | Total | Lectura de caché | Total sin lectura de caché |
+|---|---:|---:|---:|---:|---:|---:|
+| Referencia 03728c0 | 27.517 | 34.731 | 31.808 | 94.056 | 38.628 | 55.428 |
+| Primera iteración | 27.544 | 24.593 | 24.483 | 76.620 | 27.282 | 49.338 |
+| Segunda iteración | 22.072 | 19.078 | 13.405 | 54.555 | 6.263 | 48.292 |
+
+La reducción frente a la referencia de ese día fue del 42,0 % bruto y del 12,9 % si se excluye la caché leída. Una muestra por versión no permite estimar el ahorro en dinero. En todos los casos Consulta conservó el lote, Facturación recibió solo 37 unidades y devolvió 259 €. Ambos pasos fueron revisados y ambas tandas cumplieron sin alertas.
+
+La primera versión cotejó la respuesta MCP completa con los campos entregados. La segunda admite también la dependencia de la que procede la única cantidad para la multiplicación. El evento de verificación describe la prueba. Si faltan campos, hay errores, intervenciones, archivos o varias tareas se conserva la verificación adicional. Sigue siendo necesaria la revisión del paso, ya que el cotejo de datos no demuestra por sí solo que se haya cumplido el encargo.
+
+El adaptador evita exponer herramientas nativas ajenas al protocolo de la aplicación. Usa un perfil breve de consulta para agentes de solo lectura cuando el encargo excluye los archivos. El hilo puede continuar al corregir un mismo paso según SPEC-109. La aplicación descuenta el uso acumulado anterior de ese hilo. El caso de inventario no comparte conversaciones entre especialistas ni atribuye a esa reutilización el ahorro medido. Las expresiones sencillas como `37 × 7` en un chat nuevo se calculan localmente sin modelo.
+
+En una prueba independiente con el SDK, el primer turno devolvió 259 con 4.812 tokens de entrada y 5 de salida. Al reanudar por identificador y pedir sumar uno sin repetir los operandos devolvió 260. El acumulado fue 9.648 de entrada y 10 de salida, de modo que la segunda intervención añadió 4.836 de entrada (4.809 leídos de caché) y 5 de salida.

@@ -328,3 +328,11 @@ it('[R132.6] ante un rechazo del modelo cambia a la ficha y conserva el diagnós
   expect(startTeam.mock.calls.map(c => c[0].nodes[1]?.model)).toEqual(['gpt-5.4-mini', undefined]);
   expect(chat.chat.rounds[1]!.tasks[0]!.profile?.model).toBe('codex-default');
 });
+
+it('[R134.1] resuelve expresiones cerradas sin inferir intenciones ni ejecutar texto', async () => {
+  const { exactArithmetic } = await import('../src/team-session');
+  expect(exactArithmetic('¿Cuánto es 37 × 7?')).toBe('37 × 7 = 259');
+  expect(exactArithmetic('18 / 3')).toBe('18 / 3 = 6');
+  for (const input of ['4/0','4/3','3*2 y guarda','Consulta 3*2','3**5','999999999999999*20'])
+    expect(exactArithmetic(input)).toBeUndefined();
+});

@@ -53,6 +53,7 @@ export class MessageMapper {
 
   /** Se continúa una sesión anterior: el evento `session` lo dice [R109.4]. */
   resumed = false;
+  codexCumulative = false;
   /** Lo que el SDK ya dio de la sesión que se continúa [R109.23]. */
   previous: ReportedUsage | undefined;
   /** Entrada de cada llamada de esta tanda, una vez por mensaje [R109.23]. */
@@ -116,14 +117,16 @@ export class MessageMapper {
    */
   private usage(msg: SdkMessage): AgentStreamEvent {
     const ev = usageEvent(msg, this.lastContext) as Extract<AgentStreamEvent, { type: 'usage' }>;
+    // Codex informa del acumulado, una cota conservadora para el límite de contexto de R109.6.
+    if (this.codexCumulative && !ev.lastContextTokens) ev.lastContextTokens = ev.inputTokens;
     const p = this.previous;
     // Sin restar, el evento ya es el total tal como lo dio el SDK.
-    if (!p || !cumulative(ev.inputTokens, p.inputTokens, [...this.calls.values()].reduce((a, b) => a + b, 0))) return ev;
+    if (!p || !this.codexCumulative && !cumulative(ev.inputTokens, p.inputTokens, [...this.calls.values()].reduce((a, b) => a + b, 0))) return ev;
     const reported = reportedOf(ev);
     const minus = (a: number | undefined, b: number | undefined) => Math.max(0, (a ?? 0) - (b ?? 0));
     const cached = minus(ev.cachedTokens, p.cachedTokens);
     const written = minus(ev.cacheWriteTokens, p.cacheWriteTokens);
-    const turns = minus(ev.turns, p.turns);
+    const turns = minus(ev.turns, this.codexCumulative ? 0 : p.turns);
     return {
       type: 'usage',
       reported,

@@ -180,6 +180,8 @@ export class ProviderAdapter implements AgentAdapter {
           claudeCode: true,
           projectTrusted: (await this.env.projectConfigTrusted?.(folder ?? this.env.projectRoot)) ?? true,
         }),
+        ...(settings.engine === 'codex' && level === 'readonly' && !request.input.files.length &&
+          /\bno (?:uses|utilices) archivos\b/i.test(request.input.text) ? { compactRead: true } : {}),
         ...(settings.engine === 'codex' && agent.reasoning ? { reasoning: agent.reasoning } : {}),
         ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
         // El prompt de Claude Code, con lo del agente al final [R50.1].
@@ -203,6 +205,7 @@ export class ProviderAdapter implements AgentAdapter {
       // Continuar la sesión: solo el mensaje nuevo; si el SDK no la encuentra, se empieza de cero con todo [R109.5][R109.7].
       const resume = request.resume;
       mapper.resumed = resume !== undefined;
+      mapper.codexCumulative = settings.engine === 'codex';
       mapper.previous = resume?.reported;
       let started = false;
       const stream = (r: typeof resume) => this.query({ prompt: r ? r.message : fullPrompt, options: r ? { ...options, resume: r.sessionId } : options });
