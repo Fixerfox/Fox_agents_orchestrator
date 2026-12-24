@@ -1,10 +1,11 @@
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { isSensitivePath } from './assistant-read';
 import type { ClaudeQueryOptions } from './sdk-types';
 
 const descriptions = {
-  Read: 'Leer texto {file_path, find?: literal para filtrar líneas, offset?: caracteres desde 0, limit?: hasta 16000, por defecto 3500}. Para varias fuentes usa UNA llamada {files:[{file_path, find?, offset?, limit?}, ...]} hasta 12 archivos y 24000 caracteres totales. Usa find para localizar fragmentos. ',
+  Read: 'Leer texto {file_path, find?: literal para filtrar líneas, offset?: caracteres desde 0, limit?: hasta 16000, por defecto 3500}. Para varias fuentes usa UNA llamada {files:[{file_path, find?, offset?, limit?}, ...]} hasta 12 archivos y 24000 caracteres totales. Usa find para localizar fragmentos. Reutiliza páginas sin cambios o pide refresh:true para repetir el texto. ',
   Glob: 'Listar una carpeta {path, find?: parte del nombre, offset?: caracteres}, sin recursión. Usa "." para la raíz.',
   Write: 'Crear o sustituir un archivo de texto {file_path, content}.',
   AskUserQuestion: 'Preguntar {questions:[{question,header,options:[{label,description}],multiSelect:false}]}.',
@@ -41,7 +42,7 @@ export function readPage(text: string, args: Record<string, unknown>) {
   return content.slice(offset, end) + (end < content.length ? '\n[Continúa con los mismos filtros y offset=' + end + ']' : '');
 }
 
-export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string): Promise<string> {
+export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string, seenPages?: Map<string, string>): Promise<string> {
   if (!options.cwd || !localTools(options).some(t => t.name === action)) throw new Error('Herramienta no disponible.');
   const signal = options.abortController?.signal;
   if (action === 'Read' && args['files'] !== undefined) {
@@ -59,7 +60,7 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
       }
       const limit = Math.max(1, Math.min(remaining - 80, Number(item.limit) || 3500));
       try {
-        const page = await runLocal(options, 'Read', { ...item, limit }, id + '-' + index);
+        const page = await runLocal(options, 'Read', { ...item, limit }, id + '-' + index, seenPages);
         remaining -= page.length;
         pages.push({ file: item.file_path, page });
       } catch {
@@ -82,7 +83,13 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
   if (action === 'Glob') return readPage((await readdir(target, { withFileTypes: true })).filter(e => !blocked(e.name) && !e.isSymbolicLink()).map(e => e.name + (e.isDirectory() ? '/' : '')).sort().join('\n'), args);
   if (action === 'Read') {
     if ((await lstat(target)).size > 8_000_000) throw new Error('Archivo demasiado grande.');
-    return readPage(await readFile(target, 'utf8'), args);
+    const page = readPage(await readFile(target, 'utf8'), args);
+    if (!seenPages || page.length < 512) return page;
+    const key = JSON.stringify([target, args['find'], args['offset'], args['limit']]);
+    const hash = createHash('sha256').update(page).digest('hex');
+    if (!args['refresh'] && seenPages.get(key) === hash) return 'Página sin cambios en este hilo. Reutiliza la lectura anterior o pide refresh:true.';
+    seenPages.set(key, hash);
+    return page;
   }
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, args['content'] as string, 'utf8');

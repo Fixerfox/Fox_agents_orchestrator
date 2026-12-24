@@ -24,7 +24,7 @@ export function splitNote(text: string): { text: string; note?: string } {
   fenced = false;
   for (let i = start + 1; i < lines.length; i++) {
     if (FENCE.test(lines[i]!)) fenced = !fenced;
-    if (!fenced && ANY_HEADING.test(lines[i]!)) {
+    if (!fenced && (ANY_HEADING.test(lines[i]!) || /^\s*<handoff>/.test(lines[i]!))) {
       end = i;
       break;
     }

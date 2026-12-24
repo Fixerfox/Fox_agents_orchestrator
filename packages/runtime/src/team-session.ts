@@ -139,7 +139,7 @@ export class TeamSession {
 
   start() { void this.plan().catch(e => this.block(e)); }
 
-  private async plan(): Promise<void> {
+  private async plan(repair?: string): Promise<void> {
     const chat = this.chat;
     chat.status = 'planning';
     await this.persist();
@@ -155,13 +155,22 @@ export class TeamSession {
     this.catalog = JSON.stringify(agents);
     this.abort.signal.throwIfAborted();
     const revision = chat.messages.length;
-    const response = await this.ports.decide(plannerInput(chat, agents, context), this.abort.signal);
+    const input = plannerInput(chat, agents, context);
+    const response = await this.ports.decide(repair ? JSON.stringify({ ...JSON.parse(input), repair }) : input, this.abort.signal);
     this.abort.signal.throwIfAborted();
     if (response.usage) account(chat, 'planner', response.usage);
     else chat.tokens += response.tokens;
     // Se contabiliza la consulta, pero una indicación posterior invalida incluso una respuesta final.
     if (revision !== chat.messages.length) return this.plan();
-    const plan = teamPlan(response.proposal, chat, agents);
+    let plan: ReturnType<typeof teamPlan>;
+    try {
+      plan = teamPlan(response.proposal, chat, agents);
+    } catch (error) {
+      if (!repair && error instanceof Error && /^(La entrega de t\d+ excede el presupuesto|La recuperación amplía una entrega restringida|Tarea duplicada en la misma tanda)/.test(error.message)) {
+        return this.plan(error.message + ' Corrige la propuesta sin repetir tareas ni ampliar campos. Para retryOf hereda inputs.');
+      }
+      throw error;
+    }
     chat.messages.push({ by: 'planner', text: plan.message, ...(plan.action === 'work' ? { round: chat.rounds.length } : {}) });
     if (plan.action === 'work') {
       chat.rounds.push({ status: 'approval', tasks: plan.tasks, records: [] });

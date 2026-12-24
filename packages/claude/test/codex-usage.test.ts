@@ -121,3 +121,13 @@ it('[R134.6] pagina con límites, conserva el filtro literal y no pierde la últ
   expect(readPage(data, { find: 'a.b', limit: 4 })).toContain('offset=4');
   expect(readPage(data, { find: 'a.b', offset: 4 })).toBe('A.B');
 });
+it('[R136.3] corrige JSON en el mismo hilo sin ejecutar argumentos inválidos', async () => {
+  const run = vi.fn().mockResolvedValueOnce({ finalResponse: JSON.stringify({ action: 'Read', value: '{' }) })
+    .mockResolvedValueOnce({ finalResponse: JSON.stringify({ action: 'finish', value: 'Listo' }) });
+  const open = vi.fn(async () => ({ run }));
+  const canUseTool = vi.fn();
+  expect((await collect(createCodexQuery(open), { tools: ['Read'], maxTurns: 2, canUseTool })).result).toBe('Listo');
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[1]?.[0]).toContain('Corrige el JSON');
+  expect(canUseTool).not.toHaveBeenCalled();
+});

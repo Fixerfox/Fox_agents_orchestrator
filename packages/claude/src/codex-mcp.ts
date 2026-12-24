@@ -158,10 +158,15 @@ export class CodexMcp {
           images.push({ type: 'image', source: { type: 'base64', media_type: item.mimeType, data: item.data } });
         }
       }
-      if (result.structuredContent) lines.push(JSON.stringify(this.clean(result.structuredContent)));
+      const structured = result.structuredContent ? JSON.stringify(this.clean(result.structuredContent)) : undefined;
+      const bodies = lines.map(line => {
+        try { return JSON.parse(line); } catch { return undefined; }
+      });
+      if (structured && !bodies.some(body => JSON.stringify(body) === structured)) lines.push(structured);
+      const rejected = (result.structuredContent as { success?: unknown } | undefined)?.success === false || bodies.some(body => body?.success === false);
       if (images.length) lines.push('Imágenes disponibles en la galería: ' + images.length);
       const text = this.text(lines.join('\n')).slice(0, OUTPUT_CHARS);
-      return { text, images, failed: !!result.isError };
+      return { text, images, failed: !!result.isError || rejected };
     } catch {
       signal?.throwIfAborted();
       throw new Error('El servidor MCP no respondió correctamente o agotó el tiempo de espera.');

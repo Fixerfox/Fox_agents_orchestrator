@@ -238,3 +238,8 @@ it('[R132.4] una sustitución no puede ampliar los campos de una entrega ni borr
   expect(retry.tasks[0]?.received).not.toContain('OCULTO');
   expect(() => plan(chat, { ...change, inputs: [{ taskId: 't1' }] })).toThrow(/restringida/);
 });
+
+it('[R136.4] evita trabajo duplicado sin bloquear tareas distintas en paralelo', () => {
+  expect(() => plan(conversation(), a, a)).toThrow(/duplicada/);
+  expect(plan(conversation(), a, { ...a, task: 'Contrasta' }).tasks).toHaveLength(2);
+});

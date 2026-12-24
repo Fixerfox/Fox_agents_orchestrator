@@ -350,3 +350,15 @@ it('[R135.3] sin máximo no corta por tokens y con máximo descuenta la coordina
     expect(session.chat.tokens).toBe(capped ? 20 : 9_000_020);
   }
 });
+it('[R136.1] [R136.4] corrige una sola vez, contabiliza y no lanza duplicados', async () => {
+  const duplicate = { ...work, tasks: [...work.tasks, ...work.tasks] };
+  for (const valid of [true,false]) {
+    const { ports, inputs, startTeam } = fixture(duplicate, valid ? work : duplicate, finish);
+    const session = new TeamSession(ports, 'chat', 'Investiga', { ...limits, parallel: 2 });
+    session.start();
+    await vi.waitFor(() => expect(session.chat.status).toBe(valid ? 'completed' : 'blocked'));
+    expect(startTeam).toHaveBeenCalledTimes(valid ? 1 : 0);
+    expect(JSON.parse(inputs[1]!).repair).toContain('duplicada');
+    expect(session.chat.tokens).toBe(valid ? 30 : 20);
+  }
+});
