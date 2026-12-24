@@ -131,3 +131,20 @@ it('[R136.3] corrige JSON en el mismo hilo sin ejecutar argumentos inválidos', 
   expect(run.mock.calls[1]?.[0]).toContain('Corrige el JSON');
   expect(canUseTool).not.toHaveBeenCalled();
 });
+
+it('[R140.2] perfil local de escritura efímero conserva las instrucciones en el hilo', async () => {
+  let profile = '';
+  const query = createCodexQuery(async config => {
+    profile = String(config.config?.['model_instructions_file']);
+    const role = await readFile(profile, 'utf8');
+    expect(role).toContain('implementación');
+    expect(role).not.toContain('PRIVADO');
+    return { async run(input) {
+      expect(input).toContain('PRIVADO');
+      expect(input).toContain('Write');
+      return { finalResponse: JSON.stringify({ action: 'finish', value: 'ok' }), usage: null };
+    } };
+  });
+  await collect(query, { persistSession: true, reportTurns: true, systemPrompt: 'PRIVADO', tools: ['Write','Read'] });
+  await expect(access(profile)).rejects.toThrow();
+});

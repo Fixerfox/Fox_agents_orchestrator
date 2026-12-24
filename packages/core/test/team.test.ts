@@ -243,3 +243,24 @@ it('[R136.4] evita trabajo duplicado sin bloquear tareas distintas en paralelo',
   expect(() => plan(conversation(), a, a)).toThrow(/duplicada/);
   expect(plan(conversation(), a, { ...a, task: 'Contrasta' }).tasks).toHaveLength(2);
 });
+
+it('[R140.1] [R140.3] compacta solo la vista sin perder resultados, correcciones ni evidencias', () => {
+  const chat = conversation();
+  chat.goal = 'Analiza el inventario de diciembre';
+  chat.messages.push({ by: 'user', text: chat.goal }, { by: 'user', text: 'Incluye incidencias' });
+  const first = plan(chat, a).tasks;
+  const records = recordsOf([{ type: 'agent.request', agentId: 'a', nodeId: 't1', attempt: 1, input: { text: '', files: [] }, runId: 'private-run', seq: 0, ts: '' } as RunEvent, { type: 'node.finished', status: 'succeeded', output: { text: '<handoff>{"summary":"Recuento validado","outputs":{"units":37}}</handoff>', files: [] }, nodeId: 't1', runId: 'private-run', seq: 1, ts: '' } as RunEvent]);
+  chat.rounds.push({ status: 'succeeded', tasks: first, records });
+  const before = JSON.stringify(chat);
+  const input = plannerInput(chat, agents, 'Proyecto');
+  expect(input.split(chat.goal)).toHaveLength(2);
+  expect(input).toContain('Incluye incidencias');
+  expect(input).toContain('Recuento validado');
+  expect(input).not.toContain('private-run');
+  const tasks = plan(chat, { agentId: 'b', task: 'Valida', dependsOn: ['t1'] }).tasks;
+  const diagram = teamDiagram('d','D',chat.rounds,{ tasks, records: [], status: 'running' });
+  expect(diagram.nodes[1]?.task).toContain('units');
+  expect(diagram.nodes[1]?.task).not.toContain('private-run');
+  expect(tasks[0]?.received).toContain('private-run');
+  expect(JSON.stringify(chat)).toBe(before);
+});
