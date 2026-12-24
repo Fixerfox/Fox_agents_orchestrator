@@ -148,3 +148,23 @@ it('[R140.2] perfil local de escritura efímero conserva las instrucciones en el
   await collect(query, { persistSession: true, reportTurns: true, systemPrompt: 'PRIVADO', tools: ['Write','Read'] });
   await expect(access(profile)).rejects.toThrow();
 });
+
+it.each([true,false])('[R141.2] cierre en un turno solo con escritura permitida %s', async allow => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const cwd = await mkdtemp(join(tmpdir(), 'orq-final-'));
+  try {
+    const value = JSON.stringify({ file_path: 'x.txt', content: 'abc', finish: 'FIN_OK' });
+    const run = vi.fn(async () => ({ finalResponse: JSON.stringify({ action: 'Write', value }), usage: null }));
+    const events = [];
+    const query = createCodexQuery(async () => ({ run }));
+    for await (const event of query({ prompt: 'Crear', options: { cwd, tools: ['Write'], maxTurns: 1,
+      canUseTool: async () => allow ? { behavior: 'allow', updatedInput: {} } : { behavior: 'deny', message: 'No' } } })) events.push(event);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(events).includes('FIN_OK')).toBe(allow);
+    expect(events.at(-1)?.result).toBe(allow ? 'FIN_OK' : undefined);
+    if (allow) expect(await readFile(join(cwd, 'x.txt'), 'utf8')).toBe('abc');
+    else await expect(access(join(cwd, 'x.txt'))).rejects.toThrow();
+  } finally { await rm(cwd, { recursive: true }); }
+});

@@ -1,3 +1,4 @@
+import { PONYTAIL } from './prompt';
 import type { AppSettings } from '@orquestador/core';
 import { assistantGuardHook, assistantToolPolicy, ASSISTANT_GUARD_MATCHER, isAssistantShownTool, readTargetOf } from './assistant-read';
 import { buildEnv, settingSourcesFor } from './connection';
@@ -36,6 +37,7 @@ export const SPLIT_RULE = [
 ].join('\n');
 
 export const ASSISTANT_SYSTEM_PROMPT = [
+  PONYTAIL,
   'Eres el asistente de Orquestador, una aplicación de escritorio para orquestar agentes de IA con diagramas.',
   'Conceptos: un agente tiene nombre, «para qué sirve», instrucciones, modelo, skills (pasos reutilizables), contextos (lo que debe saber) y servidores MCP (herramientas externas).',
   'Un diagrama va de Entrada a Salida; cada paso de agente tiene su propia tarea; un router decide el camino; un bucle repite; varios pasos que salen del mismo trabajan a la vez y el siguiente espera a todos.',

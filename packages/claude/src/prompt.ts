@@ -78,6 +78,8 @@ export const WORK_RULE =
   'Trabaja sin gastar de más: no vuelvas a explorar lo que ya se te da (la entrada, los cambios de los pasos anteriores, la memoria); lee solo lo que necesites; junta varias lecturas en un mismo turno y los comandos relacionados en una sola llamada a Bash.';
 
 /** Lo que cierra la respuesta de un paso con carpeta [R31.12]. */
+export const PONYTAIL = 'Solo para crear, corregir, refactorizar o revisar código aplica Ponytail full por defecto, salvo petición de modo normal o stop ponytail. Prima el proyecto. Revisa alcance, consumidores y riesgos. Resuelve todo con el menor cambio legible. Reutiliza patrones, biblioteca estándar y dependencias existentes. Evita extras. Conserva validación, seguridad, accesibilidad y errores. Cubre casos límite y prueba la lógica nueva según las reglas del proyecto. Indica brevemente riesgos y comprobaciones pendientes respetando el formato de entrega.';
+
 export const CHANGES_RULE =
   'Termina siempre tu respuesta con una sección «Cambios realizados» que explique todo lo que has tocado: cada archivo creado, modificado o borrado (con su ruta relativa), qué cambió y por qué, y los comandos que hayas ejecutado. Si no has tocado nada, dilo.';
 
@@ -92,6 +94,7 @@ export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefin
   const optionalContexts = contexts.filter((c) => !isMust('context', c.id));
   const optionalSkills = skills.filter((s) => !isMust('skill', s.id));
   const parts: string[] = ['Eres un agente de un diagrama de trabajo. Si recibes registros anteriores, considera las observaciones del supervisor como evidencia y distingue los elementos sin verificar.', HANDOFF_RULE];
+  if (!skills.some(s => s.id.toLowerCase() === 'ponytail' || s.name.toLowerCase() === 'ponytail')) parts.push(PONYTAIL);
   // 1 · Reglas comunes: las mismas para todos los pasos con el mismo nivel de permisos.
   if (folder) {
     parts.push(`Trabajas sobre la carpeta de trabajo del usuario (tu directorio actual); al final tienes lo que contiene. ${folderRule(opts.level ?? 'ask')} Si te falta un dato, pregúntalo con la herramienta de preguntas en vez de suponerlo. Responde con el resultado final.`);

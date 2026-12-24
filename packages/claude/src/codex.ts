@@ -164,6 +164,8 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
         continue;
       }
       if (!args || typeof args !== 'object' || Array.isArray(args) || !tools.some(t => t.name === action)) throw new AgentError('Acción de Codex no válida.', false);
+      const finish = action === 'Write' && local.some(t => t.name === action) && typeof args['finish'] === 'string' ? args['finish'] : '';
+      if (action === 'Write') delete args['finish'];
       yield { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: action, input: args }] } };
       let failed = false;
       let images: Awaited<ReturnType<CodexMcp['invoke']>>['images'] = [];
@@ -186,7 +188,7 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
           failed = response.failed;
           input = response.text;
           images = response.images;
-        } else input = await runLocal(options, action, args, id, pages);
+        } else input = await runLocal(options, action, args, id, pages, !!finish);
       } catch (e) {
         signal?.throwIfAborted();
         failed = true;
@@ -194,6 +196,12 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
       }
       const content = images.length ? [{ type: 'text', text: input }, ...images] : input;
       yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: failed }] } };
+      signal?.throwIfAborted();
+      if (!failed && finish.trim()) {
+        yield { type: 'assistant', message: { content: [{ type: 'text', text: finish }] } };
+        yield { type: 'result', result: finish, ...(!options.reportTurns ? { num_turns: n, usage } : {}) };
+        return;
+      }
       input = toolPayload(action, failed, input);
     }
     yield { type: 'result', subtype: 'error_max_turns', is_error: true, ...(!options.reportTurns ? { num_turns: maxTurns, usage } : {}) };

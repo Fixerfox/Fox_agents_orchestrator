@@ -7,7 +7,7 @@ import type { ClaudeQueryOptions } from './sdk-types';
 const descriptions = {
   Read: 'Leer texto {file_path, find?: literal o lista de hasta 12 literales alternativos para filtrar líneas en una pasada, offset?: caracteres desde 0, limit?: hasta 16000, por defecto 3500}. Para varias fuentes usa UNA llamada {files:[{file_path, find?, offset?, limit?}, ...]} hasta 12 archivos y 24000 caracteres totales. Usa find para localizar fragmentos. Reutiliza páginas sin cambios o pide refresh:true para repetir el texto. ',
   Glob: 'Listar una carpeta {path, find?: parte del nombre, offset?: caracteres}, sin recursión. Usa "." para la raíz.',
-  Write: 'Crear o sustituir un archivo de texto {file_path, content}.',
+  Write: 'Crear o sustituir un archivo de texto {file_path, content}. Si es la última acción y ya verificaste tu trabajo, incluye finish (texto final completo con entrega y handoff) para terminar al comprobarse el guardado. Si faltan pruebas, omítelo.',
   AskUserQuestion: 'Preguntar {questions:[{question,header,options:[{label,description}],multiSelect:false}]}.',
 };
 
@@ -52,7 +52,7 @@ export function readPage(text: string, args: Record<string, unknown>) {
   return content.slice(offset, end) + (end < content.length ? '\n[Continúa con los mismos filtros y offset=' + end + ']' : '');
 }
 
-export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string, seenPages?: Map<string, string>): Promise<string> {
+export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string, seenPages?: Map<string, string>, verifyWrite = false): Promise<string> {
   if (!options.cwd || !localTools(options).some(t => t.name === action)) throw new Error('Herramienta no disponible.');
   const signal = options.abortController?.signal;
   if (action === 'Read' && args['files'] !== undefined) {
@@ -103,5 +103,10 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
   }
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, args['content'] as string, 'utf8');
+  if (verifyWrite) {
+    signal?.throwIfAborted();
+    await checkedPath(root, target);
+    if (await readFile(target, 'utf8') !== args['content']) throw new Error('El archivo guardado no coincide con lo enviado.');
+  }
   return 'Archivo guardado.';
 }
