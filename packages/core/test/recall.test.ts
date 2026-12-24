@@ -46,3 +46,10 @@ it('[R131.4] relevancia sin acentos, aislamiento entre agentes y límites de con
   expect(recallFor(items, 'iluminacion')).toBe('');
   expect(recallFor(items, 'música', 'arte')).toBe('');
 });
+
+it('[R142.2] duplicados y recuerdos demasiado largos no desplazan información útil', () => {
+  const item: Recollection = { source: 's', kind: 'decision', text: 'Inventario ' + 'x'.repeat(400) };
+  const brief = { ...item, text: 'Inventario de repuestos' };
+  const context = recallFor([...Array(7).fill(item), brief, brief], 'Inventario', undefined, 280);
+  expect(context.split(brief.text)).toHaveLength(2);
+});

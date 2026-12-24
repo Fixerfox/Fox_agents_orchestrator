@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { RunEvent, TeamLimits } from '@orquestador/core';
 import { TeamSession } from '../src';
 
-it('[R122.3] [R118.1] el coordinador aclara el objetivo y delega según los resultados observados', async () => {
+it('[R142.2] [R122.3] [R118.1] el coordinador aclara el objetivo y delega según los resultados observados', async () => {
   const inputs: string[] = [];
   const plans = [
     { action: 'ask', message: '¿Plataforma?' },
@@ -13,7 +13,7 @@ it('[R122.3] [R118.1] el coordinador aclara el objetivo y delega según los resu
   const startTeam = vi.fn(async () => 'run' + inputs.length);
   const session = new TeamSession({
     async agents() { return [{ id: 'dev', name: 'Dev', description: '', permission: 'readonly', skills: [] }]; },
-    context: async () => 'Juego', save: async () => undefined,
+    context: async query => query.includes('Windows') ? 'Memoria específica del sistema' : 'Juego', save: async () => undefined,
     async decide(input) { inputs.push(input); return { proposal: plans.shift(), tokens: 10 }; },
     runs: {
       startTeam, pause: vi.fn(), resume: vi.fn(), cancel: vi.fn(), pending: () => [], answer: () => true,
@@ -34,6 +34,7 @@ it('[R122.3] [R118.1] el coordinador aclara el objetivo y delega según los resu
   session.control('reply', 'Windows');
   await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
   expect(inputs[1]).toContain('Windows');
+  expect(inputs[1]).toContain('Memoria específica del sistema');
   expect(inputs[2]).toContain('Hallazgo');
   expect(startTeam).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(startTeam.mock.calls[1])).toContain('Hallazgo');
@@ -361,4 +362,25 @@ it('[R136.1] [R136.4] corrige una sola vez, contabiliza y no lanza duplicados', 
     expect(JSON.parse(inputs[1]!).repair).toContain('duplicada');
     expect(session.chat.tokens).toBe(valid ? 30 : 20);
   }
+});
+
+it('[R142.3] reutiliza el dictamen sin lanzar de nuevo al especialista', async () => {
+  const { ports, inputs, startTeam } = fixture(work, work, finish);
+  const subscribe = ports.runs.subscribe;
+  ports.runs.subscribe = async (...args) => {
+    const result = await subscribe(...args);
+    const runId = args[0];
+    const backlog = [...result.backlog];
+    backlog.splice(-1, 1,
+      { type: 'supervisor.note', runId, ts: '2026-01-01T00:00:00Z', seq: 3, nodeId: 't1', text: 'Hallazgo confirmado', reviewed: true, files: [] },
+      { type: 'supervisor.verified', runId, ts: '2026-01-01T00:00:00Z', seq: 4, met: true, detail: '' },
+      { type: 'run.finished', runId, ts: '2026-01-01T00:00:00Z', seq: 5, status: 'succeeded' });
+    return { ...result, backlog };
+  };
+  const session = new TeamSession(ports, 'chat', 'Investiga', { ...limits, rounds: 2 });
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(startTeam).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(inputs[2]!).repair).toContain('Ya se verificó t1');
+  expect(session.chat.tokens).toBe(30);
 });

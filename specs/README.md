@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [142](142-progreso-contexto.md) | Progreso y recuperación de contexto | M23 | Implementada |
 | [141](141-ponytail.md) | Ponytail y cierre comprobado | M23 | Implementada |
 | [140](140-contexto-equipo.md) | Contexto de equipo | M23 | Implementada |
 | [139](139-supervision-eficiente.md) | Confirmación dirigida y diagnóstico | M23 | Implementada |

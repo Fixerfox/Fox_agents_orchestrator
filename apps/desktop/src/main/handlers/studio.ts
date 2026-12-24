@@ -69,11 +69,11 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   }
   const session = new TeamSession({
     runs, agents,
-    context: async () => {
+    context: async query => {
       const index = await store.recall().catch(() => undefined);
       const approved = renderProjectMemory(await store.loadProjectMemory().catch(() => []), {}, settings.projectMemoryTokens);
       const budget = Math.floor((settings.projectMemoryTokens ?? 1500) * 3.5) - (approved?.text.length ?? 0);
-      const history = index?.enabled ? recallFor(index.items, req.goal, undefined, budget) : '';
+      const history = index?.enabled ? recallFor(index.items, query, undefined, budget) : '';
       return [store.baseContext, approved?.text, history].filter(Boolean).join('\n\n');
     },
     save: async chat => {

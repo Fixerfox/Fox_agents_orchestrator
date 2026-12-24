@@ -414,10 +414,11 @@ describe('SPEC-080 · su sitio en el flujo en el prompt', () => {
   });
 });
 
-it('[R141.1] Ponytail condicional de agentes y asistente con modo normal', async () => {
+it('[R142.4] [R141.1] Ponytail condicional de agentes y asistente con modo normal', async () => {
   const { ASSISTANT_SYSTEM_PROMPT } = await import('../src/assistant');
   for (const prompt of [ASSISTANT_SYSTEM_PROMPT, buildSystemPrompt(newAgent('x','X'), [], [])]) {
     expect(prompt).toContain('Ponytail full');
+    expect(prompt).toContain('Simplifica solo la implementación');
     expect(prompt).toContain('modo normal');
   }
 });

@@ -264,3 +264,41 @@ it('[R140.1] [R140.3] compacta solo la vista sin perder resultados, correcciones
   expect(tasks[0]?.received).toContain('private-run');
   expect(JSON.stringify(chat)).toBe(before);
 });
+
+it('[R142.1] [R142.3] reutiliza una entrega verificada sin repetir el relato ni impedir una corrección', () => {
+  const chat = conversation();
+  const result = reports('t1').at(-1)!;
+  result.declared = { outputs: { units: 7 } };
+  result.supervisor = { status: 'reviewed', alerts: [], messages: [] };
+  chat.rounds.push({ status: 'succeeded', tasks: plan(chat, a).tasks, records: [result], verification: { status: 'met', detail: '' } });
+  chat.messages.push({ by: 'planner', text: 'Narración anterior', round: 0 });
+  const input = plannerInput(chat, agents, '');
+  expect(input).not.toContain('Narración anterior');
+  expect(input).toContain('units');
+  expect(() => plan(chat, a)).toThrow(/Ya se verificó t1/);
+  expect(plan(chat, { ...a, repeatReason: 'Cambio de inventario' }).tasks[0]?.rationale).toBe('Cambio de inventario');
+  expect(plan(chat, { ...a, dependsOn: ['t1'] }).tasks).toHaveLength(1);
+  result.declared['issues'] = ['Duda pendiente'];
+  expect(plan(chat, a).tasks).toHaveLength(1);
+  delete result.declared['issues'];
+  chat.messages.push({ by: 'user', text: 'Repite ahora' });
+  expect(plan(chat, a).tasks).toHaveLength(1);
+});
+
+it('[R142.1] el historial voluminoso deja espacio para los nuevos resultados', () => {
+  const chat = conversation();
+  for (let i = 1; i <= 8; i++) {
+    const result = reports('t' + i).at(-1)!;
+    result.id = 'id' + i;
+    result.declared = { outputs: { value: 'x'.repeat(5000) } };
+    chat.rounds.push({ status: 'succeeded', tasks: plan(chat, a).tasks, records: [result] });
+    chat.turnStart = i;
+  }
+  const fresh = reports('t9').at(-1)!;
+  fresh.id = 'fresh';
+  fresh.declared = { outputs: { value: 'Y'.repeat(4000) } };
+  chat.rounds.push({ status: 'succeeded', tasks: plan(chat, b).tasks, records: [fresh] });
+  const ctx = JSON.parse(plannerInput(chat, agents, ''));
+  expect(ctx.records.at(-1).declared.outputs.value).toBe('Y'.repeat(4000));
+  expect(ctx.previousTasks).toHaveLength(8);
+});

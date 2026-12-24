@@ -17,7 +17,7 @@ interface TeamPorts {
   runs: Pick<RunService, 'startTeam' | 'settled' | 'subscribe' | 'pause' | 'resume' | 'cancel' | 'pending' | 'answer'>;
   save(chat: TeamChat): Promise<void>;
   agents(): Promise<TeamAgent[]>;
-  context(): Promise<string>;
+  context(query: string): Promise<string>;
   decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; tokens: number; usage?: TransformUsage }>;
 }
 
@@ -151,7 +151,9 @@ export class TeamSession {
       return this.persist();
     }
     const agents = (await this.ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
-    const context = [await this.ports.context(), new Map(chat.contexts).get('*')].filter(Boolean).join('\n\n');
+    const updates = chat.messages.slice(this.messageStart + 1).filter(m => m.by === 'user').map(m => m.text);
+    const query = updates.length ? updates.join('\n').slice(-2500) + '\n' + chat.goal : chat.goal;
+    const context = [await this.ports.context(query), new Map(chat.contexts).get('*')].filter(Boolean).join('\n\n');
     this.catalog = JSON.stringify(agents);
     this.abort.signal.throwIfAborted();
     const revision = chat.messages.length;
@@ -166,7 +168,7 @@ export class TeamSession {
     try {
       plan = teamPlan(response.proposal, chat, agents);
     } catch (error) {
-      if (!repair && error instanceof Error && /^(La entrega de t\d+ excede el presupuesto|La recuperación amplía una entrega restringida|Tarea duplicada en la misma tanda)/.test(error.message)) {
+      if (!repair && error instanceof Error && /^(La entrega de t\d+ excede el presupuesto|La recuperación amplía una entrega restringida|Tarea duplicada en la misma tanda|Ya se verificó t\d+\.)/.test(error.message)) {
         return this.plan(error.message + ' Corrige la propuesta sin repetir tareas ni ampliar campos. Para retryOf hereda inputs.');
       }
       throw error;
