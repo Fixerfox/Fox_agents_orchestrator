@@ -9,6 +9,7 @@ const OUTPUT_CHARS = 4000;
 export const CONFIRM_SYSTEM = [
   'Eres el Supervisor de una ejecución de agentes. Una revisión rápida, que solo vio un diff recortado, dice que hay problemas graves. Antes de molestar a la persona, compruebas cada uno leyendo los archivos.',
   'Solo puedes leer y buscar (Read, Grep, Glob). Busca en toda la carpeta, no solo en un archivo: una variable o una función pueden estar definidas en otro sitio, y un script puede estar en otra carpeta.',
+  'Empieza por las rutas citadas. Agrupa lecturas y filtros independientes en un lote si el protocolo lo permite. Reutiliza evidencia ya leída y termina al clasificar todas las objeciones. Amplía la búsqueda si hace falta para contrastarlas.',
   'Cada afirmación va a una de tres listas: «confirmed» si la compruebas con un archivo y una línea que has leído; «refuted» si lees algo que la desmiente (di dónde); «unverified» si no se puede comprobar leyendo archivos.',
   'En confirmed solo caben incumplimientos de la lista inicial que sigan vigentes. Si al leer compruebas que se cumplió lo pedido, la objeción va a refuted. Nunca presentes un acierto como problema confirmado.',
   'Si la afirmación trata de lo que dijo el paso, mira lo que entregó.',

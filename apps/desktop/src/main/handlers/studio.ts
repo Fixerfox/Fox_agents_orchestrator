@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { askOnce, extractJson } from '@orquestador/claude';
-import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelsFor, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, TEAM_PLANNER, type TeamAgent, type TeamLimits } from '@orquestador/core';
+import { teamInstructions } from '../team-capabilities';
+import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelsFor, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, type TeamAgent, type TeamLimits } from '@orquestador/core';
 import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { TeamSession } from '@orquestador/runtime';
 import { projectKey, publishDiagram, StoreError } from '@orquestador/store';
@@ -85,7 +86,7 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
       if (settings.engine === 'simulated') return { proposal: simulate(input, limits.parallel), tokens: 0 };
       if (!query) throw new Error('Motor no disponible.');
       try {
-        const reply = await askOnce({ query, settings, signal, cwd: store.paths.root, apiKey: await activeVault(h)?.read(), system: TEAM_PLANNER, prompt: input });
+        const reply = await askOnce({ query, settings, signal, cwd: store.paths.root, apiKey: await activeVault(h)?.read(), system: teamInstructions(settings.engine), prompt: input });
         return { proposal: extractJson(reply.text), tokens: (reply.usage?.inputTokens ?? 0) + (reply.usage?.outputTokens ?? 0), usage: reply.usage };
       } catch (e) { throw new Error(scrubPaths(e instanceof Error ? e.message : 'Error del planificador', h.root), { cause: e }); }
     },

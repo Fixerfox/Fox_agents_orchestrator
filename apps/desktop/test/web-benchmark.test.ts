@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
 
-const { checkTeam, reportOf } = await import(pathToFileURL(join(__dirname, '../../../scripts/studio-web.mjs')).href);
+const { checkTeam, reportOf, retryOf } = await import(pathToFileURL(join(__dirname, '../../../scripts/studio-web.mjs')).href);
 
 function scenario() {
   const round = (agentIds: string[]) => ({
@@ -36,4 +36,22 @@ it('[R138.3] contabiliza la caché una vez e informa de las tres tandas', () => 
   const report = reportOf(scenario(), 7500);
   expect(report).toMatchObject({ ms: 7500, cached: 65, tokens: 100, uncachedAndOutput: 35 });
   expect(report.rounds).toHaveLength(3);
+});
+
+it('[R139.2] solo repite una tarea incompleta sin resolver permisos ni omitir la revisión', () => {
+  const q = { kind: 'unfinished', questionId: 'q', options: ['Repetir el paso','Seguir igualmente'] };
+  const state = { id: 'c', pending: [q] };
+  expect(retryOf(state, 0)).toEqual({ chatId: 'c', questionId: 'q', text: 'Repetir el paso' });
+  expect(retryOf(state, 1)).toBeUndefined();
+  expect(retryOf({ ...state, pending: [{ ...q, kind: 'permission' }] }, 0)).toBeUndefined();
+  expect(retryOf({ ...state, pending: [q,q] }, 0)).toBeUndefined();
+});
+
+it('[R139.3] separa las pruebas ejecutables de las revisiones en Codex', async () => {
+  const { teamInstructions } = await import('../src/main/team-capabilities');
+  const { TEAM_PLANNER } = await import('@orquestador/core');
+  expect(teamInstructions('claude')).toBe(TEAM_PLANNER);
+  expect(teamInstructions('codex')).toContain('Sin shell');
+  expect(teamInstructions('codex')).toContain('MCP específico');
+  expect(teamInstructions('codex')).toContain('verificación externa');
 });

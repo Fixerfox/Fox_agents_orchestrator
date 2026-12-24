@@ -6,13 +6,13 @@ import { CONFIRM_TURNS, parseConfirm } from '../src/confirm';
 const answer = (result: string): SdkMessage => ({ type: 'result', subtype: 'success', is_error: false, result, usage: { input_tokens: 3, output_tokens: 1 }, total_cost_usd: 0.001 }) as SdkMessage;
 
 /** Un decisor con una consulta simulada que guarda lo que recibe. */
-function decider(result: string) {
+function decider(result: string, codex = false) {
   const seen: { prompt: string; options: Record<string, unknown> }[] = [];
   const query: QueryFn = async function* ({ prompt, options }) {
     seen.push({ prompt: `${typeof options.systemPrompt === 'string' ? options.systemPrompt : ''}\n${String(prompt)}`, options: options as unknown as Record<string, unknown> });
     yield answer(result);
   };
-  return { d: new ClaudeDecider({ query, projectRoot: '/p', settings: defaultSettings, apiKey: async () => undefined, workFolder: async () => '/trabajo' }), seen };
+  return { d: new ClaudeDecider({ query, projectRoot: '/p', settings: () => ({ ...defaultSettings(), ...(codex ? { engine: 'codex' as const } : {}) }), apiKey: async () => undefined, workFolder: async () => '/trabajo' }), seen };
 }
 
 const EVIDENCE: ReviewEvidence = { diff: '@@ -1 +1 @@\n-a\n+b', checks: [], toolErrors: { count: 0, last: [] }, stats: { created: 0, modified: 1, removed: 0 } };
@@ -89,4 +89,12 @@ describe('SPEC-110 · fuera de alcance y contexto', () => {
     expect(seen[0]!.prompt).toContain('Lo que hicieron los pasos anteriores (notas del Supervisor):\n- Pruebas: ejecutó las pruebas, 12/12');
     expect(seen[0]!.prompt).toContain('contrástalo con «Lo que hicieron los pasos anteriores»');
   });
+});
+
+it('[R139.1] confirmación compacta de Codex sin aceptar afirmaciones sin línea', async () => {
+  const { d, seen } = decider('{"confirmed":[{"text":"Falta A","where":"a.ts"}]}', true);
+  const v = await d.confirm({ step: 'A', claims: [{ text: 'Falta A', evidence: '' }] }, new AbortController().signal);
+  expect(v.confirmed).toEqual([]);
+  expect(seen[0]?.options).toMatchObject({ compactRead: true, allowedTools: [], maxTurns: CONFIRM_TURNS });
+  expect(seen[0]?.prompt).toContain('Agrupa lecturas');
 });

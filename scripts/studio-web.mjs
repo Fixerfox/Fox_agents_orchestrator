@@ -51,6 +51,12 @@ export function reportOf(chat, ms) {
       reviews: r.records.filter(x => x.kind === 'result').map(x => x.supervisor) })) };
 }
 
+export function retryOf(state, count) {
+  const q = state.pending?.[0];
+  if (!count && state.pending?.length === 1 && q.kind === 'unfinished' && q.options?.includes('Repetir el paso'))
+    return { chatId: state.id, questionId: q.questionId, text: 'Repetir el paso' };
+}
+
 export async function testWeb(call, project) {
   const base = resolve('out/web');
   await mkdir(base, { recursive: true });
@@ -71,11 +77,26 @@ export async function testWeb(call, project) {
   await call('team_context', { scope: 'project', text: brief });
   const start = Date.now();
   let state = await call('team_start', { goal, allowed, mode: 'auto', parallel: 2, rounds: 4 });
-  while (['planning','running'].includes(state.status) && !state.pending?.length && Date.now() - start < 900000)
+  const interventions = [];
+  while (Date.now() - start < 900000) {
+    if (state.pending?.length) {
+      const reply = retryOf(state, interventions.length);
+      const entry = { ms: Date.now() - start, tokens: state.tokens, usage: state.usage,
+        round: state.rounds.length, questions: state.pending, retry: !!reply };
+      interventions.push(entry);
+      await writeFile(join(dir, 'intervenciones.json'), JSON.stringify(interventions, null, 2));
+      console.log('Intervención', entry);
+      if (!reply) break;
+      state = await call('team_reply', reply);
+      continue;
+    }
+    if (!['planning','running'].includes(state.status)) break;
     state = await call('team_wait', { timeoutMs: 20000 });
+  }
   if (['approval','planning','running','question'].includes(state.status)) await call('team_control', { action: 'cancel' });
   const { chat } = await api('studio', { action: 'team' });
   const report = reportOf(chat, Date.now() - start);
+  report.interventions = interventions;
   report.stop = state.pending?.length ? 'Intervención requerida' : state.status;
   try {
     for (const file of ['index.html','estilos.css','motor.js','app.js']) {

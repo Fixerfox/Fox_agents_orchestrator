@@ -50,6 +50,7 @@ export async function readonlyQuery(d: DeciderDeps, q: ReadonlyQuery, signal: Ab
     const options = {
       ...baseOptions({ settings, apiKey, cwd: q.root, model: q.model, maxTurns: q.maxTurns ?? MAX_TURNS, controller, toolList: READONLY_TOOLS, canUseTool: guard.canUseTool }),
       // Las lecturas también pasan por la política: los secretos no se leen.
+      ...(settings.engine === 'codex' ? { compactRead: true } : {}),
       allowedTools: [],
       hooks: { PreToolUse: [{ hooks: [guard.hook] }] },
       strictMcpConfig: true,
