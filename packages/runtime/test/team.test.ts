@@ -336,3 +336,17 @@ it('[R134.1] resuelve expresiones cerradas sin inferir intenciones ni ejecutar t
   for (const input of ['4/0','4/3','3*2 y guarda','Consulta 3*2','3**5','999999999999999*20'])
     expect(exactArithmetic(input)).toBeUndefined();
 });
+
+it('[R135.3] sin máximo no corta por tokens y con máximo descuenta la coordinación', async () => {
+  for (const capped of [false,true]) {
+    const { ports, startTeam } = fixture(work, finish);
+    const config = { ...limits, mode: 'auto' as const };
+    if (!capped) delete config.tokens;
+    const session = new TeamSession(ports, 'chat', 'Investiga', config);
+    if (!capped) session.chat.tokens = 9_000_000;
+    session.start();
+    await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+    expect(startTeam.mock.calls[0]?.[2]).toBe(capped ? 190 : undefined);
+    expect(session.chat.tokens).toBe(capped ? 20 : 9_000_020);
+  }
+});

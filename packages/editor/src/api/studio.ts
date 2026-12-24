@@ -101,7 +101,7 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
       integer(l.parallel, 1, 8);
       integer(l.depth, 0, 5);
       integer(l.rounds, 1, 8);
-      integer(l.tokens, 100, 5000000);
+      if (l.tokens !== undefined) integer(l.tokens, 100, 5000000);
       if (l.allowed === undefined) break;
       if (!Array.isArray(l.allowed) || l.allowed.length > 100) throw bad('Equipo no válido');
       l.allowed.forEach(checkId);

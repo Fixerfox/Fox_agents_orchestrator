@@ -75,13 +75,13 @@ export function studioTools(host: TestHost): TestTool[] {
     allowed: { type: 'string[]', optional: true, description: 'Limita el catálogo a estos agentes. Al indicarlo se pide aprobación por tanda salvo modo explícito.' },
     mode: string('assisted, guided o auto', true), parallel: number('1 a 8, por defecto 3'), depth: number('0 a 5, por defecto 2'),
     simpleModel: string('Modelo para tareas sencillas', true), complexModel: string('Modelo para tareas complejas', true),
-    rounds: number('1 a 8, por defecto 5'), tokens: number('100 a 5000000, por defecto 200000'),
+    rounds: number('1 a 8, por defecto 5'), tokens: number('Opcional, de 100 a 5000000. Sin límite si se omite.'),
   }, async a => summary(await request({ action: 'start', goal: String(a['goal']), ...(a['chatId'] !== undefined ? { chatId: String(a['chatId']) } : {}), limits: {
     ...(a['simpleModel'] !== undefined ? { simpleModel: String(a['simpleModel']) } : {}),
     ...(a['complexModel'] !== undefined ? { complexModel: String(a['complexModel']) } : {}),
     ...(a['allowed'] !== undefined ? { allowed: a['allowed'] as string[] } : {}),
     mode: (a['mode'] ?? (a['allowed'] === undefined ? 'guided' : 'assisted')) as 'assisted' | 'guided' | 'auto',
-    parallel: Number(a['parallel'] ?? 3), depth: Number(a['depth'] ?? 2), rounds: Number(a['rounds'] ?? 5), tokens: Number(a['tokens'] ?? 200000),
+    parallel: Number(a['parallel'] ?? 3), depth: Number(a['depth'] ?? 2), rounds: Number(a['rounds'] ?? 5), ...(a['tokens'] !== undefined ? { tokens: a['tokens'] as number } : {}),
   } })));
   add('team_status', 'Estado, respuesta, tareas, consumo del encargo por función, preguntas y ejecuciones. La entrada ya incluye la caché.', {}, async () => summary(await request({ action: 'team' })));
   add('team_history', 'Conversaciones del proyecto activo, de más reciente a más antigua.', {}, async () => (await request({ action: 'history' })).chats ?? []);

@@ -4,7 +4,7 @@
 
 **R118.2** [M23] El chat aplica la política guiada de SPEC-125. Las políticas anteriores se mantienen para compatibilidad con ejecuciones y clientes MCP. Asistido pide aprobación por tanda. Guiado consulta decisiones importantes. Automático avanza dentro de sus límites. Se puede aprobar, detener y responder. Los permisos de las herramientas siguen vigentes.
 
-**R118.3** [M23] Se usan diagramas transitorios y el servicio normal de ejecución. Las tandas quedan en el historial sin llenar la biblioteca de diagramas. Se acotan rondas, tareas y consumo de tokens.
+**R118.3** [M23] Se usan diagramas transitorios y el servicio normal de ejecución. Las tandas quedan en el historial sin llenar la biblioteca de diagramas. Se acotan rondas y tareas. El consumo se contabiliza siempre y el máximo de tokens es opcional según SPEC-135.
 
 ## Diseño y límites
 

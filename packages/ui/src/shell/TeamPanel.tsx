@@ -34,8 +34,8 @@ const status: Record<string, string> = {
   cancelled: 'Cancelado', succeeded: 'Completado', failed: 'Fallido', planning: 'Pensando…',
   question: 'Necesita una respuesta', blocked: 'Detenido', interrupted: 'Interrumpido', waiting: 'En espera',
 };
-const fields = [['parallel', 'En paralelo', 1, 8], ['depth', 'Profundidad', 0, 5], ['rounds', 'Tandas', 1, 8], ['tokens', 'Tokens', 100, 5000000]] as const;
-const initialLimits = (agents: Member[]): TeamLimits => ({ mode: 'guided', parallel: 3, depth: 2, rounds: 5, tokens: 200000, allowed: agents.slice(0, 100).map(a => a.id) });
+const fields = [['parallel', 'En paralelo', 1, 8], ['depth', 'Profundidad', 0, 5], ['rounds', 'Tandas', 1, 8]] as const;
+const initialLimits = (agents: Member[]): TeamLimits => ({ mode: 'guided', parallel: 3, depth: 2, rounds: 5, allowed: agents.slice(0, 100).map(a => a.id) });
 const compact = 'orq-btn orq-btn--small orq-btn--ghost';
 
 export function TeamPanel({ api, agents, call, onRun, notify }: {
@@ -114,6 +114,11 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const submit = () => {
     if (busy || !text.trim()) return;
     if (wantsContext(text)) return openContext();
+    if (!active && limits.tokens !== undefined && (!Number.isInteger(limits.tokens) || limits.tokens < 100 || limits.tokens > 5000000)) {
+      show('team');
+      notify('Escribe un límite entre 100 y 5.000.000 tokens o deja la casilla vacía.');
+      return;
+    }
     if (active) void send({ action: 'reply', text, chatId: active.id });
     else void send({ action: 'start', goal: text, limits, ...(chat && { chatId: chat.id }) });
   };
@@ -201,6 +206,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
               onClick={() => show(panel === 'usage' ? undefined : 'usage')}>
               {chat.tokens.toLocaleString('es')} tokens <ChevronDown size={14}/>
             </button> : <small>{chat.tokens.toLocaleString('es')} tokens</small>}
+            {active && <small>{active.limits.tokens === undefined ? 'Sin límite de tokens' : 'Tope de ' + active.limits.tokens.toLocaleString('es') + ' tokens'}</small>}
             {chat.rounds.length > (chat.turnStart ?? 0) && <small>{chat.rounds.length - (chat.turnStart ?? 0)} / {chat.limits.rounds} tandas</small>}
             <div className="orq-thread-tools">
               {active?.status === 'approval' && <button className="orq-btn orq-btn--primary orq-btn--small" disabled={busy} onClick={() => void send({ action: 'approve' })}><Check size={14}/>Aprobar tanda</button>}
@@ -244,6 +250,16 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
             <input type="number" min={min} max={max} value={displayLimits[id]} disabled={busy || !!active}
               onChange={e => configure({ ...limits, [id]: Math.min(max, Math.max(min, Math.trunc(Number(e.target.value)))) })}/>
           </label>)}</div>
+          <label>Máximo de tokens (opcional)<br/>
+            <input type="number" placeholder="Sin límite" min={100} max={5000000} step={1} value={displayLimits.tokens ?? ''}
+              disabled={busy || !!active} onChange={e => {
+                const next = { ...limits };
+                if (e.target.value === '') delete next.tokens;
+                else next.tokens = e.target.valueAsNumber;
+                configure(next);
+              }}/>
+          </label>
+          <p>Déjalo vacío para trabajar sin límite de tokens. Se seguirá registrando el consumo.</p>
         </details>
         {engine && engine !== 'simulated' && <details><summary>Modelos por dificultad</summary>
           <p>En automático, el orquestador puede elegir entre los modelos del equipo. Las tareas normales conservan el modelo del agente.</p>

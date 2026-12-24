@@ -109,3 +109,5 @@ Tras compilar el escritorio, `node scripts/test-studio-mcp.mjs --strategy` compr
 ## Intervenir en una tarea del chat
 
 Consulta `team_status` y usa el identificador de conversación, el `runId` de la última tanda y el identificador de una tarea en fase `working` o `tool`. Envía `team_guide` con `chatId`, `runId`, `taskId` y `text`. Comprueba en `rounds[].guidance` la transición de `pending` a `sent` con la secuencia del evento de petición. Si no se confirma el envío al finalizar, figurará como `unsent`. Las preguntas se contestan mediante `team_reply`.
+
+En `team_start` omite `tokens` para trabajar sin límite de tokens. Un valor numérico activa el tope por encargo. El consumo se consulta con `team_status` en ambos casos. El contador de consumo `tokens` es independiente de la configuración opcional `limits.tokens`.

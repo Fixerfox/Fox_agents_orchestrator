@@ -143,7 +143,7 @@ export class TeamSession {
     const chat = this.chat;
     chat.status = 'planning';
     await this.persist();
-    if (chat.messages.length - this.messageStart >= 50 || chat.tokens >= chat.limits.tokens) throw new Error('Límite de mensajes o tokens del encargo alcanzado.');
+    if (chat.messages.length - this.messageStart >= 50 || (chat.limits.tokens !== undefined && chat.tokens >= chat.limits.tokens)) throw new Error('Límite de mensajes o tokens del encargo alcanzado.');
     const local = !this.messageStart && chat.messages.length === 1 ? exactArithmetic(chat.goal) : undefined;
     if (local) {
       chat.messages.push({ by: 'planner', text: local });
@@ -186,8 +186,8 @@ export class TeamSession {
     round.status = 'running';
     try {
       await this.persist();
-      const remaining = chat.limits.tokens - chat.tokens;
-      if (remaining <= 0) throw new Error('Presupuesto agotado.');
+      const remaining = chat.limits.tokens === undefined ? undefined : chat.limits.tokens - chat.tokens;
+      if (remaining !== undefined && remaining <= 0) throw new Error('Presupuesto agotado.');
       const current = (await ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
       this.abort.signal.throwIfAborted();
       if (revision !== chat.messages.length) {

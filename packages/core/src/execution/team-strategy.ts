@@ -12,7 +12,7 @@ export function recoveryFor(chat: TeamChat): TeamRound | undefined {
   if (!last || !['failed','succeeded'].includes(last.status) ||
       (last.status === 'succeeded' && last.verification?.status !== 'unmet') ||
       turns.some(r => r.tasks.some(t => t.retryOf)) ||
-      turns.length >= chat.limits.rounds || chat.tokens >= chat.limits.tokens) return;
+      turns.length >= chat.limits.rounds || (chat.limits.tokens !== undefined && chat.tokens >= chat.limits.tokens)) return;
   return last;
 }
 

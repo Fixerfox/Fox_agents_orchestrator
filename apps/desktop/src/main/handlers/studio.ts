@@ -51,7 +51,7 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   const agents = () => profiles(h);
   const allowed = req.limits?.allowed ?? (await agents()).slice(0, 100).map(a => a.id);
   const limits: TeamLimits = {
-    ...(req.limits ?? { mode: 'guided', parallel: 3, depth: 2, rounds: 5, tokens: 200000 }), allowed,
+    ...(req.limits ?? { mode: 'guided', parallel: 3, depth: 2, rounds: 5 }), allowed,
   };
   for (const model of [limits.simpleModel, limits.complexModel]) {
     if (model !== undefined && (h.settings.engine === 'simulated' || !modelsFor(h.settings.engine).some(m => m.id === model))) {
