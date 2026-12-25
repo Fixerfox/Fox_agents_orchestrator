@@ -408,6 +408,9 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
             <span className="orq-thread-head"><Identity agent={t.temporary ? { ...member, name: t.temporary.name } : member}/><ChevronDown size={16}/></span>
             {t.temporary && <strong>Especialista temporal · Agente base · {member.name}</strong>}
             <span className="orq-thread-step"><Indicator state={state}/>{status[state] ?? state} · {t.id}</span>
+            {t.outputTypes && <span>Campos requeridos · {Object.keys(t.outputTypes).join(', ')}</span>}
+            {t.resumed && <span>Sesión reanudada</span>}
+            {t.followUpKind && <span>{t.followUpKind === 'correction' ? 'Corrección tras una incidencia' : 'Tarea repetida'}</span>}
             {t.reviewOf && <strong>Segunda opinión sobre {names.get(t.reviewOf) ?? t.reviewOf} · {t.reviewOf}</strong>}
             {t.retryOf && <strong>Nueva estrategia tras {t.retryOf}</strong>}
             {t.difficulty && <span>Dificultad · {{ simple: 'Sencilla', normal: 'Normal', complex: 'Compleja' }[t.difficulty]}</span>}
@@ -461,7 +464,7 @@ const objectValue = (value: unknown): value is Record<string, unknown> => !!valu
 const objectList = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter(objectValue) : [];
 const displayValue = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value);
 const fieldLabels = new Map(Object.entries({
-  constraints: 'Restricciones', decisions: 'Decisiones', knowledge: 'Conocimiento', issues: 'Problemas',
+  risks: 'Riesgos', pending: 'Comprobaciones pendientes', constraints: 'Restricciones', decisions: 'Decisiones', knowledge: 'Conocimiento', issues: 'Problemas',
   questions: 'Preguntas', requests: 'Solicitudes', suggestedTasks: 'Tareas sugeridas', summary: 'Resumen',
 }));
 

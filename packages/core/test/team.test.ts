@@ -388,3 +388,27 @@ it('[R195.2] recupera el contrato auditado sin borrar alertas ni alterar las ent
   expect(project()[0].declared.outputs.data).toBe(data);
   expect(project()[1].truncated).toBe(true);
 });
+
+it('[R198.1] valida tipos sin convertir valores y evita el cierre con contrato incumplido', () => {
+  const chat = conversation();
+  expect(() => plan(chat,{ ...a,outputTypes:{ amount:'money' } })).toThrow(/tipo/);
+  const tasks = plan(chat,{ ...a,outputTypes:{ amount:'integer', ready:'boolean' } }).tasks;
+  const events: RunEvent[] = [
+    { type:'agent.request',input:{text:'',files:[]},nodeId:'t1',agentId:'a',attempt:1,runId:'r',seq:1,ts:'now' },
+    { type:'node.finished',nodeId:'t1',runId:'r',seq:2,ts:'now',status:'succeeded',output:{ files:[],text:'<handoff>{"outputs":{"amount":"4","ready":false}}</handoff>' } },
+  ];
+  const records = recordsOf(events,tasks);
+  expect(records.at(-1)?.data?.['contractErrors']).toEqual(['amount']);
+  expect(records.at(-1)?.declared?.['outputs']).toEqual({amount:'4',ready:false});
+  chat.rounds.push({status:'succeeded',tasks,records});
+  expect(teamPlan({action:'finish',message:'Listo'},chat,agents).action).toBe('ask');
+  expect(recordsOf(events).at(-1)?.declared).not.toHaveProperty('issues');
+});
+
+it('[R199.1] conserva riesgos, verificaciones externas y defectos por separado', () => {
+  const declared = handoffOf('<handoff>{"risks":["Carga"],"pending":["Lector"],"issues":["No abre"]}</handoff>');
+  expect(declared).toEqual({risks:['Carga'],pending:['Lector'],issues:['No abre']});
+  const result = reports('t1').at(-1)!;
+  result.declared = {...declared,outputs:{large:'x'.repeat(2000)}};
+  expect(JSON.parse(recordContext([result],650))[0].declared).toMatchObject(declared!);
+});

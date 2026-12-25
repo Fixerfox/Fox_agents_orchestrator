@@ -55,7 +55,10 @@ export function reportOf(chat, ms) {
   const cached = Object.values(chat.usage ?? {}).reduce((s,v) => s + (v.cachedTokens ?? 0), 0);
   const attempts = chat.rounds.flatMap(r => r.tasks.map(t => r.activity?.[t.id]?.attempt));
   const retries = attempts.every(n => Number.isInteger(n) && n > 0) ? attempts.reduce((a,n) => a+n-1,0) : undefined;
-  return { ms, coordination:chat.coordination, retries, status: chat.status, tokens: chat.tokens, cached, uncachedAndOutput: chat.tokens - cached,
+  const tasks = chat.rounds.flatMap(r => r.tasks);
+  const assessment = { corrections: tasks.filter(t => t.followUpKind === 'correction').length,
+    repeats: tasks.filter(t => t.followUpKind === 'repeat').length, resumedAgents: tasks.filter(t => t.resumed).length };
+  return { ms, assessment, coordination:chat.coordination, retries, status: chat.status, tokens: chat.tokens, cached, uncachedAndOutput: chat.tokens - cached,
     usage: chat.usage, rounds: chat.rounds.map(r => ({ agents: r.tasks.map(t => t.agentId), verification: r.verification, status: r.status,
       reviews: r.records.filter(x => x.kind === 'result').map(x => x.supervisor ?? (x.data?.coordinated && x.status === 'succeeded' ? { status: 'coordinated', alerts: [] } : null)) })) };
 }

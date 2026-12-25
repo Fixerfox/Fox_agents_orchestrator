@@ -90,7 +90,7 @@ export class Orchestrator {
     const restricted = options.coordinatedChat && options.chatTasks?.some(t => t.after || t.waitFor);
     const services: RunServices = {
       ...(options.coordinatedChat && options.chatTasks ? { chatSchedule: new ChatSchedule(options.chatTasks,
-        () => bus.history(), typeof order === 'string' ? { text: order, files: [] } : order) } : {}),
+        () => bus.history(), typeof order === 'string' ? { text: order, files: [] } : order, options.chatKeys) } : {}),
       ...(options.coordinatedChat ? { chatCheck: options.partialReview?.matchesPrivate ?? (() => false) } : {}),
       ...(options.takeGuidance ? { takeGuidance: options.takeGuidance } : {}),
       signal: stop.signal,

@@ -94,7 +94,7 @@ export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefin
   const optionalContexts = contexts.filter((c) => !isMust('context', c.id));
   const optionalSkills = skills.filter((s) => !isMust('skill', s.id));
   const parts: string[] = ['Eres un agente de un diagrama de trabajo. Si recibes registros anteriores, considera las observaciones del supervisor como evidencia y distingue los elementos sin verificar.', HANDOFF_RULE];
-  if (opts.chatDelivery) parts.push('En el chat, salvo formato exigido, resume en una frase y entrega cada dato una vez en outputs. Referencia archivos por ruta sin transcribirlos. Conserva íntegros los entregables pedidos, contratos, evidencias, incidencias y pendientes. Evita repetir el encargo y las claves opcionales vacías.');
+  if (opts.chatDelivery) parts.push('En el chat, salvo formato exigido, resume en una frase y entrega cada dato una vez en outputs. Referencia archivos por ruta sin transcribirlos. Conserva íntegros los entregables pedidos, contratos, evidencias, incidencias y pendientes. Usa listas de texto en la raíz del handoff: issues solo para defectos o bloqueos, risks para riesgos y pending para verificaciones futuras fuera de tu alcance. No ocultes fallos. Evita repetir el encargo y las claves opcionales vacías.');
   if (!skills.some(s => s.id.toLowerCase() === 'ponytail' || s.name.toLowerCase() === 'ponytail')) parts.push(PONYTAIL);
   // 1 · Reglas comunes: las mismas para todos los pasos con el mismo nivel de permisos.
   if (folder) {

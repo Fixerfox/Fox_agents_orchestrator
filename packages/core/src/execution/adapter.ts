@@ -252,6 +252,7 @@ export interface AnsweredQuestion {
 
 export interface AgentRequest {
   chatDelivery?: true;
+  chatKey?: object;
   reasoning?: 'low' | 'medium' | 'high' | 'xhigh';
   nodeId: Id;
   agentId: Id;

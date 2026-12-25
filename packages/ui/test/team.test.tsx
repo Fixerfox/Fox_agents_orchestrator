@@ -208,7 +208,7 @@ it('[R123.1] [R125.5] explica que el contexto del encargo no puede cambiar duran
   expect(screen.getByText(/siguientes flujos y tandas de este proyecto/)).toBeTruthy();
 });
 
-const delivery = '[{"taskId":"t1", "kind":"result", "declared":{"outputs":{"defensa":86}}, "truncated":true, "supervisor":{"status":"reviewed","alerts":[{"detail":"Revisar el límite"}]}}]';
+const delivery = '[{"taskId":"t1", "kind":"result", "declared":{"outputs":{"defensa":86},"pending":["Teclado"],"risks":["Carga"]}, "truncated":true, "supervisor":{"status":"reviewed","alerts":[{"detail":"Revisar el límite"}]}}]';
 
 function renderDelivery(phase: 'approval' | 'completed', received = delivery) {
   const agent = {
@@ -218,7 +218,7 @@ function renderDelivery(phase: 'approval' | 'completed', received = delivery) {
   const task = {
     id: 't3', depth: 0, agentId: agent.id, task: 'Verifica valores', dependsOn: ['t1','t2'], profile: agent,
     temporary: { name: 'Revisor de fórmulas', instructions: 'Comprueba la fórmula una vez.' },
-    received, requiredMcp: 'calc',
+    received, requiredMcp: 'calc', outputTypes: { valid: 'boolean' as const },
   };
   render(<TeamPanel agents={[agent, { id: 'a', name: 'Fortaleza' }]} notify={vi.fn()} onRun={vi.fn()} call={async () => ({
     projects: [], global: false, chat: {
@@ -239,11 +239,14 @@ function renderDelivery(phase: 'approval' | 'completed', received = delivery) {
   })}/>);
 }
 
-it('[R127.3] solo muestra los campos y avisos entregados al destinatario, con acceso al JSON exacto', async () => {
+it('[R198.1] [R199.1] [R127.3] solo muestra los campos y avisos entregados al destinatario, con acceso al JSON exacto', async () => {
   renderDelivery('completed');
   fireEvent.click(await screen.findByText('Revisor de fórmulas'));
   const details = screen.getByLabelText('Datos recibidos');
   expect(within(details).getByText('Fortaleza · t1')).toBeTruthy();
+  expect(screen.getByText('Campos requeridos · valid')).toBeTruthy();
+  expect(within(details).getByText('Riesgos').parentElement?.textContent).toContain('Carga');
+  expect(within(details).getByText('Comprobaciones pendientes').parentElement?.textContent).toContain('Teclado');
   expect(within(details).getByText('defensa').parentElement?.textContent).toContain('86');
   expect(within(details).getByText(/recortada por el límite/)).toBeTruthy();
   expect(within(details).getByText(/Revisar el límite/, { selector: 'p' })).toBeTruthy();

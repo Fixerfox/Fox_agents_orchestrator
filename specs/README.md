@@ -16,6 +16,11 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [202](202-calidad-adaptativa.md) | Evaluación adaptativa de calidad | M23 | Implementada |
+| [201](201-continuidad-especialistas.md) | Continuidad acotada de especialistas | M23 | Implementada |
+| [200](200-consulta-registro.md) | Consulta selectiva de registros | M23 | Implementada |
+| [199](199-reservas-chat.md) | Riesgos y comprobaciones pendientes | M23 | Implementada |
+| [198](198-contrato-especialista.md) | Contratos de salida por tarea | M23 | Implementada |
 | [197](197-variabilidad.md) | Variabilidad de las mediciones | M23 | Implementada |
 | [196](196-anticipacion-ampliada.md) | Planificación anticipada ampliada | M23 | Implementada |
 | [195](195-entregas-concisas.md) | Entregas concisas | M23 | Implementada |

@@ -430,3 +430,21 @@ it('[R195.1] entrega concisa solo en chat y conserva los contratos y la evidenci
   expect(prompt).toContain('contratos, evidencias, incidencias y pendientes');
   expect(buildSystemPrompt(agent, [], [])).not.toContain('cada dato una vez');
 });
+
+it('[R201.1] Codex reanuda el hilo del autor solo con su clave y descuenta el consumo previo', async () => {
+  const chatKey = {};
+  const e = env({}, {engine:'codex',permissions:'auto'}, {model:'codex-default'});
+  const opts: (string|undefined)[] = [];
+  const {query} = fake(o => {
+    opts.push(o.resume);
+    return [{type:'system',subtype:'init',session_id:'test-thread'},
+      {type:'system',subtype:'codex_usage',usage:{input_tokens:o.resume ? 160 : 100,output_tokens:o.resume ? 20 : 10}},
+      {type:'result',subtype:'success',result:'Listo'}];
+  });
+  const r = req({chatDelivery:true,chatKey});
+  await run(e,query,r);
+  const events = await run(e,query,r);
+  await run(e,query,req({chatDelivery:true,chatKey,model:'other'}));
+  expect(opts).toEqual([undefined,'test-thread',undefined]);
+  expect(events.find(x=>x.type==='usage')).toMatchObject({inputTokens:60,outputTokens:10});
+});

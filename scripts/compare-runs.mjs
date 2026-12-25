@@ -20,7 +20,7 @@ function sample(raw) {
     uncachedAndOutput: sum(u => total(u) - u.cachedTokens),
     planner: run.usage.planner ? total(run.usage.planner) : 0, agents: run.usage.agents ? total(run.usage.agents) : 0,
     interventions: run.interventions?.length ?? 0, rounds: run.rounds.length };
-  for (const [key,value] of Object.entries({ decisions:run.coordination?.decisions, resumed:run.coordination?.resumed, retries:run.retries }))
+  for (const [key,value] of Object.entries({ corrections:run.assessment?.corrections, repeats:run.assessment?.repeats, resumedAgents:run.assessment?.resumedAgents, decisions:run.coordination?.decisions, resumed:run.coordination?.resumed, retries:run.retries }))
     if (value !== undefined) stats[key] = value;
   if (Object.values(stats).some(n => !Number.isSafeInteger(n) || n < 0) || run.tokens !== sum(total))
     throw Error('Contabilidad incompleta');

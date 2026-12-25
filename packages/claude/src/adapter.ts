@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { sessionPlan, type SessionRecord } from '@orquestador/core';
 import { BranchTracker } from './git-branch';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -44,6 +46,8 @@ export interface ClaudeEnvironment {
 }
 
 /** Nombre del servidor de la memoria del proyecto y prefijo de sus herramientas [R76.15]. */
+const specialistSessions = new WeakMap<object, SessionRecord & { signature: string }>();
+
 export const MEMORY_SERVER = 'memoria_proyecto';
 const MEMORY_TOOL = `mcp__${MEMORY_SERVER}__`;
 
@@ -204,7 +208,18 @@ export class ProviderAdapter implements AgentAdapter {
       for (const u of tracker.inlined()) yield { type: 'knowledge', kind: u.item.kind, id: u.item.id, via: u.via, required: true };
       const fullPrompt = buildUserPrompt(request.input, request.previousAnswers, request.task, missed.map((i) => `«${i.name}»`), request.previousAttempt, request.memory, request.loop, request.flow);
       // Continuar la sesión: solo el mensaje nuevo; si el SDK no la encuentra, se empieza de cero con todo [R109.5][R109.7].
-      const resume = request.resume;
+      const key = settings.engine === 'codex' && request.chatDelivery && !request.workspace && !request.verify &&
+        !request.resume && !assigned.length && level !== 'readonly' && request.chatKey;
+      const signature = key ? createHash('sha256').update(JSON.stringify([this.env.projectRoot,folder,agent,contexts,skills,
+        level,request.model,request.input,request.projectMemory,request.scope,request.extra,settings.authMode])).digest('hex') : '';
+      const previous = key ? specialistSessions.get(key) : undefined;
+      if (key) specialistSessions.delete(key);
+      const continued = previous?.signature === signature && 'resume' in sessionPlan(previous,{ cause:'unmet' }) ? previous : undefined;
+      const resume = request.resume ?? (continued ? {
+        sessionId: continued.sessionId, message: 'Actualiza tu trabajo según el encargo actual. Comprueba los archivos vigentes antes de editar.\n' + fullPrompt,
+        ...(continued.reported ? { reported: continued.reported } : {}),
+      } : undefined);
+      let opened: string | undefined;
       mapper.resumed = resume !== undefined;
       mapper.codexCumulative = settings.engine === 'codex';
       mapper.previous = resume?.reported;
@@ -226,6 +241,7 @@ export class ProviderAdapter implements AgentAdapter {
           throw err;
         }
         for (const ev of mapped) {
+          if (ev.type === 'session') opened = ev.sessionId;
           if (ev.type === 'tool_call') branches.called(ev.tool, ev.input);
           // Un permiso denegado o un error del servidor no cumplen el uso obligatorio [R128.3].
           if ((ev.type === 'tool_call' && !ev.tool.startsWith('mcp__')) || (ev.type === 'tool_result' && ev.ok && ev.tool.startsWith('mcp__'))) {
@@ -241,6 +257,10 @@ export class ProviderAdapter implements AgentAdapter {
             if (agent.askFirst && !asked) {
               const answer = (await request.ask({ text: askFirstGate(agent.name), options: [ASK_FIRST_OK, ASK_FIRST_REDO], kind: 'gate', fallback: ASK_FIRST_REDO })).trim();
               if (answer !== ASK_FIRST_OK) throw new AgentError(answer === ASK_FIRST_REDO || answer === '' ? 'El usuario pide que lo rehaga consultándole antes.' : `El usuario pide que lo rehaga: ${answer}`, true);
+            }
+            if (key && opened && mapper.previous) {
+              specialistSessions.set(key, { signature, sessionId: opened, reported: mapper.previous,
+                lastContext: mapper.previous.inputTokens, chain: mapper.resumed && continued ? continued.chain + 1 : 0 });
             }
             finished = true;
             yield* touchedFiles(root, touched, sent, true);

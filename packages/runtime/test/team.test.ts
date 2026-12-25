@@ -522,3 +522,74 @@ it('[R196.1] anticipa más de dos pasos solo dentro del presupuesto de tandas', 
   expect(future({ next },4)).toEqual([]);
   expect(future({ next: [...next, next[0]] },6)).toEqual([]);
 });
+
+it('[R200.1] consulta solo el campo truncado del encargo, sin crear otra tanda ni repetir consultas', async () => {
+  const { inspectOutputs } = await import('../src/chat-continuity');
+  const { ports } = fixture();
+  const chat = new TeamSession(ports,'chat','Objetivo',limits).chat;
+  const t = { id:'t1', agentId:'dev',task:'Calcula',dependsOn:[],depth:0 };
+  chat.rounds.push({ status:'succeeded',tasks:[t],records:[{schemaVersion:1,id:'r:1',seq:1,path:[],runId:'r',kind:'result',
+    agentId:'dev',attempt:1,taskId:'t1',status:'succeeded',summary:'',declared:{outputs:{n:4,rest:'oculto'}}}] });
+  const input = JSON.stringify({records:[{taskId:'t1',kind:'result',truncated:true}]});
+  const seen = new Set<string>();
+  const request = {taskId:'t1',outputs:['n']};
+  expect(inspectOutputs(chat,input,request,seen)).toEqual({taskId:'t1',outputs:{n:4}});
+  expect(() => inspectOutputs(chat,input,request,seen)).toThrow();
+  chat.turnStart = 1;
+  expect(() => inspectOutputs(chat,input,request,new Set())).toThrow();
+});
+
+it('[R201.1] las claves son efímeras y se invalidan cuando cambia la entrega', async () => {
+  const { ChatKeys } = await import('../src/chat-continuity');
+  const { ports } = fixture();
+  const chat = new TeamSession(ports,'chat','Objetivo',limits).chat;
+  const profile = { id:'dev',name:'Dev',permission:'auto' as const,engine:'codex',description:'',skills:[] };
+  const t = { id:'t1', agentId:'dev',task:'Haz',dependsOn:[],depth:0, profile,received:'[]' };
+  const keys = new ChatKeys();
+  const first = keys.allocate(chat,[t],'same').get('t1');
+  expect(first).toBeDefined();
+  chat.rounds.push({ status:'succeeded',tasks:[t],records:[{schemaVersion:1,id:'r:1',seq:1,path:[],runId:'r',kind:'result',
+    agentId:'dev',attempt:1,taskId:'t1',status:'succeeded',summary:''}] });
+  const next = { ...t,id:'t2',continueOf:'t1' };
+  expect(keys.allocate(chat,[{...next,received:'different'}],'same').get('t2')).not.toBe(first);
+  expect(keys.allocate(chat,[next],'same').get('t2')).toBe(first);
+  expect(keys.allocate(chat,[next],'same').get('t2')).not.toBe(first);
+  expect(keys.allocate(chat,[{...next,reviewOf:'t1'}],'same').size).toBe(0);
+});
+
+it('[R202.1] distingue una corrección tras auditoría de una repetición sin discrepancia', async () => {
+  const { followUpKind } = await import('../src/chat-continuity');
+  const { ports } = fixture();
+  const chat = new TeamSession(ports,'chat','Objetivo',limits).chat;
+  const t = { id:'t1', agentId:'dev',task:'Haz',dependsOn:[],depth:0 };
+  const audit = {...t,id:'t2',agentId:'qa',reviewOf:'t1'};
+  const fix = {...t,id:'t3',dependsOn:['t2'],evidence:{delivered:true,files:[],uncertain:false,checks:[],failures:[]}};
+  chat.rounds.push({status:'succeeded',tasks:[t],records:[]},{status:'succeeded',tasks:[audit],records:[{
+    schemaVersion:1,id:'r:1',seq:1,path:[],runId:'r',kind:'result',agentId:'qa',attempt:1,taskId:'t2',status:'succeeded',summary:'',declared:{issues:['Cupo']}}]},
+    {status:'succeeded',tasks:[fix],records:[]});
+  expect(followUpKind(chat,fix)).toBe('correction');
+  chat.rounds[1]!.records = [];
+  expect(followUpKind(chat,fix)).toBe('repeat');
+});
+
+it('[R200.1] el coordinador recibe el valor omitido bajo demanda y contabiliza la consulta sin repetir a los autores', async () => {
+  const { ports, inputs, startTeam } = fixture({ ...work, tasks:[...work.tasks,{agentId:'dev',task:'Contrasta'}] },
+    { action:'inspect',taskId:'t2',outputs:['payload'] },finish);
+  const payload = 'dato '.repeat(1900);
+  ports.runs.subscribe = async runId => ({ unsubscribe: () => undefined, backlog: [
+    ...['t1','t2'].flatMap((nodeId,i) => [
+      { type:'agent.request',input:{text:'',files:[]},nodeId,agentId:'dev',attempt:1,runId,seq:i*2+1 },
+      { type:'node.finished',nodeId,status:'succeeded',coordinated:true,runId,seq:i*2+2,
+        output:{text:'<handoff>'+JSON.stringify({outputs:{payload,small:i}})+'</handoff>',files:[]} },
+    ]),
+    {type:'run.finished',status:'succeeded',runId,seq:5},
+  ] as RunEvent[] });
+  const session = new TeamSession(ports,'chat','Objetivo',{...limits,mode:'auto',parallel:2,rounds:2});
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status,session.chat.messages.at(-1)?.text).toBe('completed'));
+  expect(inputs).toHaveLength(3);
+  expect(JSON.parse(inputs[1]!).records.find((r: {taskId:string}) => r.taskId === 't2').omittedOutputs).toContain('payload');
+  expect(JSON.parse(inputs[2]!).inspection).toEqual({taskId:'t2',outputs:{payload}});
+  expect(session.chat.tokens).toBe(30);
+  expect(startTeam).toHaveBeenCalledTimes(1);
+});

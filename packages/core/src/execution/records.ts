@@ -1,5 +1,6 @@
 import { redactSecrets, redactString } from '../shared';
 import type { RunEvent } from './events';
+import { mismatch, type Contract } from './chat-contract';
 import { pathKey } from './replay';
 
 export const HANDOFF_RULE = 'Al terminar, añade si hay datos para otro agente un objeto JSON al final entre <handoff> y </handoff>. Campos opcionales: summary (texto), outputs (objeto), decisions, constraints, knowledge, issues, questions, requests y suggestedTasks (listas de textos). Indica en requests a quién solicitas información. No incluyas secretos ni transcripciones. No declares validaciones como hechos.';
@@ -39,7 +40,7 @@ export function handoffOf(text: string): Record<string, unknown> | undefined {
     const raw = JSON.parse(match[1]!);
     const out: Record<string, unknown> = {};
     if (typeof raw.summary === 'string') out['summary'] = raw.summary.slice(0, 1000);
-    for (const key of ['decisions', 'constraints', 'knowledge', 'issues', 'questions', 'requests', 'suggestedTasks']) {
+    for (const key of ['decisions', 'constraints', 'knowledge', 'issues', 'questions', 'requests', 'suggestedTasks', 'risks', 'pending']) {
       if (Array.isArray(raw[key])) out[key] = raw[key].filter((v: unknown) => typeof v === 'string').slice(0, 12).map((v: string) => v.slice(0, 500));
     }
     if (raw.outputs && typeof raw.outputs === 'object' && !Array.isArray(raw.outputs)) out['outputs'] = raw.outputs;
@@ -47,7 +48,7 @@ export function handoffOf(text: string): Record<string, unknown> | undefined {
   } catch { return; }
 }
 
-export function recordsOf(events: readonly RunEvent[]): WorkRecord[] {
+export function recordsOf(events: readonly RunEvent[], tasks?: readonly { id: string; outputTypes?: Contract }[]): WorkRecord[] {
   const records: WorkRecord[] = [];
   type Actor = { agentId: string; attempt: number };
   const agents = new Map<string, Actor & { report: ReviewReport; helper?: Actor }>();
@@ -105,9 +106,14 @@ export function recordsOf(events: readonly RunEvent[]): WorkRecord[] {
       case 'node.finished': {
         if (report.status === 'reviewing') report.status = 'unavailable';
         const text = e.output?.text ?? '';
-        const declared = handoffOf(text);
+        let declared = handoffOf(text);
+        const schema = !path.length && e.status === 'succeeded' && tasks?.find(t => t.id === taskId)?.outputTypes;
+        const missing = schema ? mismatch(schema, declared?.['outputs']) : [];
+        if (missing.length) {
+          declared = { ...declared, issues: ['Contrato incorrecto en outputs: ' + missing.join(', '), ...((declared?.['issues'] as string[]) ?? [])] };
+        }
         add(e.status === 'failed' ? 'issue' : 'result', String(declared?.['summary'] ?? text.split('<handoff>')[0] ?? ''), { status: e.status,
-          ...(e.coordinated ? { data: { coordinated: true, ...(e.privateMatch ? { privateMatch: true } : {}) } } : {}),
+          ...(e.coordinated || missing.length ? { data: { ...(missing.length ? { contractErrors: missing } : {}), ...(e.coordinated ? { coordinated: true } : {}), ...(e.privateMatch ? { privateMatch: true } : {}) } } : {}),
           ...(!e.coordinated || report.alerts.length ? { supervisor: report } : {}), ...(declared ? { declared } : {}) });
         break;
       }
@@ -162,7 +168,7 @@ function compactRecord(r: WorkRecord, budget: number): string | undefined {
       }
     };
     include(100);
-    for (const name of ['requests','constraints','issues','questions','decisions']) {
+    for (const name of ['issues','questions','requests','risks','pending','constraints','decisions']) {
       const list = declared[name];
       if (Array.isArray(list) && list.length && typeof list[0] === 'string') keep(data, name, [clip(list[0], 120)]);
     }
@@ -174,7 +180,11 @@ function compactRecord(r: WorkRecord, budget: number): string | undefined {
   if (r.path.length) keep(out, 'path', r.path);
   if (r.summary) keep(out, 'summary', clip(r.summary, Math.max(1, Math.min(180, budget - text.length - 13))));
   if (reviewed) keep(out, 'supervisor', supervisor);
-  if (declared) keep(out, 'declared', declared);
+  if (declared && !keep(out, 'declared', declared) && declared['outputs']) {
+    const kept = (data as Record<string,unknown>)['outputs'] ?? {};
+    const omitted = Object.keys(declared['outputs']).filter(k => !Object.hasOwn(kept,k)).slice(0,32);
+    if (omitted.length) keep(out,'omittedOutputs',omitted);
+  }
   return text;
 }
 

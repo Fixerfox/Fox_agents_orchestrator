@@ -1,3 +1,4 @@
+import { ChatKeys, followUpKind, inspectOutputs } from './chat-continuity';
 import { anticipate, future } from './anticipated';
 import { taskEvidence, exactAggregate, containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
@@ -80,8 +81,13 @@ function summarize(round: TeamRound): NonNullable<TeamRound['state']> {
 }
 
 function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
-  round.records = recordsOf(events);
-  for (const t of round.tasks) t.evidence = taskEvidence(round.records.filter(r => r.taskId === t.id),t.reviewOf);
+  round.records = recordsOf(events,round.tasks);
+  for (const t of round.tasks) {
+    t.evidence = taskEvidence(round.records.filter(r => r.taskId === t.id),t.reviewOf);
+    if (events.some(e => e.type === 'agent.session' && e.nodeId === t.id && e.resumed)) t.resumed = true;
+    const kind = followUpKind(chat,t);
+    if (kind) t.followUpKind = kind;
+  }
   const alerts = events.filter(e => e.type === 'supervisor.alert');
   if (alerts.length) {
     round.hadAlerts = true;
@@ -152,6 +158,9 @@ export class TeamSession {
   private saving = Promise.resolve();
   private catalog = '';
   private queue: unknown[] = [];
+  private readonly inspected = new Set<string>();
+  private readonly keys = new ChatKeys();
+  private contextSignature = '';
   private signature = '';
   private launching = false;
   private readonly messageStart: number;
@@ -215,7 +224,7 @@ export class TeamSession {
 
   start() { void this.plan().catch(e => this.block(e)); }
 
-  private async plan(repair?: string): Promise<void> {
+  private async plan(repair?: string, lookup?: { signature: string; data: unknown }): Promise<void> {
     const chat = this.chat;
     chat.status = 'planning';
     await this.persist();
@@ -237,12 +246,14 @@ export class TeamSession {
     this.abort.signal.throwIfAborted();
     const revision = chat.messages.length;
     const signature = JSON.stringify([this.catalog, context, chat.contexts, updates, chat.limits]);
-    const planned = !repair && signature === this.signature && this.queue.length
+    this.contextSignature = signature;
+    const planned = !lookup && !repair && signature === this.signature && this.queue.length
       ? anticipate(this.queue.shift(), chat, agents) : undefined;
     if (planned) return this.applyPlan(planned, true);
     this.queue = [];
     const input = plannerInput(chat, agents, context);
-    const response = await this.ports.decide(repair ? JSON.stringify({ ...JSON.parse(input), repair }) : input, this.abort.signal);
+    const inspection = lookup?.signature === signature ? lookup.data : undefined;
+    const response = await this.ports.decide(repair || inspection ? JSON.stringify({ ...JSON.parse(input), repair, inspection }) : input, this.abort.signal);
     this.abort.signal.throwIfAborted();
     const stats = chat.coordination ??= { decisions: 0, resumed: 0 };
     stats.decisions++;
@@ -251,6 +262,11 @@ export class TeamSession {
     else chat.tokens += response.tokens;
     // Se contabiliza la consulta, pero una indicación posterior invalida incluso una respuesta final.
     if (revision !== chat.messages.length) return this.plan();
+    const proposal = response.proposal as Record<string,unknown> | undefined;
+    if (proposal?.['action'] === 'inspect') {
+      const data = inspectOutputs(chat,input,proposal,this.inspected);
+      return this.plan(repair,{ signature,data });
+    }
     let plan: ReturnType<typeof teamPlan>;
     try {
       plan = teamPlan(response.proposal, chat, agents);
@@ -327,7 +343,8 @@ export class TeamSession {
         (round.closedTasks ??= []).push(taskId);
         return (round.guidance ?? []).filter(n => n.taskId === taskId && n.status === 'pending');
       }, (round.tasks.length === 1 || pair) && !updates ? { task: round.tasks[0]!, goal: chat.goal,
-        ...(pair ? { parallelTasks: round.tasks } : {}), ...(round.anticipated ? { contracted: true } : {}) } : undefined, round.tasks, chat.limits.parallel);
+        ...(pair ? { parallelTasks: round.tasks } : {}), ...(round.anticipated ? { contracted: true } : {}) } : undefined, round.tasks, chat.limits.parallel,
+        this.keys.allocate(chat,round.tasks,JSON.stringify([this.contextSignature,chat.contexts,updates])));
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }
