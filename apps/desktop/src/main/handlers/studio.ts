@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { askOnce, extractJson } from '@orquestador/claude';
+import { plannerThread } from '../team-thread';
+import { extractJson } from '@orquestador/claude';
 import { exactPreference, teamInstructions } from '../team-capabilities';
 import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelsFor, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, type TeamAgent, type TeamLimits } from '@orquestador/core';
 import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
@@ -67,6 +68,7 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   if (h.nextContexts?.some(([id]) => id !== '*' && !limits.allowed.includes(id))) {
     throw new StoreError('invalid', 'Hay contexto preparado para un agente no seleccionado. Inclúyelo o borra su contexto de encargo.');
   }
+  const decideOnce = plannerThread();
   const session = new TeamSession({
     runs, agents,
     lookup: async goal => {
@@ -93,8 +95,8 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
       if (settings.engine === 'simulated') return { proposal: simulate(input, limits.parallel), tokens: 0 };
       if (!query) throw new Error('Motor no disponible.');
       try {
-        const reply = await askOnce({ query, settings, signal, cwd: store.paths.root, apiKey: await activeVault(h)?.read(), system: teamInstructions(settings.engine, input), prompt: input });
-        return { proposal: extractJson(reply.text), tokens: (reply.usage?.inputTokens ?? 0) + (reply.usage?.outputTokens ?? 0), usage: reply.usage };
+        const reply = await decideOnce({ query, settings, signal, cwd: store.paths.root, apiKey: await activeVault(h)?.read(), system: teamInstructions(settings.engine, input), prompt: input });
+        return { resumed: reply.resumed === true, proposal: extractJson(reply.text), tokens: (reply.usage?.inputTokens ?? 0) + (reply.usage?.outputTokens ?? 0), usage: reply.usage };
       } catch (e) { throw new Error(scrubPaths(e instanceof Error ? e.message : 'Error del planificador', h.root), { cause: e }); }
     },
   }, previous?.id ?? 'chat-' + randomUUID(), req.goal.trim(), limits, h.nextContexts, previous ?? undefined);

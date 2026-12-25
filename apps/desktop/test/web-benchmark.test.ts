@@ -93,3 +93,13 @@ it('[R158.1] [R158.2] consulta literal vigente y sin ambigüedad', async () => {
   for (const items of [[item, item], [{ ...item, stale: true }], [{ ...item, agentId: 'privado' }]])
     expect(exactPreference(query, { enabled: true, items })).toBeUndefined();
 });
+
+it('[R171.2] exige índice vacío habilitado y una alternativa explícita', async () => {
+  const { exactPreference } = await import('../src/main/team-capabilities');
+  const goal = '¿Qué formato tengo configurado? Responde solo el valor o DESCONOCIDO.';
+  const index = { enabled: true, items: [] };
+  expect(exactPreference(goal,index)).toBe('DESCONOCIDO');
+  expect(exactPreference(goal,{ ...index, enabled: false })).toBeUndefined();
+  expect(exactPreference(goal.replace(' o DESCONOCIDO',''),index)).toBeUndefined();
+  expect(exactPreference(goal + ' Y crea un PDF.',index)).toBeUndefined();
+});

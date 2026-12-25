@@ -1,3 +1,4 @@
+import { exactAggregate } from '../aggregate';
 import type { RunEvent } from '../events';
 import type { TeamTask } from '../team';
 import { handoffOf } from '../records';
@@ -9,18 +10,12 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 function arithmetic(task: TeamTask, goal: string, outputs: Record<string, unknown>, text: string) {
   if (task.dependsOn.length || (task.received && task.received !== '[]') || Object.keys(outputs).length !== 1) return;
   const match = /^(?:calcula\s+)?(-?\d{1,9})\s*([+*×/-])\s*(-?\d{1,9})[.?]?$/i.exec(goal.trim());
-  const list = /^(cuenta|suma|media|mínimo|máximo)\s+(-?\d{1,9}(?:,\s+-?\d{1,9}){1,49})$/i.exec(goal.trim());
   if (task.task.trim() !== goal.trim()) return;
-  if (list) {
-    const values = list[2]!.split(',').map(Number);
-    const total = values.reduce((sum, n) => sum + n, 0);
-    const operation = list[1]!.toLowerCase();
-    const result = operation === 'cuenta' ? values.length : operation === 'media' ? total / values.length : operation === 'mínimo' ? Math.min(...values)
-      : operation === 'máximo' ? Math.max(...values) : total;
-    if (exactDelivery(result, outputs, text)) return operation + ' de ' + values.length + ' enteros = ' + result;
+  if (!match) {
+    const aggregate = exactAggregate(goal);
+    if (aggregate && exactDelivery(aggregate.value, outputs, text)) return aggregate.detail;
     return;
   }
-  if (!match) return;
   const a = Number(match[1]), b = Number(match[3]);
   const value = match[2] === '+' ? a + b : match[2] === '-' ? a - b : match[2] === '/' ? a / b : a * b;
   if (exactDelivery(value, outputs, text)) return a + ' ' + match[2] + ' ' + b + ' = ' + value;

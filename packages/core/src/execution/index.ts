@@ -52,3 +52,4 @@ export * from './records';
 export * from './recall';
 export * from './team';
 export { recoveryFor } from './team-strategy';
+export { exactAggregate } from './aggregate';

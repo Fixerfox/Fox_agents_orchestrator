@@ -53,7 +53,8 @@ export function anticipate(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
     const plan = teamPlan(raw, chat, agents);
     if (plan.action !== 'work') return;
     for (const task of plan.tasks) {
-      if (!task.inputs?.length || task.temporary || task.retryOf || task.reviewOf ||
+      if (!task.inputs?.length || task.temporary || task.retryOf ||
+          (task.reviewOf && !rounds.at(-1)?.tasks.some(t => t.id === task.reviewOf)) ||
           task.dependsOn.some(id => !task.inputs?.some(i => i.taskId === id))) return;
       for (const input of task.inputs) {
         const fields = requires[input.taskId];

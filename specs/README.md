@@ -16,6 +16,9 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [172](172-agregados-exactos.md) | Agregados verificables | M23 | Implementada |
+| [171](171-llamadas-evitables.md) | Decisiones independientes evitables | M23 | Implementada |
+| [170](170-sesion-coordinador.md) | Sesión acotada del coordinador | M23 | Implementada |
 | [169](169-coste-base-codex.md) | Medición del coste base de Codex | M23 | Implementada |
 | [168](168-verificadores.md) | Comprobaciones deterministas de entregas | M23 | Implementada |
 | [167](167-plan-anticipado.md) | Planificación anticipada | M23 | Implementada |

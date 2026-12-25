@@ -17,6 +17,7 @@ export function exactPreference(goal: string, index: import('@orquestador/core')
   const match = /^¿?qué ([\p{L} ]{2,80}) (?:está vigente en este proyecto|tengo configurado)\?\s*(?:devuelve|responde) solo el (?:valor|código)(?: o DESCONOCIDO(?: si no consta)?)?\.?$/iu.exec(goal) ??
     /^¿?cuál es mi ([\p{L} ]{2,80}) (?:vigente|preferido|preferida) en este proyecto\?$/iu.exec(goal);
   if (!index.enabled || !match) return;
+  if (!index.items.length && / o DESCONOCIDO(?: si no consta)?\.?$/i.test(goal)) return 'DESCONOCIDO';
   const key = match[1]!.toLowerCase();
   const values: string[] = [];
   for (const item of index.items) {

@@ -1,11 +1,11 @@
 import { anticipate, future } from './anticipated';
-import { containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
+import { exactAggregate, containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 /** Gramática cerrada. La aritmética ambigua se deja al coordinador. */
 export function exactArithmetic(text: string): string | undefined {
   const match = /^(?:(?:calcula|cuánto es|¿cuánto es)\s+)?(-?\d{1,15})\s*([+\-×*x/÷])\s*(-?\d{1,15})[?]?$/iu.exec(text.trim());
-  if (!match) return;
+  if (!match) return exactAggregate(text)?.detail;
   const a = BigInt(match[1]!);
   const b = BigInt(match[3]!);
   const op = match[2]!.toLowerCase();
@@ -20,7 +20,7 @@ interface TeamPorts {
   agents(): Promise<TeamAgent[]>;
   lookup?(goal: string): Promise<string | undefined>;
   context(query: string): Promise<string>;
-  decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; tokens: number; usage?: TransformUsage }>;
+  decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; resumed?: boolean; tokens: number; usage?: TransformUsage }>;
 }
 
 function account(chat: TeamChat, role: keyof NonNullable<TeamChat['usage']>, usage: TransformUsage) {
@@ -215,6 +215,9 @@ export class TeamSession {
     const input = plannerInput(chat, agents, context);
     const response = await this.ports.decide(repair ? JSON.stringify({ ...JSON.parse(input), repair }) : input, this.abort.signal);
     this.abort.signal.throwIfAborted();
+    const stats = chat.coordination ??= { decisions: 0, resumed: 0 };
+    stats.decisions++;
+    if (response.resumed) stats.resumed++;
     if (response.usage) account(chat, 'planner', response.usage);
     else chat.tokens += response.tokens;
     // Se contabiliza la consulta, pero una indicación posterior invalida incluso una respuesta final.

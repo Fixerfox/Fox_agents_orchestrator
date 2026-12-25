@@ -9,7 +9,7 @@ const global: ToolParam = { type: 'boolean', description: 'true para destino glo
 function summary({ chat, pending }: StudioView) {
   if (!chat) return { status: 'idle' };
   return {
-    id: chat.id, status: chat.status, tokens: chat.tokens, ...(chat.usage ? { usage: chat.usage } : {}), limits: chat.limits, turnStart: chat.turnStart ?? 0,
+    id: chat.id, status: chat.status, tokens: chat.tokens, coordination: chat.coordination, ...(chat.usage ? { usage: chat.usage } : {}), limits: chat.limits, turnStart: chat.turnStart ?? 0,
     checkpoint: chat.checkpoint, message: chat.messages.at(-1), pending: pending ?? [],
     rounds: chat.rounds.map(({ anticipated, runId, state, status, verification, reason, unavailableModels, guidance, closedTasks, activity, tasks, records }) => ({
       anticipated, runId, state, status, verification, reason, unavailableModels, guidance, closedTasks, recordCount: records.length,

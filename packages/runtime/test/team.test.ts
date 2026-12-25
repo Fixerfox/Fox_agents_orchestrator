@@ -467,9 +467,36 @@ it.each(['ok','context','field','warning','alert'])('[R167.1] [R167.2] anticipa 
   session.start();
   await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
   expect(inputs).toHaveLength(2);
+  expect(session.chat.coordination).toEqual({ decisions: 2, resumed: 0 });
   expect(startTeam).toHaveBeenCalledTimes(mode === 'ok' ? 2 : 1);
   if (mode === 'ok') {
     expect(session.chat.rounds[1]?.anticipated).toBe(true);
     expect(session.chat.rounds[1]?.tasks[0]?.received).toContain('37');
   }
+});
+
+it('[R171.1] anticipa una auditoría independiente y descarta la autorrevisión', async () => {
+  const { anticipate } = await import('../src/anticipated');
+  const { ports } = fixture();
+  const agents = await ports.agents();
+  const reviewer = { ...agents[0]!, id: 'audit' };
+  const session = new TeamSession(ports,'chat','Objetivo',{ ...limits, allowed: ['dev','audit'], rounds: 2 });
+  session.chat.rounds.push({ status: 'succeeded', verification: { status: 'met', detail: '' },
+    tasks: [{ id: 't1', agentId: 'dev', task: 'Calcula', dependsOn: [], depth: 0 }],
+    records: [{ schemaVersion: 1, id: 'r', runId: 'run', seq: 1, path: [], taskId: 't1', agentId: 'dev',
+      attempt: 1, kind: 'result', status: 'succeeded', summary: 'Hecho', declared: { outputs: { n: 9 } },
+      supervisor: { status: 'reviewed', alerts: [], messages: [{ seq: 1, text: 'ok', decisions: [] }] } }] });
+  const proposal = (agentId: string) => ({ ...work, requires: { t1: { n: 'integer' } },
+    tasks: [{ agentId, task: 'Audita', reviewOf: 't1', dependsOn: ['t1'], inputs: [{ taskId: 't1', outputs: ['n'] }] }] });
+  expect(anticipate(proposal('audit'), session.chat, [...agents,reviewer])?.tasks[0]?.reviewOf).toBe('t1');
+  expect(anticipate(proposal('dev'), session.chat, [...agents,reviewer])).toBeUndefined();
+});
+
+it('[R172.1] resuelve agregados exactos y rechaza decimales, límites y órdenes mixtas', async () => {
+  const { exactArithmetic } = await import('../src/team-session');
+  for (const [op,n] of Object.entries({ mediana: 2, rango: 10, suma: 10, cuenta: 4, mínimo: -2, máximo: 8 }))
+    expect(exactArithmetic(op + ' 8, 1, -2, 3')).toBe(op + ' de 4 enteros = ' + n);
+  expect(exactArithmetic('media 3, 5')).toContain('= 4');
+  for (const goal of ['media 1, 2','mediana 1, 2','suma 1,2','mínimo 2, 4 y guarda','suma '+Array(51).fill('1').join(', ')])
+    expect(exactArithmetic(goal)).toBeUndefined();
 });

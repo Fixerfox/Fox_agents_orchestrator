@@ -473,6 +473,7 @@
   "emptyLibraryFolders",
   "encodeStepKey",
   "estimateTokens",
+  "exactAggregate",
   "explainTouchedFiles",
   "extraProblem",
   "extractJsonValue",

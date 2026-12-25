@@ -139,3 +139,17 @@ it('[R168.2] solo acepta cocientes enteros y recuentos exactos', () => {
     expect(!!proof.result()).toBe(valid);
   }
 });
+
+it('[R172.2] mediana y rango exigen respuesta exacta sin reservas', () => {
+  for (const [goal,n] of [['mediana 7, 3, 4',4], ['rango 7, -1, 1',8]] as const) {
+    const valid = n + ' <handoff>{"outputs":{"result":' + n + '}}</handoff>';
+    const proof = start({},goal);
+    proof.reviewed(valid);
+    expect(proof.result()).toContain('= ' + n);
+    for (const text of [valid.replace(String(n),'0'),valid.replace('"outputs"', '"issues":["duda"],"outputs"')]) {
+      const bad = start({},goal);
+      bad.reviewed(text);
+      expect(bad.result()).toBeUndefined();
+    }
+  }
+});
