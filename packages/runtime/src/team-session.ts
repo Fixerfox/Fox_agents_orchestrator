@@ -59,7 +59,12 @@ function summarize(round: TeamRound): NonNullable<TeamRound['state']> {
 
 function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
   round.records = recordsOf(events);
-  if (events.some(e => e.type === 'supervisor.alert')) round.hadAlerts = true;
+  const alerts = events.filter(e => e.type === 'supervisor.alert');
+  if (alerts.length) {
+    round.hadAlerts = true;
+    if (alerts.every(e => !e.nodeId && e.rule === 'needs-person')) round.onlyHumanChecks = true;
+    else delete round.onlyHumanChecks;
+  }
   round.media = events.filter((e): e is Extract<RunEvent, { type: 'file.produced' | 'tool.media' }> => e.type === 'file.produced' || e.type === 'tool.media');
   const activity: NonNullable<TeamRound['activity']> = {};
   const helpers = new Set<string>();
@@ -288,7 +293,7 @@ export class TeamSession {
         (round.closedTasks ??= []).push(taskId);
         return (round.guidance ?? []).filter(n => n.taskId === taskId && n.status === 'pending');
       }, (round.tasks.length === 1 || pair) && !updates ? { task: round.tasks[0]!, goal: chat.goal,
-        ...(pair ? { parallelIds: round.tasks.map(t => t.id) } : {}), ...(round.anticipated ? { contracted: true } : {}) } : undefined);
+        ...(pair ? { parallelTasks: round.tasks } : {}), ...(round.anticipated ? { contracted: true } : {}) } : undefined);
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }

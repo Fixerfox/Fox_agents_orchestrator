@@ -3,7 +3,7 @@ import type { RunEvent } from '../events';
 import type { TeamTask } from '../team';
 import { handoffOf } from '../records';
 
-export interface PartialReview { task: TeamTask; goal: string; parallelIds?: string[]; contracted?: true }
+export interface PartialReview { task: TeamTask; goal: string; parallelTasks?: TeamTask[]; contracted?: true }
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -180,4 +180,39 @@ export class PartialProof {
   }
 
   result() { return this.invalid ? undefined : this.proof; }
+}
+
+/** Una tanda conjunta solo acredita los dos resultados exactos que recibió el verificador. */
+export class ParallelProof {
+  private readonly proofs = new Map<string, PartialProof>();
+  private readonly approvals = new Map<string, { text: string; evidence: string; finished: boolean }>();
+
+  constructor(partial?: PartialReview) {
+    if (partial?.parallelTasks?.length === 2) {
+      for (const task of partial.parallelTasks) this.proofs.set(task.id, new PartialProof({ task, goal: partial.goal }));
+    }
+  }
+
+  get(id: string) { return this.proofs.get(id); }
+
+  observe(e: RunEvent) {
+    if (!this.proofs.size) return;
+    if ('nodeId' in e && e.nodeId && this.proofs.has(e.nodeId)) {
+      this.proofs.get(e.nodeId)!.observe(e);
+      if (e.type === 'node.finished') {
+        const approval = this.approvals.get(e.nodeId);
+        if (approval) approval.finished = e.status === 'succeeded' && e.output?.text === approval.text && !e.output.files?.length;
+      }
+    } else for (const proof of this.proofs.values()) proof.observe(e);
+  }
+
+  approve(id: string, text: string, evidence: string) {
+    if (this.get(id)?.canVerifyTogether(text)) this.approvals.set(id, { text, evidence, finished: false });
+  }
+
+  result() {
+    const pair = [...this.approvals.entries()];
+    if (pair.length === 2 && pair.every(([id, a]) => a.finished && a.evidence && a.evidence === pair[0]![1].evidence &&
+        this.get(id)?.canVerifyTogether(a.text))) return pair[0]![1].evidence;
+  }
 }

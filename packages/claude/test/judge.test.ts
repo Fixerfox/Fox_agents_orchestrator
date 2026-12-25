@@ -167,3 +167,20 @@ it('[R173.1] [R173.2] solo acepta un segundo dictamen explícito, sin reservas y
     expect((await d.supervise({ ...request, actions: ['Read'] }, sig)).partialEvidence).toBeUndefined();
   }
 });
+
+it.each(['clean','missing','reservation'])('[R177.1] [R177.2] exige evidencia de ambos pasos antes de acreditar el lote (%s)', async mode => {
+  const verdict = { ok: true, reason: '', summary: 'Revisado', severity: 'none', problems: [], unverified: [] };
+  const evidence = mode === 'missing' ? { a: 'Comprobado' } : { a: 'Coincide', b: 'Suma correcta' };
+  const { d, seen } = decider(JSON.stringify({ reviews: ['b','a'].map(id => ({ id, verdict })),
+    tanda: { met: true, evidence, missing: '', forPerson: mode === 'reservation' ? 'Consultar' : '' } }));
+  const scope = {};
+  let charges = 0;
+  const answers = await Promise.all(['a','b'].map(id => d.supervise({
+    step: id, order: 'Verifica', task: 'Calcula', actions: [], verifyPartial: true,
+    input: { text: '', files: [] }, output: { text: id, files: [] }, batch: { scope, id, charge: () => { charges++; } },
+  },sig)));
+  expect(seen).toHaveLength(1);
+  expect(charges).toBe(1);
+  expect(seen[0]?.prompt).toContain('"tanda"');
+  for (const answer of answers) expect(answer.partialEvidence).toBe(mode === 'clean' ? 'a: Coincide · b: Suma correcta' : undefined);
+});

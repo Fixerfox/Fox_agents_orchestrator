@@ -83,3 +83,29 @@ it.each(['clean','audit','warning','absent'])('[R173.1] [R173.2] comprueba el ci
   expect(checks).toBe(mode === 'clean' ? 0 : 1);
   expect(ofType(result.events,'supervisor.verified')).toHaveLength(1);
 });
+
+it.each([true,false])('[R177.1] [R177.2] conserva verificación separada si una revisión tiene reservas (limpia %s)', async clean => {
+  const { teamDiagram } = await import('../src');
+  const tasks = ['a','b'].map(id => ({ id, agentId: id, depth: 0, dependsOn: [], task: 'Extrae ' + id,
+    profile: { id, name: id, description: '', permission: 'readonly' as const, skills: [] } }));
+  const round = { status: 'running', tasks, records: [] };
+  const diagram = teamDiagram('d','Par', [round], round);
+  const output = 'Valor <handoff>{"outputs":{"n":10}}</handoff>';
+  let checks = 0, reviews = 0;
+  const orch = new Orchestrator({
+    getAdapter: () => new MockAgent({ a: { output }, b: { output } }),
+    decider: new MockDecider({
+      supervise: async r => {
+        reviews++;
+        return { ...OK, ...(r.verifyPartial ? { partialEvidence: 'Ambos valores contrastados' } : {}),
+          ...(!clean && reviews === 1 ? { unverified: ['Duda'] } : {}) };
+      },
+      verifyRun: async () => { checks++; return { met: true, missing: '' }; },
+    }),
+    supervisor: { review: () => true },
+  });
+  const result = await orch.start(diagram,'Extraer',{ partialReview: { task: tasks[0]!, parallelTasks: tasks, goal: 'Extraer' } }).result;
+  expect(reviews).toBe(2);
+  expect(checks).toBe(clean ? 0 : 1);
+  expect(ofType(result.events,'supervisor.verified')).toHaveLength(1);
+});

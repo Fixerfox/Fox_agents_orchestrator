@@ -180,7 +180,7 @@ export class ProviderDecider implements Decider {
   /** ¿Lo que hizo un paso corresponde a lo pedido? Con un modelo barato, y lo que revisa son datos, no órdenes [R60.12]. */
   async supervise(request: SupervisorReview, signal: AbortSignal): Promise<SupervisorVerdict> {
     const settings = this.d.settings();
-    const combined = request.verifyPartial && !request.batch && !request.falseAlarms?.length && !request.previous?.length &&
+    const combined = request.verifyPartial && !request.falseAlarms?.length && !request.previous?.length &&
       !!request.order && request.order.length <= 12000 && !!request.task && request.task.length <= 12000 &&
       request.input.text.length <= REVIEW_INPUT_CHARS && request.output.text.length <= 3000;
     const data = [
@@ -203,13 +203,14 @@ export class ProviderDecider implements Decider {
           !request.evidence.partial?.length && !request.evidence.isolated &&
           Object.values(request.evidence.stats).every(n => n === 0)));
     const joint = simple && combined;
-    const { text, usage } = await reviewOnce(simple ? request.batch : undefined, {
+    const { text, usage, verification } = await reviewOnce(simple ? request.batch : undefined, {
+      ...(joint && request.batch ? { verifySystem: VERIFY_SYSTEM } : {}),
       query: this.d.query,
       settings: { ...settings, defaultModel: joint ? supervisorVerifyModel(settings) : supervisorModel(settings) },
       apiKey: await this.d.apiKey(),
       cwd: this.d.projectRoot,
-      system: supervisorSystem(simple) + (joint ? '\nAdemás del dictamen del paso, verifica por separado el cumplimiento de esta tanda de una sola tarea. ' + VERIFY_SYSTEM : ''),
-      prompt: `<datos>\n${data}\n</datos>\n\nResponde {"ok":true|false,"severity":"none|low|medium|high","problems":[{"text":"el problema","evidence":"archivo:línea, comprobación o acción que lo demuestra"}],"reason":"qué falta o qué no corresponde, en una frase, si ok es false","unverified":["lo que no puedes comprobar con lo que ves"],"outOfScope":"lo que se metió en otro paso o añadió con peso sin que nadie lo pidiera, solo si lo hubo","outOfScopeFiles":["archivos de eso"],"outOfScopeHeavy":true|false,"summary":"una o dos frases con lo que hizo y decidió, para los pasos siguientes","decided":["hasta 3 decisiones que el paso tomó por su cuenta y dice o hace explícitamente; ninguna deducida"]}.${joint ? '\nAñade al mismo objeto la clave "tanda":{"met":true|false,"evidence":"contraste concreto de los resultados con lo solicitado","missing":"","forPerson":""}. Recalcula y coteja con las entradas. Si falta evidencia, indica qué falta.' : ''}`,
+      system: supervisorSystem(simple) + (joint ? ' Distingue las dudas de esta entrega del trabajo ajeno previsto para otras tandas. No acredites pasos futuros ni ocultes reservas propias.' : '') + (joint && !request.batch ? '\nAdemás del dictamen del paso, verifica por separado el cumplimiento de esta tanda de una sola tarea. ' + VERIFY_SYSTEM : ''),
+      prompt: `<datos>\n${data}\n</datos>\n\nResponde {"ok":true|false,"severity":"none|low|medium|high","problems":[{"text":"el problema","evidence":"archivo:línea, comprobación o acción que lo demuestra"}],"reason":"qué falta o qué no corresponde, en una frase, si ok es false","unverified":["lo que no puedes comprobar con lo que ves"],"outOfScope":"lo que se metió en otro paso o añadió con peso sin que nadie lo pidiera, solo si lo hubo","outOfScopeFiles":["archivos de eso"],"outOfScopeHeavy":true|false,"summary":"una o dos frases con lo que hizo y decidió, para los pasos siguientes","decided":["hasta 3 decisiones que el paso tomó por su cuenta y dice o hace explícitamente; ninguna deducida"]}.${joint && !request.batch ? '\nAñade al mismo objeto la clave "tanda":{"met":true|false,"evidence":"contraste concreto de los resultados con lo solicitado","missing":"","forPerson":""}. Recalcula y coteja con las entradas. Si falta evidencia, indica qué falta.' : ''}`,
       signal,
     });
     const obj = extractJson(text);
@@ -221,7 +222,7 @@ export class ProviderDecider implements Decider {
           .map((p) => ({ text: String(p['text']).slice(0, 400), evidence: typeof p['evidence'] === 'string' ? p['evidence'].slice(0, 400) : '' }))
           .slice(0, 8)
       : undefined;
-    const round = obj['tanda'] as Record<string, unknown> | undefined;
+    const round = request.batch ? verification : obj['tanda'] as Record<string, unknown> | undefined;
     const accepted = joint && obj['ok'] && severity === 'none' && obj['summary'].trim() &&
       Array.isArray(obj['problems']) && !obj['problems'].length && Array.isArray(obj['unverified']) &&
       !obj['unverified'].length && !obj['reason'] && !obj['outOfScope'] && !obj['outOfScopeHeavy'] &&

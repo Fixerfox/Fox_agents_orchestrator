@@ -122,3 +122,28 @@ it('[R175.1] [R175.2] conserva ventanas sucesivas y comprueba contenido, filtros
     expect(pages.size).toBeLessThanOrEqual(24);
   } finally { await rm(cwd, { recursive: true }); }
 });
+
+it('[R178.1] [R178.2] integra fuentes completas, envía cambios exactos y permite renovar la lectura', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'orq-integrate-'));
+  const canUseTool = vi.fn(async () => ({ behavior: 'allow' as const, updatedInput: {} }));
+  const options = { cwd, tools: ['Read','Write'], reportTurns: true, canUseTool };
+  const pages = new Map<string,string>();
+  const file_path = 'doc.txt';
+  const content = (s: string) => 'a'.repeat(2500) + s + 'b'.repeat(3000);
+  const read = (refresh = false) => runLocal(options, 'Read', { file_path, refresh, limit: 9000 }, 'r', pages);
+  try {
+    await writeFile(join(cwd,file_path),content('antes'));
+    await writeFile(join(cwd,'otro.txt'),'x'.repeat(6000));
+    const first = await runLocal(options,'Read',{ files: [{ file_path },{ file_path: 'otro.txt' }] },'batch',pages);
+    expect(first).toContain(content('antes'));
+    expect(first).toContain('x'.repeat(6000));
+    await writeFile(join(cwd,file_path),content('después'));
+    const delta = await read();
+    const patch = /sustituye \[(\d+),(\d+)\) por (".*")\. Prefijo/.exec(delta)!;
+    const before = content('antes');
+    expect(before.slice(0,Number(patch[1])) + JSON.parse(patch[3]!) + before.slice(Number(patch[2]))).toBe(content('después'));
+    expect(delta.length).toBeLessThan(400);
+    expect(await read(true)).toBe(content('después'));
+    expect(canUseTool).toHaveBeenCalledTimes(4);
+  } finally { await rm(cwd, { recursive: true }); }
+});

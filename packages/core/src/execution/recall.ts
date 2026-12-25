@@ -60,6 +60,39 @@ function filesOf(records: WorkRecord[]) {
     safeRecollection({ kind: 'resource', text: r.summary, source: r.runId })).map(r => r.summary))].slice(0, 17);
 }
 
+/** Solo hechos del motor, nunca el texto del especialista. Se invalidan con las dependencias del chat. */
+function sharedFiles(rounds: TeamChat['rounds'], dependencies: string[]) {
+  const paths = { created: new Set<string>(), modified: new Set<string>() };
+  for (const round of rounds) {
+    if (round.excludedFromReuse || (round.hadAlerts && !(round.onlyHumanChecks && round.verification?.forPerson))) continue;
+    for (const r of round.records) {
+      const file = r.summary;
+      const change = r.data?.['change'];
+      if (r.kind !== 'artifact' || r.data?.['uncertain'] !== false || r.data['path'] !== file ||
+          (change !== 'created' && change !== 'modified') || !dependencies.includes(file) ||
+          r.agentId.startsWith('temp-') || r.path.length || file.length > 200 ||
+          !/^[\p{L}\d_ -][\p{L}\d_ .()/-]*$/u.test(file) || file.includes('/.') || file.includes('..')) continue;
+      const owner = round.tasks?.find(t => t.id === r.taskId && t.agentId === r.agentId);
+      if (!owner || owner.temporary) continue;
+      const result = round.records.find(e => e.kind === 'result' && e.runId === r.runId &&
+        e.taskId === r.taskId && e.agentId === r.agentId && e.attempt === r.attempt &&
+        !e.path.length && e.seq > r.seq);
+      if (result?.status === 'succeeded' && result.supervisor?.status === 'reviewed' &&
+          !result.supervisor.alerts.length) paths[change].add(file);
+    }
+  }
+  const lines: string[] = [];
+  for (const [label, files] of [['Creados', paths.created], ['Modificados', paths.modified]] as const) {
+    let line = label + ':';
+    for (const file of files) {
+      if (line.length + file.length + 2 > 350) { lines.push(line); line = label + ':'; }
+      line += (line.endsWith(':') ? ' ' : ', ') + file;
+    }
+    if (files.size) lines.push(line);
+  }
+  return lines.length <= 4 ? lines : [];
+}
+
 export function chatRecollections(chat: TeamChat): Recollection[] {
   const rounds = chat.rounds.slice(chat.turnStart ?? 0);
   if (chat.status !== 'completed' || rounds.some(r => r.status !== 'succeeded' || r.verification?.status !== 'met')) return [];
@@ -102,6 +135,8 @@ export function chatRecollections(chat: TeamChat): Recollection[] {
       review: rounds.map(r => r.verification?.detail || 'Tanda aprobada'),
     });
     const dependencies = filesOf(rounds.flatMap(r => r.records));
+    const files = sharedFiles(rounds, dependencies);
+    if (files.length) facts.evidence = files;
     items.push({ kind: 'conversation', text: brief(last.text), source: chat.id, facts, dependencies });
   }
   return items.filter(safeRecollection).slice(-100);
@@ -231,13 +266,15 @@ function memoryLine(r: Recollection, room: number, detailed: boolean, query: str
       return term.length >= 3 && (' ' + query + ' ').includes(' ' + term + ' ');
     })) : undefined;
   const details = {
+    archivosVerificados: r.kind === 'conversation' && r.dependencies?.length &&
+      /archivo|fichero|cread|modific|generad|recurso|ruta|entregab|artefact/.test(query) ? f?.evidence : undefined,
     pendientes: f?.pending, riesgos: f?.risks, resultados: f?.outcomes,
     ...(detailed ? { revision: f?.review, decisiones: f?.decisions, pruebasAnteriores: evidence?.length ? evidence : undefined } : {}),
   };
   const labels = [recallLabels[r.kind], ...(r.version ? ['vigente v' + r.version] : []), ...(r.file ? [r.file] : [])];
   for (const limit of [360, 140, 70]) {
     const facts = Object.fromEntries(Object.entries(details).filter(([, v]) => v?.length)
-      .map(([k, v]) => [k, v!.map(s => s.length > limit ? s.slice(0, limit) + '…' : s)]));
+      .map(([k, v]) => [k, k === 'archivosVerificados' ? v : v!.map(s => s.length > limit ? s.slice(0, limit) + '…' : s)]));
     const text = limit === 360 || !Object.keys(facts).length ? r.text : r.text.slice(0, limit);
     const line = '\n' + JSON.stringify([...labels, text, ...(Object.keys(facts).length ? [facts] : [])]).replaceAll('<', '\\u003c');
     if (line.length <= room) return line;
@@ -253,7 +290,7 @@ export function recallFor(items: Recollection[], query: string, agentId?: string
   const relatedTasks = new Set<string>();
   const scored = items.filter(r => !r.stale && !r.supersededBy && safeRecollection(r) && (r.agentId ? r.agentId === agentId : !agentId || r.kind !== 'conversation'))
     .map(r => {
-      const words = terms([r.text, r.file, recallLabels[r.kind], ...(r.facts?.evidence ?? []), ...(r.facts?.pending?.length ? ['pendientes supervisor', ...r.facts.pending] : []), ...(r.facts?.risks ?? []), ...(r.facts?.outcomes ?? []), ...(r.facts?.review?.length ? ['supervisor auditoria veredicto'] : [])].join(' '));
+      const words = terms([r.text, r.file, recallLabels[r.kind], ...(r.kind === 'conversation' && r.facts?.evidence?.length ? ['archivos creados modificados'] : []), ...(r.facts?.evidence ?? []), ...(r.facts?.pending?.length ? ['pendientes supervisor', ...r.facts.pending] : []), ...(r.facts?.risks ?? []), ...(r.facts?.outcomes ?? []), ...(r.facts?.review?.length ? ['supervisor auditoria veredicto'] : [])].join(' '));
       const related = new Set([...words].map(w => concepts.get(w)).filter(Boolean));
       const matches = [...keys].reduce((n, w) => n + (words.has(w) ? 4 : related.has(concepts.get(w)) ? 2 : 0), 0);
       const general = !r.agentId && (r.kind === 'preference' || r.kind === 'decision');

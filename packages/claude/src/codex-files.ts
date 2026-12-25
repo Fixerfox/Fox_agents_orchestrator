@@ -10,10 +10,16 @@ const descriptions = {
   AskUserQuestion: 'Preguntar {questions:[{question,header,options:[{label,description}],multiSelect:false}]}.',
 };
 
+function integration(options: ClaudeQueryOptions) {
+  return options.reportTurns && Array.isArray(options.tools) && options.tools.includes('Write');
+}
+
 export function localTools(options: ClaudeQueryOptions) {
   const enabled = Array.isArray(options.tools) ? options.tools : ['Read', 'Glob'];
   return Object.entries(descriptions).filter(([name]) => enabled.includes(name)).map(([name, description]) => ({
-    name, description: name === 'Read' && options.compactRead
+    name, description: name === 'Read' && integration(options)
+      ? description + 'Para integrar, agrupa las fuentes necesarias en files sin limit. Aprovecha los contratos y cambios ya cotejados. Las relecturas pueden indicar tramos idénticos y el reemplazo exacto.'
+      : name === 'Read' && options.compactRead
       ? description + 'Para auditar, pide las fuentes independientes juntas con files sin limit. Se reparte el espacio disponible. Contrasta los archivos reales, no solo el resumen previo.'
       : description,
   }));
@@ -83,6 +89,26 @@ function renderPage(parts: ReturnType<typeof pageParts>, args: Record<string, un
   const prior = pages.get(key);
   if (prior && !args['refresh']) {
     const history: [number,string][] = JSON.parse(prior);
+    const priorBody = history.find(([start]) => start === offset)?.[1];
+    if (action === 'Read' && priorBody && priorBody !== body && body.length >= 1024) {
+      const limit = Math.min(body.length, priorBody.length);
+      let head = 0, tail = 0;
+      while (head < limit && body[head] === priorBody[head]) head++;
+      while (tail < limit - head && body[body.length - tail - 1] === priorBody[priorBody.length - tail - 1]) tail++;
+      // No partir pares UTF-16 en los dos extremos del cambio.
+      if (head && /[\uD800-\uDBFF]/.test(body[head - 1]!)) head--;
+      if (tail && /[\uDC00-\uDFFF]/.test(body[body.length - tail]!)) tail--;
+      if (tail >= 512 && head + tail >= 1024) {
+        const from = offset + head, until = offset + priorBody.length - tail;
+        const change = JSON.stringify(body.slice(head, body.length - tail));
+        const note = '[Página anterior [' + offset + ',' + (offset + priorBody.length) + '): sustituye [' +
+          from + ',' + until + ') por ' + change + '. Prefijo y sufijo idénticos. refresh:true repite el texto.]';
+        if (note.length + 256 < body.length) {
+          remember(pages, key, offset, body);
+          return note + (more || ' [Fin en ' + (offset + body.length) + ']');
+        }
+      }
+    }
     let overlap = 0;
     for (const [start, previous] of history.sort((a,b) => a[0] - b[0])) {
       const cursor = offset + overlap;
@@ -155,7 +181,7 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
   if (action === 'Read' && args['files'] !== undefined) {
     const files = args['files'];
     if (!Array.isArray(files) || !files.length || files.length > 12) throw new Error('Agrupa de 1 a 12 lecturas.');
-    if (options.compactRead && files.length > 1) return auditPages(options, files, id, seenPages);
+    if ((options.compactRead || integration(options)) && files.length > 1) return auditPages(options, files, id, seenPages);
     let remaining = 24000;
     const pages = [];
     for (const [index, item] of files.entries()) {

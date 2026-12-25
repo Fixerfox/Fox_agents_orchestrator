@@ -118,3 +118,31 @@ it('[R149.1] diferencia métricas pendientes de comprobaciones no realizadas', (
   expect(items[0]?.facts?.pending).toEqual(['Los datos originales de los contextos privados no pudieron contrastarse externamente.']);
   expect(recallFor(items, 'saldo')).toContain('64716');
 });
+
+it('[R176.1] [R176.2] comparte archivos acreditados sin el texto privado, respetando ámbito y caducidad', () => {
+  const common = { agentId: 'dev', taskId: 't1', attempt: 1, path: [], runId: 'run' };
+  const chat = { status: 'completed', id: 'chat', goal: 'Entrega', messages: [
+    { by: 'user', text: 'Entrega' }, { by: 'planner', text: 'Trabajo terminado.' }],
+    rounds: [{ status: 'succeeded', verification: { status: 'met', forPerson: 'Probar a mano' },
+      tasks: [{ agentId: 'dev', id: 't1', dependsOn: [] }],
+      records: [
+        ...['a.ts','b.ts','oculto.ts','../privado'].map((path,i) => ({ ...common, seq: i, kind: 'artifact', summary: path,
+          data: { path, change: i === 1 ? 'modified' : 'created', uncertain: i === 2 } })),
+        { ...common, seq: 5, kind: 'result', summary: 'texto privado', status: 'succeeded',
+          supervisor: { status: 'reviewed', alerts: [], messages: [] } },
+      ] }] } as unknown as TeamChat;
+  const query = '¿Qué archivos generó el equipo?';
+  const items = chatRecollections(chat);
+  const context = recallFor(items,query);
+  expect(context).toContain('Creados: a.ts');
+  expect(context).toContain('Modificados: b.ts');
+  expect(context).toContain('Probar a mano');
+  expect(context).not.toMatch(/privado|oculto/);
+  expect(recallFor(items,query,'otro')).not.toContain('a.ts');
+  expect(recallFor(items.map(r => ({ ...r, stale: true })),query)).not.toContain('a.ts');
+  chat.rounds[0]!.hadAlerts = true;
+  expect(recallFor(chatRecollections(chat),query)).not.toContain('a.ts');
+  chat.rounds[0]!.onlyHumanChecks = true;
+  expect(recallFor(chatRecollections(chat),query)).toContain('Creados: a.ts');
+  expect(recallFor(chatRecollections(chat),query)).toContain('Probar a mano');
+});

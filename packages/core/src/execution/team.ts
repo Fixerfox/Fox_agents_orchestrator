@@ -51,6 +51,7 @@ export interface TeamTask {
 export interface TeamRound {
   anticipated?: true;
   hadAlerts?: true;
+  onlyHumanChecks?: true;
   excludedFromReuse?: boolean;
   state?: {
     tasks: string[];

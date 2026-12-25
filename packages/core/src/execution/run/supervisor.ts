@@ -1,5 +1,5 @@
 import { actionsOf, pushAction, type StepTrail } from './supervisor-trail';
-import { PartialProof, type PartialReview } from './adaptive';
+import { ParallelProof, PartialProof, type PartialReview } from './adaptive';
 import { clipMiddle, redactString, stops, type AiReviewMode, type CheckResult, type Id, type Payload, type Severity, type StopAt } from '../../shared';
 import type { EvidenceSource } from '../checks-port';
 import { usageFields, type ConfirmVerdict, type Decider, type ReviewEvidence, type RunVerification, type SupervisorReview, type SupervisorVerdict } from '../adapter';
@@ -119,14 +119,18 @@ export class Supervisor {
   private readonly notes: string[] = [];
 
   private joint?: { text: string; evidence: string };
+  private readonly paired: ParallelProof;
   private readonly proof?: PartialProof;
   constructor(private readonly d: SupervisorDeps) {
-    if (d.partialReview && !d.partialReview.parallelIds) this.proof = new PartialProof(d.partialReview);
+    const partial = d.partialReview;
+    this.paired = new ParallelProof(partial);
+    if (partial && !partial.parallelTasks) this.proof = new PartialProof(partial);
   }
 
   /** Escucha cada evento; un fallo aquí nunca llega a la ejecución [R60.3]. */
   observe(e: RunEvent): void {
     this.proof?.observe(e);
+    this.paired.observe(e);
     if (e.type.startsWith('supervisor.')) return;
     try {
       if (e.type === 'run.started') this.started();
@@ -310,20 +314,21 @@ export class Supervisor {
     try {
       const verdict = await this.retried(async (s) => {
         const falseAlarms = (await this.d.falseAlarms?.(trail.agentId)) ?? [];
-        const batch: SupervisorReview['batch'] = this.d.partialReview?.parallelIds?.includes(nodeId) ? {
+        const batch: SupervisorReview['batch'] = this.paired.get(nodeId) ? {
           id: nodeId, scope: this.reviewGroup, charge: u => {
             this.d.budget.track(u.inputTokens, u.outputTokens, u.costUsd);
             this.d.emitter.emit({ type: 'agent.usage', nodeId, ...usageFields(u), source: 'supervisor' }, path);
           },
         } : undefined;
         const verifyPartial = !how.coordinator && !this.d.deliverable && !this.d.correction &&
-          !falseAlarms.length && !this.told.size && this.proof?.canVerifyTogether(output.text);
+          !falseAlarms.length && !this.told.size && (this.proof ?? this.paired.get(nodeId))?.canVerifyTogether(output.text);
         return decider.supervise!({ ...(verifyPartial ? { verifyPartial: true } : {}), ...(batch ? { batch } : {}), ...this.request(trail, output), ...(how.coordinator ? { coordinator: true } : {}), ...(purpose ? { purpose } : {}), evidence: await this.evidenceOf(trail, how, s), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s);
       });
       const { verdict: final, confirmed } = await this.confirmed(trail, verdict, how.dir, output);
       const severity = this.reviewed(trail, final, confirmed);
       if (final.ok && severity === 'none' && !final.outOfScope && !final.unverified?.length && !final.problems?.length && confirmed === undefined && !output.files.length && !how.coordinator) {
         this.proof?.reviewed(output.text);
+        if (final.partialEvidence) this.paired.approve(nodeId, output.text, this.d.sanitize(final.partialEvidence).slice(0, 400));
         if (final.partialEvidence && this.proof?.canVerifyTogether(output.text))
           this.joint = { text: output.text, evidence: this.d.sanitize(final.partialEvidence).slice(0, 400) };
       }
@@ -392,9 +397,13 @@ export class Supervisor {
     const joint = this.joint;
     const combined = joint && !this.told.size && !this.touched.size && this.results[0]?.text === joint.text &&
       !this.results[0].files.length && this.proof?.canVerifyTogether(joint.text) ? joint.evidence : undefined;
+    const pair = !this.told.size && !this.touched.size && this.results.every(r => !r.files.length) && this.paired.result();
     const proof = this.proof?.result();
-    if ((proof || combined) && !this.decisions.length && !this.delegated.length && !this.deliverableItems?.length && this.results.length === 1 && this.reviews.length === 1 && !checks.length && !deliverable && !correction) {
-      this.d.emitter.emit({ type: 'supervisor.verified', met: true, detail: proof ? 'Revisión del paso y comprobación local de la entrega parcial (' + proof + ').' : 'Revisión del paso y verificación de tanda en una consulta. ' + combined });
+    const count = pair ? 2 : 1;
+    if ((proof || combined || pair) && !this.decisions.length && !this.delegated.length && !this.deliverableItems?.length && this.results.length === count && this.reviews.length === count && !checks.length && !deliverable && !correction) {
+      const detail = pair ? 'Dos revisiones y verificación de tanda en una consulta. ' + pair :
+        proof ? 'Revisión del paso y comprobación local de la entrega parcial (' + proof + ').' : 'Revisión del paso y verificación de tanda en una consulta. ' + combined;
+      this.d.emitter.emit({ type: 'supervisor.verified', met: true, detail });
       return undefined;
     }
     try {

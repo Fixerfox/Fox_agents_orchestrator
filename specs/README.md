@@ -16,6 +16,9 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [178](178-integracion-incremental.md) | Contexto incremental de integración | M23 | Implementada |
+| [177](177-verificacion-paralela.md) | Verificación de tandas paralelas según riesgo | M23 | Implementada |
+| [176](176-memoria-artefactos.md) | Memoria de archivos verificados | M23 | Implementada |
 | [175](175-evidencia-paginada.md) | Reutilización de evidencias paginadas | M23 | Implementada |
 | [174](174-lectura-auditoria.md) | Lectura independiente de fuentes | M23 | Implementada |
 | [173](173-supervision-adaptativa.md) | Supervisión adaptativa de entregas parciales | M23 | Implementada |
