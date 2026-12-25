@@ -480,7 +480,7 @@ it.each(['ok','chain','context','field','warning','alert'])('[R196.1] [R167.1] [
   }
 });
 
-it('[R171.1] anticipa una auditoría independiente y descarta la autorrevisión', async () => {
+it('[R214.3] [R171.1] anticipa una auditoría independiente y descarta la autorrevisión', async () => {
   const { anticipate } = await import('../src/anticipated');
   const { ports } = fixture();
   const agents = await ports.agents();
@@ -495,6 +495,24 @@ it('[R171.1] anticipa una auditoría independiente y descarta la autorrevisión'
     tasks: [{ agentId, task: 'Audita', reviewOf: 't1', dependsOn: ['t1'], inputs: [{ taskId: 't1', outputs: ['n'] }] }] });
   expect(anticipate(proposal('audit'), session.chat, [...agents,reviewer])?.tasks[0]?.reviewOf).toBe('t1');
   expect(anticipate(proposal('dev'), session.chat, [...agents,reviewer])).toBeUndefined();
+  const optional = {...proposal('audit'),tasks:[{...proposal('audit').tasks[0],unlessChecks:['sum']}]};
+  const decide = () => anticipate(optional, session.chat, [...agents,reviewer]);
+  const records = session.chat.rounds[0]!.records;
+  records[0]!.declared!['checks'] = ['sum'];
+  expect(decide()).toBeDefined();
+  optional.tasks[0]!.unlessChecks = ['type:n'];
+  expect(decide()).toBeDefined();
+  session.chat.rounds[0]!.tasks[0]!.outputTypes = {n:'number'};
+  expect(decide()).toBeDefined();
+  session.chat.rounds[0]!.tasks[0]!.outputTypes = {n:'integer'};
+  expect(decide()).toBeUndefined();
+  optional.tasks[0]!.unlessChecks = ['sum'];
+  records.push({...records[0]!,kind:'validation',status:'passed',data:{checkId:'sum'}});
+  expect(decide()).toBeUndefined();
+  expect(anticipate(proposal('audit'),session.chat,[...agents,reviewer])).toBeDefined();
+  expect(anticipate({...optional,important:true},session.chat,[...agents,reviewer])).toBeDefined();
+  session.chat.limits.profile = 'exhaustive';
+  expect(decide()).toBeDefined();
 });
 
 it('[R172.1] resuelve agregados exactos y rechaza decimales, límites y órdenes mixtas', async () => {
@@ -625,4 +643,31 @@ it('[R212.1] anticipa desde los tipos de origen y frena ante contrato incumplido
   expect(anticipate({...next,requires:null},chat,agents)).toBeUndefined();
   data['contractErrors'] = ['faltante'];
   expect(anticipate(next,chat,agents)).toBeUndefined();
+});
+
+it.each(['optional','requested','skill'])('[R214.3] [R214.2] el coordinador conserva el cierre y solo reconsidera el contraste opcional (%s)', async mode => {
+  const next = {...work,tasks:[{
+    agentId:'audit',task:'Contrastar',reviewOf:'t1',inputs:[{taskId:'t1',outputs:['n']}],
+    ...(mode === 'requested' ? {} : {unlessChecks:['type:n']}),
+    ...(mode === 'skill' ? {requiredSkill:'units'} : {}),
+  }]};
+  const {ports,startTeam,inputs} = fixture({...work,tasks:[{...work.tasks[0],outputTypes:{n:'integer'}}],next:[next]},finish);
+  const [dev] = await ports.agents();
+  ports.agents = async () => [dev!,{...dev!,id:'audit',skills:['units']}];
+  let count = 0;
+  ports.runs.subscribe = async runId => {
+    const nodeId = 't' + ++count;
+    return {unsubscribe:() => undefined,backlog:[
+      {type:'agent.request',input:{text:'',files:[]},nodeId,agentId:count === 1 ? 'dev' : 'audit',task:'Prueba',attempt:1,runId,seq:1},
+      {type:'node.finished',coordinated:true,status:'succeeded',nodeId,output:{text:'<handoff>{"outputs":{"n":37}}</handoff>'},runId,seq:2},
+      {type:'run.finished',status:'succeeded',runId,seq:3},
+    ] as RunEvent[]};
+  };
+  const session = new TeamSession(ports,'chat','Objetivo',{...limits,mode:'auto',rounds:2,allowed:['dev','audit']});
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(inputs).toHaveLength(2);
+  expect(startTeam).toHaveBeenCalledTimes(mode === 'optional' ? 1 : 2);
+  if (mode === 'optional') expect(JSON.parse(inputs[1]!).reviewOptions[0].extra[0].skill).toBe('units');
+  else expect(session.chat.rounds[1]?.anticipated).toBe(true);
 });

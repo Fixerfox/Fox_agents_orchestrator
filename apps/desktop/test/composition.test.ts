@@ -33,7 +33,7 @@ beforeEach(async () => {
   await store.diagrams.save(flow);
   await store.saveAgent({ ...newAgent('pintor', 'Pintor'), instructions: 'PINTA-ORIGINAL' });
 });
-afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+afterEach(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5 }));
 
 function context(engine: AppSettings['engine'], snapshots?: RunSnapshots, more: Partial<AppSettings> = { supervisorReview: false }): OrchestratorContext {
   return { store, projectRoot: dir, settings: () => ({ ...defaultSettings(), engine, ...more }), apiKey: async () => undefined, ...(snapshots ? { snapshots } : {}) };

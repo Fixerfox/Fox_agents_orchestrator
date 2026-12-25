@@ -83,6 +83,25 @@ export function anticipate(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
         if (!object(fields) || !input.outputs?.length || input.outputs.some(k => !Object.hasOwn(fields, k))) return;
       }
     }
+    if (chat.limits.profile !== 'exhaustive' && raw['important'] === false && !plan.approval && plan.tasks.length === 1) {
+      const review = plan.tasks[0]!;
+      const tasks = raw['tasks'];
+      const checks = Array.isArray(tasks) && tasks[0]?.unlessChecks;
+      if (review.reviewOf && !review.requiredMcp && !review.requiredSkill && review.inputs?.length === 1 &&
+          Array.isArray(checks) && checks.length && checks.length <= 16) {
+        const records = rounds.at(-1)!.records.filter(r => r.taskId === review.reviewOf);
+        const passed = new Set(records.filter(r => r.kind === 'validation' && r.status === 'passed').map(r => r.data?.['checkId']));
+        const schema = rounds.at(-1)!.tasks.find(t => t.id === review.reviewOf)?.outputTypes;
+        const fields = requires[review.reviewOf];
+        if (checks.every(k => {
+          if (typeof k !== 'string' || !k.trim()) return false;
+          if (!k.startsWith('type:')) return passed.has(k);
+          const key = k.slice(5);
+          return schema && Object.hasOwn(schema,key) && object(fields) && Object.hasOwn(fields,key) &&
+            review.inputs?.[0]?.outputs?.includes(key) && fields[key] === schema[key];
+        })) return;
+      }
+    }
     return plan;
   } catch { return; } // La propuesta obsoleta no debe bloquear una decisión nueva.
 }

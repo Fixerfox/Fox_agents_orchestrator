@@ -451,3 +451,43 @@ it('[R213.1] impide repetir el mismo contraste sin motivo y permite una revisió
   expect(() => plan(chat,review)).toThrow(/Ya se verificó/);
   expect(plan(chat,{...review,repeatReason:'Cambio de evidencia'}).tasks[0]?.reviewOf).toBe('t1');
 });
+
+it('[R214.1] acota las capacidades adicionales y separa riesgo de disponibilidad por turno', () => {
+  const chat = conversation();
+  const author = {...agents[1]!,skills:['shared'],mcp:['base']};
+  const auditor = {...agents[0]!,skills:['shared','units'],mcp:['base','catalog']};
+  const team = [author,auditor,{...auditor,id:'external'}];
+  const result = reports('t1').at(-1)!;
+  result.declared = {issues:['discrepancia']};
+  chat.rounds.push({status:'succeeded',records:[result],tasks:[{...plan(chat,b).tasks[0]!,profile:author}]});
+  const options = () => JSON.parse(plannerInput(chat,team,'')).reviewOptions;
+  expect(options()).toEqual([{taskId:'t1',risk:true,checks:[],extra:[{agentId:'a',skill:'units',mcp:'catalog'}]}]);
+  chat.limits.allowed.push('external');
+  team[2]!.permission = 'auto';
+  expect(options()[0].extra).toHaveLength(1);
+  result.declared = {};
+  auditor.skills.pop();
+  auditor.mcp.pop();
+  expect(options()).toBeUndefined();
+  result.declared = {questions:['pendiente']};
+  chat.turnStart = 1;
+  expect(options()).toBeUndefined();
+});
+
+it('[R214.2] comprueba la skill de cada revisión antes del despacho', () => {
+  const chat = conversation();
+  chat.rounds.push({status:'succeeded',records:reports('t1'),tasks:plan(chat,b).tasks});
+  const task = {...a,reviewOf:'t1',requiredSkill:'units'};
+  expect(() => plan(chat,task)).toThrow(/skill/);
+  const team = [{...agents[0]!,skills:['units']},agents[1]!];
+  const review = teamPlan({action:'work',message:'Validar',tasks:[task]},chat,team);
+  expect(review.tasks[0]?.requiredSkill).toBe('units');
+  const round = {status:'succeeded' as const,runId:'second',tasks:review.tasks,records:[]};
+  for (const diagram of [teamDiagram('check','Check',chat.rounds,round),teamDiagram('check','Check',[round])])
+    expect(diagram.nodes[1]).toMatchObject({extra:{skillIds:['units'],required:{skillIds:['units']}}});
+  chat.rounds.push({...round,status:'failed'});
+  const retry = {...task,retryOf:'t2',task:'Recalcular',rationale:'Otro método'};
+  const recover = (requiredSkill?: string) => teamPlan({action:'work',message:'Validar',tasks:[{...retry,requiredSkill}]},chat,team);
+  expect(() => recover()).toThrow(/skill/);
+  expect(recover('units').tasks[0]?.requiredSkill).toBe('units');
+});

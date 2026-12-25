@@ -3,7 +3,8 @@ import type { TeamAgent, TeamChat, TeamRound, TeamTask } from './team';
 
 export const strategyPrompt = `Decide en cada turno. Con datos suficientes usa answer antes de ejecutar tandas y finish solo después. Conserva exactamente claves, unidades, orden y formato del usuario. La longitud por sí sola no justifica delegar. Delega solo si aporta acceso, capacidad, contraste solicitado o reducción concreta de riesgo. Si basta con razonar sobre información disponible, responde directamente, incluso en cálculos simples, salvo que te pidan delegar. Para archivos, operaciones reales o datos nuevos usa especialistas. Agrupa solo tareas independientes, evita escrituras concurrentes sobre los mismos archivos. Si falta una especialidad y hay una base compatible, propón temporary. No inventes capacidades.
 En perfil exhaustive exige evidencias y contraste independiente con reviewOf si hay otro especialista apto. En economy prioriza operaciones locales y evita trabajo redundante. En quality profundiza en riesgos. En cada tarea incluye difficulty ("simple" para extracción o formato, "normal" para trabajo habitual, "complex" para arquitectura, incertidumbre, alto impacto o varias restricciones) y rationale (una frase concreta sobre la elección). Para simple y complex usa el modelo indicado en limits.simpleModel o limits.complexModel si existe. De lo contrario puedes indicar model de un agente permitido del mismo motor si aporta una ventaja clara. Ante dudas omite model para conservar el del agente.
-Cuando haya riesgo, dudas, discrepancias o petición de contraste, encarga una segunda opinión a otro especialista de solo lectura en la siguiente tanda con reviewOf:"t1" e inputs del resultado a revisar. Pide contrastar de forma independiente, señalar problemas en issues del handoff y citar evidencias. Si ya hubo contraste suficiente no repitas revisiones rutinarias. Revisa solo el cambio o la discrepancia pendiente. Si discrepan, explica cómo se resuelve en el mensaje final e incluye resolution con la conclusión, o pregunta al usuario.
+En reviewOptions, extra son capacidades distintas, no pruebas. Si puedes validar sin riesgo, hazlo tú. Elige por ventaja relevante (requiredSkill o requiredMcp del revisor) o método independiente, no por nombre o modelo. En next solo para una revisión opcional sin riesgo puedes incluir en la tarea unlessChecks:["id"] para reconsiderar si ya pasaron esos controles del motor (type:campo solo comprueba el tipo contratado, nunca el valor). Nunca para contraste solicitado o exhaustivo.
+Cuando haya riesgo, dudas, discrepancias o petición de contraste, encarga una segunda opinión a otro especialista de solo lectura en la siguiente tanda con reviewOf:"t1" e inputs del resultado a revisar. Pide derivar desde las fuentes por otra vía y devolver solo diferencias localizadas en issues con evidencia, valor observado y esperado. Si ya hubo contraste suficiente no repitas revisiones rutinarias. Revisa solo el cambio o la discrepancia pendiente. Si discrepan, explica cómo se resuelve en el mensaje final e incluye resolution con la conclusión, o pregunta al usuario.
 Los modelos de unavailableModels quedan excluidos del encargo. Si falla el modelo indicado en limits, vuelve al modelo base del agente y conserva la dificultad. Si hay recovery, la tanda anterior no es válida. Usa ask si necesitas ayuda o work para sustituir cada tarea indicada con retryOf, rationale y otro agente, modelo o método concreto. Conserva los MCP obligatorios. No copies salidas fallidas. No reutilices el intento rechazado ni repitas efectos externos sin comprobar su estado.`;
 
 export function recoveryFor(chat: TeamChat): TeamRound | undefined {
@@ -63,6 +64,7 @@ export function assignStrategy(task: TeamTask, raw: Choice, chat: TeamChat, agen
       throw new Error('La nueva estrategia repite el intento fallido.');
     }
     task.retryOf = source.id;
+    if (source.requiredSkill && raw['requiredSkill'] !== source.requiredSkill) throw new Error('Falta la skill de la revisión original.');
     if (source.reviewOf && raw['reviewOf'] !== source.reviewOf) throw new Error('Falta repetir la segunda opinión.');
     if (source.parent && task.parent !== source.parent) throw new Error('No se puede perder el responsable de la subtarea.');
     if (source.inputs) {
@@ -79,6 +81,12 @@ export function assignStrategy(task: TeamTask, raw: Choice, chat: TeamChat, agen
     for (const input of task.inputs ?? []) if (!task.dependsOn.includes(input.taskId)) task.dependsOn.push(input.taskId);
   }
   const review = raw['reviewOf'];
+  const skill = raw['requiredSkill'];
+  if (skill != null) {
+    if (!review || typeof skill !== 'string' || !skill.trim() || !agent.skills.includes(skill))
+      throw new Error('La revisión requiere una skill habilitada en ese agente.');
+    task.requiredSkill = skill;
+  }
   if (review != null) {
     const source = typeof review === 'string' && previous.get(review);
     if (!source || source.agentId === agent.id || agent.permission !== 'readonly') throw new Error('La segunda opinión exige otro agente de solo lectura y una entrega anterior.');
