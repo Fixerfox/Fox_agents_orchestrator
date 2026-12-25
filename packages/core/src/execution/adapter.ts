@@ -101,6 +101,7 @@ export interface ReviewEvidence {
 }
 
 export interface SupervisorReview {
+  verifyPartial?: true;
   batch?: { scope: object; id: string; charge: (usage: TransformUsage) => void };
   step: string;
   /** Es un Coordinador: lo suyo es repartir el trabajo en texto, no crear archivos [R107.12]. */
@@ -125,6 +126,7 @@ export interface SupervisorReview {
 
 /** Veredicto de la revisión, con la entrada de la memoria [R60.12][R60.19]. */
 export interface SupervisorVerdict {
+  partialEvidence?: string;
   ok: boolean;
   reason: string;
   /** Gravedad del problema; sin ella (motores de antes), un «no» cuenta como grave [R75.9]. */

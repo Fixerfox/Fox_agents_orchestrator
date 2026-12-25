@@ -153,3 +153,14 @@ it('[R172.2] mediana y rango exigen respuesta exacta sin reservas', () => {
     }
   }
 });
+
+it('[R173.2] descarta efectos, reservas y dependencias sin contrato antes del dictamen doble', () => {
+  const valid = 'Datos <handoff>{"outputs":{"n":1}}</handoff>';
+  expect(start().canVerifyTogether(valid)).toBe(true);
+  expect(start({ dependsOn: ['x'] }).canVerifyTogether(valid)).toBe(false);
+  expect(start({ difficulty: 'complex' }).canVerifyTogether(valid)).toBe(false);
+  expect(start().canVerifyTogether(valid.replace('"outputs"', '"issues":["x"],"outputs"'))).toBe(false);
+  const proof = start();
+  proof.observe({ ...event, type: 'file.produced', path: 'a' });
+  expect(proof.canVerifyTogether(valid)).toBe(false);
+});

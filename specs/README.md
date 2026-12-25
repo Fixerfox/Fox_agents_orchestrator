@@ -16,6 +16,9 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [175](175-evidencia-paginada.md) | Reutilización de evidencias paginadas | M23 | Implementada |
+| [174](174-lectura-auditoria.md) | Lectura independiente de fuentes | M23 | Implementada |
+| [173](173-supervision-adaptativa.md) | Supervisión adaptativa de entregas parciales | M23 | Implementada |
 | [172](172-agregados-exactos.md) | Agregados verificables | M23 | Implementada |
 | [171](171-llamadas-evitables.md) | Decisiones independientes evitables | M23 | Implementada |
 | [170](170-sesion-coordinador.md) | Sesión acotada del coordinador | M23 | Implementada |

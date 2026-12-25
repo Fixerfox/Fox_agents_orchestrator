@@ -203,6 +203,8 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
         yield { type: 'result', result: finish, ...(!options.reportTurns ? { num_turns: n, usage } : {}) };
         return;
       }
+      // Un lote con escapes puede superar el recorte del transporte. No dar por vistos sus tramos.
+      if (action === 'Read' && (failed || input.length > 60000)) pages.clear();
       input = toolPayload(action, failed, input);
     }
     yield { type: 'result', subtype: 'error_max_turns', is_error: true, ...(!options.reportTurns ? { num_turns: maxTurns, usage } : {}) };

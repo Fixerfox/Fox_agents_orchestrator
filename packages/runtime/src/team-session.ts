@@ -288,7 +288,7 @@ export class TeamSession {
         (round.closedTasks ??= []).push(taskId);
         return (round.guidance ?? []).filter(n => n.taskId === taskId && n.status === 'pending');
       }, (round.tasks.length === 1 || pair) && !updates ? { task: round.tasks[0]!, goal: chat.goal,
-        ...(pair ? { parallelIds: round.tasks.map(t => t.id) } : {}) } : undefined);
+        ...(pair ? { parallelIds: round.tasks.map(t => t.id) } : {}), ...(round.anticipated ? { contracted: true } : {}) } : undefined);
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }

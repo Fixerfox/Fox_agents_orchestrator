@@ -154,3 +154,16 @@ it('[R166.2] un lote incompleto conserva el gasto y vuelve a dos revisiones', as
   expect(tokens).toBe(30);
   expect(reviews.every(v => v.usage?.inputTokens === 30)).toBe(true);
 });
+
+it('[R173.1] [R173.2] solo acepta un segundo dictamen explícito, sin reservas y con evidencia', async () => {
+  const request = { step: 'Cálculo', task: 'Contrasta', order: 'Verifica la entrega', input: { text: '', files: [] },
+    output: { text: '10', files: [] }, actions: [], verifyPartial: true as const };
+  const clean = { met: true, evidence: 'El total cuadra con cinco pares.', missing: '', forPerson: '' };
+  for (const tanda of [clean, undefined, { ...clean, forPerson: 'Probar' }, { ...clean, evidence: '' }, { ...clean, met: false }]) {
+    const { d, seen } = decider(JSON.stringify({ ok: true, summary: 'Bien', severity: 'none', problems: [], unverified: [], tanda }));
+    const verdict = await d.supervise(request, sig);
+    expect(seen[0]?.prompt).toContain('"tanda"');
+    expect(verdict.partialEvidence).toBe(tanda === clean ? clean.evidence : undefined);
+    expect((await d.supervise({ ...request, actions: ['Read'] }, sig)).partialEvidence).toBeUndefined();
+  }
+});

@@ -180,12 +180,15 @@ export class ProviderDecider implements Decider {
   /** ¿Lo que hizo un paso corresponde a lo pedido? Con un modelo barato, y lo que revisa son datos, no órdenes [R60.12]. */
   async supervise(request: SupervisorReview, signal: AbortSignal): Promise<SupervisorVerdict> {
     const settings = this.d.settings();
+    const combined = request.verifyPartial && !request.batch && !request.falseAlarms?.length && !request.previous?.length &&
+      !!request.order && request.order.length <= 12000 && !!request.task && request.task.length <= 12000 &&
+      request.input.text.length <= REVIEW_INPUT_CHARS && request.output.text.length <= 3000;
     const data = [
-      ...(request.order ? [`Lo que pidió la persona:\n${request.order.slice(0, 3000)}`] : []),
+      ...(request.order ? [`Lo que pidió la persona:\n${request.order.slice(0, combined ? 12000 : 3000)}`] : []),
       ...(request.correction ? [`Corrección que pidió después (es lo que le toca ahora):\n${request.correction.slice(0, 2000)}`] : []),
       `Paso: ${request.step}${request.coordinator ? ' (Coordinador: su trabajo es repartir el encargo entre las ramas, por escrito y en su respuesta)' : ''}`,
       ...(request.purpose ? [`Para qué sirve este agente: ${request.purpose.slice(0, 1000)}`] : []),
-      ...(request.task ? [`Tarea: ${request.task.slice(0, 1500)}`] : []),
+      ...(request.task ? [`Tarea: ${request.task.slice(0, combined ? 12000 : 1500)}`] : []),
       `Lo que recibió:\n${clip(request.input, REVIEW_INPUT_CHARS)}`,
       `Lo que hizo:\n${clipMiddle(request.actions.join('\n'), 6000) || '(sin acciones)'}`,
       `Lo que entregó:\n${clip(request.output, REVIEW_OUTPUT_CHARS)}`,
@@ -199,13 +202,14 @@ export class ProviderDecider implements Decider {
           !request.evidence.toolErrors.count && !request.evidence.verification && !request.evidence.uncertain?.length &&
           !request.evidence.partial?.length && !request.evidence.isolated &&
           Object.values(request.evidence.stats).every(n => n === 0)));
+    const joint = simple && combined;
     const { text, usage } = await reviewOnce(simple ? request.batch : undefined, {
       query: this.d.query,
-      settings: { ...settings, defaultModel: supervisorModel(settings) },
+      settings: { ...settings, defaultModel: joint ? supervisorVerifyModel(settings) : supervisorModel(settings) },
       apiKey: await this.d.apiKey(),
       cwd: this.d.projectRoot,
-      system: supervisorSystem(simple),
-      prompt: `<datos>\n${data}\n</datos>\n\nResponde {"ok":true|false,"severity":"none|low|medium|high","problems":[{"text":"el problema","evidence":"archivo:línea, comprobación o acción que lo demuestra"}],"reason":"qué falta o qué no corresponde, en una frase, si ok es false","unverified":["lo que no puedes comprobar con lo que ves"],"outOfScope":"lo que se metió en otro paso o añadió con peso sin que nadie lo pidiera, solo si lo hubo","outOfScopeFiles":["archivos de eso"],"outOfScopeHeavy":true|false,"summary":"una o dos frases con lo que hizo y decidió, para los pasos siguientes","decided":["hasta 3 decisiones que el paso tomó por su cuenta y dice o hace explícitamente; ninguna deducida"]}.`,
+      system: supervisorSystem(simple) + (joint ? '\nAdemás del dictamen del paso, verifica por separado el cumplimiento de esta tanda de una sola tarea. ' + VERIFY_SYSTEM : ''),
+      prompt: `<datos>\n${data}\n</datos>\n\nResponde {"ok":true|false,"severity":"none|low|medium|high","problems":[{"text":"el problema","evidence":"archivo:línea, comprobación o acción que lo demuestra"}],"reason":"qué falta o qué no corresponde, en una frase, si ok es false","unverified":["lo que no puedes comprobar con lo que ves"],"outOfScope":"lo que se metió en otro paso o añadió con peso sin que nadie lo pidiera, solo si lo hubo","outOfScopeFiles":["archivos de eso"],"outOfScopeHeavy":true|false,"summary":"una o dos frases con lo que hizo y decidió, para los pasos siguientes","decided":["hasta 3 decisiones que el paso tomó por su cuenta y dice o hace explícitamente; ninguna deducida"]}.${joint ? '\nAñade al mismo objeto la clave "tanda":{"met":true|false,"evidence":"contraste concreto de los resultados con lo solicitado","missing":"","forPerson":""}. Recalcula y coteja con las entradas. Si falta evidencia, indica qué falta.' : ''}`,
       signal,
     });
     const obj = extractJson(text);
@@ -217,7 +221,15 @@ export class ProviderDecider implements Decider {
           .map((p) => ({ text: String(p['text']).slice(0, 400), evidence: typeof p['evidence'] === 'string' ? p['evidence'].slice(0, 400) : '' }))
           .slice(0, 8)
       : undefined;
+    const round = obj['tanda'] as Record<string, unknown> | undefined;
+    const accepted = joint && obj['ok'] && severity === 'none' && obj['summary'].trim() &&
+      Array.isArray(obj['problems']) && !obj['problems'].length && Array.isArray(obj['unverified']) &&
+      !obj['unverified'].length && !obj['reason'] && !obj['outOfScope'] && !obj['outOfScopeHeavy'] &&
+      (obj['outOfScopeFiles'] === undefined || Array.isArray(obj['outOfScopeFiles']) && !obj['outOfScopeFiles'].length) &&
+      round?.['met'] === true && round['missing'] === '' && round['forPerson'] === '' &&
+      typeof round['evidence'] === 'string' && round['evidence'].trim();
     return {
+      ...(accepted ? { partialEvidence: accepted } : {}),
       ok: obj['ok'],
       reason: typeof obj['reason'] === 'string' ? obj['reason'] : '',
       ...(severity ? { severity: severity as Severity } : {}),

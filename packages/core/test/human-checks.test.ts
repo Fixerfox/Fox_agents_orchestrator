@@ -58,3 +58,28 @@ describe('SPEC-065 · lo que solo puede comprobar una persona', () => {
     expect(state).toMatchObject({ status: 'succeeded', reason: 'La medición la hago yo' });
   });
 });
+
+it.each(['clean','audit','warning','absent'])('[R173.1] [R173.2] comprueba el cierre de una sola entrega (%s)', async mode => {
+  let checks = 0;
+  let joint = false;
+  const output = 'Valor 10 <handoff>{"outputs":{"n":10}}</handoff>';
+  const orch = new Orchestrator({
+    getAdapter: () => new MockAgent({ a: { output } }),
+    decider: new MockDecider({
+      supervise: async r => {
+        joint = !!r.verifyPartial;
+        return { ...OK, ...(mode !== 'absent' && joint ? { partialEvidence: 'Diez elementos' } : {}),
+          ...(mode === 'warning' ? { unverified: ['Falta prueba'] } : {}) };
+      },
+      verifyRun: async () => { checks++; return { met: true, missing: '' }; },
+    }),
+    supervisor: { review: () => true },
+  });
+  const result = await orch.start(D, 'Calcula el total', { partialReview: { goal: 'Calcula el total', task: {
+    id: 'a', agentId: 'a', task: 'Calcula el total', depth: 0, dependsOn: [], ...(mode === 'audit' ? { reviewOf: 't0' } : {}),
+    profile: { id: 'a', name: 'A', description: '', permission: 'readonly', skills: [] },
+  } } }).result;
+  expect(joint).toBe(mode !== 'audit');
+  expect(checks).toBe(mode === 'clean' ? 0 : 1);
+  expect(ofType(result.events,'supervisor.verified')).toHaveLength(1);
+});

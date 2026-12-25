@@ -12,7 +12,11 @@ const descriptions = {
 
 export function localTools(options: ClaudeQueryOptions) {
   const enabled = Array.isArray(options.tools) ? options.tools : ['Read', 'Glob'];
-  return Object.entries(descriptions).filter(([name]) => enabled.includes(name)).map(([name, description]) => ({ name, description }));
+  return Object.entries(descriptions).filter(([name]) => enabled.includes(name)).map(([name, description]) => ({
+    name, description: name === 'Read' && options.compactRead
+      ? description + 'Para auditar, pide las fuentes independientes juntas con files sin limit. Se reparte el espacio disponible. Contrasta los archivos reales, no solo el resumen previo.'
+      : description,
+  }));
 }
 
 const blocked = (file: string) => isSensitivePath(file) || /(^|[\\/])\.(git|codex|claude)([\\/]|$)/i.test(file);
@@ -58,22 +62,36 @@ export function readPage(text: string, args: Record<string, unknown>) {
 }
 
 function remember(pages: Map<string, string>, key: string, offset: number, body: string) {
+  const history: [number,string][] = JSON.parse(pages.get(key) ?? '[]');
   pages.delete(key);
-  if (body.length < 512) return;
+  const end = offset + body.length;
+  const keep = history.filter(([start, text]) => start + text.length <= offset || start >= end);
+  if (body.length >= 512) keep.unshift([offset,body.slice(0,16000)]);
+  if (!keep.length) return;
   if (pages.size >= 24) pages.delete(pages.keys().next().value!);
-  pages.set(key, JSON.stringify([offset, body.slice(0, 16000)]));
+  pages.set(key, JSON.stringify(keep.slice(0, 4)));
 }
 
 function compactPage(text: string, args: Record<string, unknown>, action: string, target: string, pages?: Map<string,string>) {
-  const { body, offset, more, filters } = pageParts(text, args);
+  return renderPage(pageParts(text, args), args, action, target, pages);
+}
+
+function renderPage(parts: ReturnType<typeof pageParts>, args: Record<string, unknown>, action: string, target: string, pages?: Map<string,string>) {
+  const { body, offset, more, filters } = parts;
   if (!pages) return body + more;
   const key = JSON.stringify([action, target, filters]);
   const prior = pages.get(key);
   if (prior && !args['refresh']) {
-    const [start, previous]: [number, string] = JSON.parse(prior);
-    const overlap = Math.min(start + previous.length - offset, body.length);
-    if (offset >= start && overlap >= 512 &&
-        previous.slice(offset - start, offset - start + overlap) === body.slice(0, overlap)) {
+    const history: [number,string][] = JSON.parse(prior);
+    let overlap = 0;
+    for (const [start, previous] of history.sort((a,b) => a[0] - b[0])) {
+      const cursor = offset + overlap;
+      if (start > cursor || start + previous.length <= cursor) continue;
+      const length = Math.min(start + previous.length - cursor, body.length - overlap);
+      if (previous.slice(cursor - start, cursor - start + length) !== body.slice(overlap, overlap + length)) break;
+      overlap += length;
+    }
+    if (overlap >= 512) {
       const end = offset + overlap;
       const note = '[Coincide el tramo [' + offset + ',' + end + '). refresh:true repite el texto.]';
       if (overlap === body.length) return note + (more || ' [Fin en ' + end + ']');
@@ -85,12 +103,59 @@ function compactPage(text: string, args: Record<string, unknown>, action: string
   return body + more;
 }
 
+type Page = ReturnType<typeof pageParts>;
+type Prepared = { file: string; args: Record<string, unknown>; target: string; parts: Page };
+
+/** Se conserva como máximo una página por archivo. El permiso se consulta antes de leer cada uno. */
+async function prepareRead(options: ClaudeQueryOptions, args: Record<string, unknown>, id: string): Promise<Prepared> {
+  const root = await realpath(options.cwd!);
+  const file = String(args['file_path'] ?? '');
+  const target = await checkedPath(root, file);
+  const decision = await options.canUseTool?.('Read', { file_path: target }, { toolUseID: id });
+  if (decision?.behavior !== 'allow') throw new Error(decision?.message ?? 'Permiso denegado.');
+  options.abortController?.signal.throwIfAborted();
+  await checkedPath(root, target);
+  if ((await lstat(target)).size > 8_000_000) throw new Error('Archivo demasiado grande.');
+  const parts = pageParts(await readFile(target, 'utf8'), args);
+  return { file, args, target, parts };
+}
+
+async function auditPages(options: ClaudeQueryOptions, files: Record<string,unknown>[], id: string, seen?: Map<string,string>) {
+  const rows: (Prepared | { file: string; error: string })[] = [];
+  for (const [i, args] of files.entries()) {
+    options.abortController?.signal.throwIfAborted();
+    if (typeof args?.['file_path'] !== 'string' || args['file_path'].length > 512 || args['files'] !== undefined)
+      throw new Error('Se requiere file_path por archivo, sin anidar consultas.');
+    try {
+      rows.push(await prepareRead(options, { ...args, limit: args['limit'] ?? 16000 }, id + '-' + i));
+    } catch {
+      options.abortController?.signal.throwIfAborted();
+      rows.push({ file: args['file_path'], error: 'Lectura no disponible o denegada.' });
+    }
+  }
+  options.abortController?.signal.throwIfAborted();
+  // Reservar primero las páginas pequeñas y repartir el resto sin dejar archivos fuera.
+  const sorted = rows.filter((r): r is Prepared => 'parts' in r).sort((a,b) => a.parts.body.length - b.parts.body.length);
+  let left = 24000;
+  for (const [i, { parts }] of sorted.entries()) {
+    const size = Math.floor(left / (sorted.length - i));
+    if (parts.body.length + parts.more.length > size) {
+      parts.body = parts.body.slice(0, size - 80);
+      parts.more = '\n[Continúa con los mismos filtros y offset=' + (parts.offset + parts.body.length) + ']';
+    }
+    left -= parts.body.length + parts.more.length;
+  }
+  return JSON.stringify(rows.map(r => 'parts' in r
+    ? { file: r.file, page: renderPage(r.parts, r.args, 'Read', r.target, seen) } : r));
+}
+
 export async function runLocal(options: ClaudeQueryOptions, action: string, args: Record<string, unknown>, id: string, seenPages?: Map<string, string>, verifyWrite = false): Promise<string> {
   if (!options.cwd || !localTools(options).some(t => t.name === action)) throw new Error('Herramienta no disponible.');
   const signal = options.abortController?.signal;
   if (action === 'Read' && args['files'] !== undefined) {
     const files = args['files'];
     if (!Array.isArray(files) || !files.length || files.length > 12) throw new Error('Agrupa de 1 a 12 lecturas.');
+    if (options.compactRead && files.length > 1) return auditPages(options, files, id, seenPages);
     let remaining = 24000;
     const pages = [];
     for (const [index, item] of files.entries()) {
@@ -113,6 +178,10 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
     }
     return JSON.stringify(pages);
   }
+  if (action === 'Read') {
+    const { parts, target } = await prepareRead(options, args, id);
+    return renderPage(parts, args, action, target, seenPages);
+  }
   const root = await realpath(options.cwd);
   const file = action === 'Glob' ? args['path'] ?? '.' : args['file_path'];
   const target = await checkedPath(root, action === 'AskUserQuestion' ? '.' : String(file ?? ''));
@@ -124,10 +193,6 @@ export async function runLocal(options: ClaudeQueryOptions, action: string, args
   if (action === 'AskUserQuestion') return JSON.stringify(decision.updatedInput);
   await checkedPath(root, target);
   if (action === 'Glob') return compactPage((await readdir(target, { withFileTypes: true })).filter(e => !blocked(e.name) && !e.isSymbolicLink()).map(e => e.name + (e.isDirectory() ? '/' : '')).sort().join('\n'), args, action, target, seenPages);
-  if (action === 'Read') {
-    if ((await lstat(target)).size > 8_000_000) throw new Error('Archivo demasiado grande.');
-    return compactPage(await readFile(target, 'utf8'), args, action, target, seenPages);
-  }
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, args['content'] as string, 'utf8');
   if (verifyWrite || seenPages) {

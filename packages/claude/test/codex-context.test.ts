@@ -77,3 +77,48 @@ it('[R156.2] conserva esquemas nuevos y permite refrescar los anteriores', () =>
   expect(describeTools(tools, ['a'], seen, true)).toBe(first);
   expect(describeTools(tools, ['otro'], seen)).toContain('exactos');
 });
+
+it('[R174.1] [R174.2] reparte páginas de auditoría sin saltarse permisos ni ocultar recortes', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'orq-audit-'));
+  const canUseTool = vi.fn(async () => ({ behavior: 'allow' as const, updatedInput: {} }));
+  const files = ['a','b','c','d'].map(file_path => ({ file_path }));
+  const options = { cwd, tools: ['Read'], canUseTool, compactRead: true };
+  const read = async () => JSON.parse(await runLocal(options, 'Read', { files }, 'batch')) as { page: string }[];
+  try {
+    const sizes = [4000, 10000, 2000, 1000];
+    for (const [i,f] of files.entries()) await writeFile(join(cwd, f.file_path), 'x'.repeat(sizes[i]!));
+    expect((await read()).map(r => r.page.length)).toEqual(sizes);
+    expect(canUseTool).toHaveBeenCalledTimes(4);
+    await writeFile(join(cwd, 'a'), 'x'.repeat(22000));
+    const pages = await read();
+    expect(pages.reduce((s,p) => s + p.page.length,0)).toBeLessThanOrEqual(24000);
+    expect(pages[0]?.page).toContain('offset=');
+    expect(pages[3]?.page).toHaveLength(1000);
+    const mixed = await runLocal(options, 'Read', { files: [{ file_path: 'b', limit: 50 }, { file_path: '../outside' }] }, 'batch');
+    expect(mixed).toContain('offset=50');
+    expect(mixed).toContain('denegada');
+  } finally { await rm(cwd, { recursive: true }); }
+});
+
+it('[R175.1] [R175.2] conserva ventanas sucesivas y comprueba contenido, filtros, refresco y permisos', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'orq-windows-'));
+  const canUseTool = vi.fn(async () => ({ behavior: 'allow' as const, updatedInput: {} }));
+  const pages = new Map<string,string>();
+  const file_path = 'doc.txt';
+  const read = (offset: number, limit: number, extra = {}) => runLocal({ cwd, tools: ['Read'], canUseTool }, 'Read',
+    { file_path, offset, limit, ...extra }, 'id', pages);
+  try {
+    const value = 'a'.repeat(900) + 'b'.repeat(900) + 'c'.repeat(900);
+    await writeFile(join(cwd,file_path),value);
+    await read(0,900);
+    await read(900,900);
+    expect(await read(0,1800)).toContain('[0,1800)');
+    expect(await read(0,900,{ find: 'aa' })).toContain('a'.repeat(900));
+    expect(await read(0,900,{ refresh: true })).toContain('a'.repeat(900));
+    await writeFile(join(cwd,file_path),value.replace('b','z'));
+    expect(await read(0,1800)).toContain('z');
+    expect(canUseTool).toHaveBeenCalledTimes(6);
+    for (let i=0;i<30;i++) await read(0,900,{ find: 'a'.repeat(i+1) });
+    expect(pages.size).toBeLessThanOrEqual(24);
+  } finally { await rm(cwd, { recursive: true }); }
+});

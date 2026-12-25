@@ -3,7 +3,7 @@ import type { RunEvent } from '../events';
 import type { TeamTask } from '../team';
 import { handoffOf } from '../records';
 
-export interface PartialReview { task: TeamTask; goal: string; parallelIds?: string[] }
+export interface PartialReview { task: TeamTask; goal: string; parallelIds?: string[]; contracted?: true }
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -105,6 +105,17 @@ export class PartialProof {
   private data?: string;
   private proof?: string;
   constructor(private readonly input: PartialReview) {}
+
+  canVerifyTogether(text: string) {
+    const { task, contracted } = this.input;
+    if (this.invalid || this.requests !== 1 || this.tool || task.profile?.permission !== 'readonly' ||
+        task.difficulty === 'complex' || task.retryOf || task.reviewOf || task.parent || task.temporary ||
+        task.requiredMcp || (task.dependsOn.length && !contracted) || !text || text.length > 3000) return false;
+    const declared = handoffOf(text);
+    const outputs = declared?.['outputs'];
+    return object(outputs) && Object.keys(outputs).length > 0 &&
+      !['issues','requests','questions'].some(k => Array.isArray(declared?.[k]) && declared[k].length);
+  }
 
   risk() {
     const { task } = this.input;
