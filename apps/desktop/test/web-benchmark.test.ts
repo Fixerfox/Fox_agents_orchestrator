@@ -166,3 +166,17 @@ it('[R197.1] conserva muestras fallidas, calcula medianas y evita dividir por ce
   const [,failure] = compare([sample(100)],[{ ...sample(80), browser: true, passed: false, error: 'Aviso' }]);
   expect(failure.runs[0]).toMatchObject({ ok: false, browser: true, detail: 'Aviso' });
 });
+
+it('[R209.1] [R211.1] [R213.1] limita el protocolo breve a lectura sin recursos especiales', async () => {
+  const { teamInstructions } = await import('../src/main/team-capabilities');
+  const agent = {engine:'codex',permission:'readonly',skills:[]};
+  const prompt = (extra = {}) => teamInstructions('codex',JSON.stringify({agents:[{...agent,...extra}],previousTasks:[],tasks:[]}));
+  const full = teamInstructions('codex');
+  expect(prompt().length).toBeLessThan(full.length / 2);
+  expect(prompt()).toContain('directamente');
+  expect(prompt()).toContain('reviewOf');
+  expect(prompt()).toContain('exhaustive');
+  expect(prompt({mcp:['inventario']})).toBe(full);
+  expect(prompt({skills:['guía']})).toBe(full);
+  expect(prompt({permission:'auto'})).toBe(full);
+});

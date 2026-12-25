@@ -16,6 +16,12 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [213](213-revision-adaptativa.md) | Revisión adaptativa del chat | M23 | Implementada |
+| [212](212-anticipacion-contratos.md) | Anticipación con contratos de origen | M23 | Implementada |
+| [211](211-delegacion-proporcional.md) | Delegación proporcional | M23 | Implementada |
+| [210](210-contrato-anticipado.md) | Contratos de salida inferidos | M23 | Implementada |
+| [209](209-contexto-coordinador.md) | Contexto selectivo de coordinación | M23 | Implementada |
+| [208](208-recuperacion-decision.md) | Recuperación de cierre prematuro | M23 | Implementada |
 | [207](207-comparativa.md) | Comparación emparejada de Codex y chat | M23 | Implementada |
 | [206](206-transferencia.md) | Transferencia a dominios nuevos | M23 | Implementada |
 | [205](205-revision-profesional.md) | Revisión profesional y wiki | M23 | Implementada |

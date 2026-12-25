@@ -21,11 +21,30 @@ export function future(proposal: unknown, remaining: number) {
   return Array.isArray(next) && next.length <= Math.min(5, remaining) && !containsSecrets(JSON.stringify(next)) ? next : [];
 }
 
+/** Los tipos proceden del contrato aprobado, nunca del valor observado. */
+function requirements(tasks: unknown, rounds: TeamChat['rounds']) {
+  if (!Array.isArray(tasks) || !tasks.length || tasks.length > 8) return;
+  const contracts = new Map(rounds.flatMap(r => r.tasks.map(t => [t.id,t.outputTypes] as const)));
+  const result: Record<string,Record<string,string>> = Object.create(null);
+  for (const task of tasks) {
+    if (!Array.isArray(task?.inputs) || !task.inputs.length) return;
+    for (const input of task.inputs) {
+      const schema = contracts.get(input?.taskId);
+      if (!schema || !Array.isArray(input.outputs) || !input.outputs.length) return;
+      for (const key of input.outputs) {
+        if (typeof key !== 'string' || !Object.hasOwn(schema,key)) return;
+        (result[input.taskId] ??= Object.create(null))[key] = schema[key]!;
+      }
+    }
+  }
+  return result;
+}
+
 export function anticipate(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
   if (!object(raw) || raw['action'] !== 'work') return;
-  const requires = raw['requires'];
-  if (!object(requires)) return;
   const rounds = chat.rounds.slice(chat.turnStart ?? 0);
+  const requires = Object.hasOwn(raw,'requires') ? raw['requires'] : requirements(raw['tasks'], rounds);
+  if (!object(requires)) return;
   const verified = new Map<string, unknown>();
   for (const r of rounds) {
     const pending = r.verification?.by === 'planner' && r.verification.status === 'unverified';
@@ -36,6 +55,7 @@ export function anticipate(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
       const result = results[0];
       if (results.length !== 1 || result?.status !== 'succeeded' || (pending ? result.data?.['coordinated'] !== true || !!result.supervisor :
             result.supervisor?.status !== 'reviewed' || result.supervisor.alerts.length || !result.supervisor.messages.length) ||
+          t.evidence?.uncertain || t.evidence?.failures.length || result.data?.['contractErrors'] ||
           r.records.some(e => e.status === 'failed' || e.data?.['uncertain']) ||
           ['issues', 'questions', 'requests'].some(k => {
             const values = result.declared?.[k];

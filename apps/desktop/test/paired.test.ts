@@ -63,3 +63,29 @@ it('[R207.6] muestra el desglose de cada pareja sin insertar el texto de las res
   expect(content).toContain('Coordinador');
   expect(content).toContain('Consumo de la serie');
 });
+
+it('[R213.2] compara la misma batería, separa modalidades y conserva los bloqueos', async () => {
+  // @ts-expect-error Script de comparación externo al motor.
+  const { compareSeries } = await import('../../../scripts/paired-delta.mjs');
+  const rows = samples();
+  const complete = [...rows,...rows.filter(r=>r.id==='wfa').map(r=>({...r,id:'move'}))];
+  const changed = structuredClone(complete);
+  changed[0]!.status = 'blocked';
+  const page = compareSeries(complete,changed);
+  expect(page).toContain('8/9');
+  expect(page).toContain('9/9');
+  expect(page).toContain('Diagnóstico');
+  expect(() => compareSeries(complete,changed.slice(1))).toThrow();
+  for (const row of changed) row.hash = 'otra entrada';
+  expect(() => compareSeries(complete,changed)).toThrow(/Entrada distinta/);
+});
+
+it('[R213.3] distingue las intervenciones y no guarda el texto privado de preguntas', async () => {
+  // @ts-expect-error Script de medición externo al motor.
+  const { stopInfo } = await import('../../../scripts/paired.mjs');
+  const chat = {status:'running',rounds:[{anticipated:true,records:[]}]};
+  const stop = stopInfo({pending:[{kind:'unfinished',text:'privado'}]},chat);
+  expect(stop).toEqual({status:'question',pending:['unfinished'],anticipated:1,contractErrors:[]});
+  expect(stopInfo({},chat).status).toBe('timeout');
+  expect(stopInfo({},{...chat,status:'completed'}).status).toBe('completed');
+});

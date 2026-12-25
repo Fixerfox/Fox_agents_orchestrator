@@ -9,6 +9,8 @@ const fmt = n => Number(n).toLocaleString('es-ES',{maximumFractionDigits:2});
 const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const median = values => [...values].sort((a,b) => a-b)[1];
 const axes = [['Tiempo · s',r=>r.ms/1000],['Tokens brutos',r=>r.gross],['Caché',r=>r.cache],['Nueva + salida',r=>r.net],['Llamadas',r=>r.calls],['Tandas',r=>r.rounds]];
+const states = {completed:'Completado',blocked:'Bloqueado',question:'Intervención',timeout:'Tiempo agotado',
+  running:'Interrumpido',planning:'Interrumpido',approval:'Aprobación pendiente',cancelled:'Cancelado'};
 const label = r => r.mode==='chat'?'Orquestador':'Codex solo';
 const gross = role => role ? role.inputTokens + role.outputTokens : 0;
 function section(name, rows) {
@@ -24,7 +26,7 @@ function section(name, rows) {
   const samples = rows.map(r=>{
     const q=quality(r);
     return '<tr><th>'+Number(r.iteration)+' · '+label(r)+'</th>'+axes.map(([,f])=>'<td>'+fmt(f(r))+'</td>').join('')+
-      '<td>'+q[0]+'/'+q[1]+'</td><td>'+fmt(q[2])+' · '+fmt(q[3])+'</td><td>'+esc(r.agents.map(([id])=>id).join(', ')||'—')+'</td><td>'+esc(r.status==='completed'?'Completado':r.status==='blocked'?'Bloqueado':r.status)+'</td><td>'+fmt(gross(r.usage.planner))+'</td><td>'+fmt(gross(r.usage.agents))+'</td></tr>';
+      '<td>'+q[0]+'/'+q[1]+'</td><td>'+fmt(q[2])+' · '+fmt(q[3])+'</td><td>'+esc(r.agents.map(([id])=>id).join(', ')||'—')+'</td><td>'+esc(states[r.status] ?? r.status)+'</td><td>'+fmt(gross(r.usage.planner))+'</td><td>'+fmt(gross(r.usage.agents))+'</td></tr>';
   }).join('');
   return '<section><small>'+(name==='ob'?'OrchestrateBench · EXP 4':name==='move'?'WorkflowArena · OPS-013':'WorkflowArena · OPS-015')+
     '</small><h2>'+names[name]+'</h2>'+bars+'<div class="scroll"><table><tr><th>Mediana</th>'+headers+'<th>Cierres</th></tr>'+stats+

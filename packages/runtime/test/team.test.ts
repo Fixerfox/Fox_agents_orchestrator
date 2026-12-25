@@ -453,7 +453,7 @@ it.each(['ok','chain','context','field','warning','alert'])('[R196.1] [R167.1] [
     ...work, requires: { [taskId]: { n: 'integer' } },
     tasks: [{ agentId: 'dev', task: 'Contrasta ' + taskId, dependsOn: [taskId], inputs: [{ taskId, outputs: ['n'] }] }],
   }))] : [next];
-  const { ports, inputs, startTeam } = fixture({ ...work, next: queue }, finish);
+  const { ports, inputs, startTeam } = fixture({ ...work, ...(mode === 'field' ? { tasks:[{...work.tasks[0],outputTypes:{n:'integer'}}] } : {}), next: queue }, finish);
   if (mode === 'context') ports.context = async () => String(inputs.length);
   let count = 0;
   ports.runs.subscribe = async runId => {
@@ -572,24 +572,57 @@ it('[R202.1] distingue una corrección tras auditoría de una repetición sin di
   expect(followUpKind(chat,fix)).toBe('repeat');
 });
 
-it('[R200.1] el coordinador recibe el valor omitido bajo demanda y contabiliza la consulta sin repetir a los autores', async () => {
-  const { ports, inputs, startTeam } = fixture({ ...work, tasks:[...work.tasks,{agentId:'dev',task:'Contrasta'}] },
-    { action:'inspect',taskId:'t2',outputs:['payload'] },finish);
+it.each([false,true])('[R209.1] [R200.1] el coordinador recibe el valor omitido bajo demanda y contabiliza la consulta sin repetir a los autores (%s)', async twice => {
+  const { ports, inputs, startTeam } = fixture({ ...work, tasks:[...work.tasks,{agentId:'dev',task:'Contrasta'},...(twice?[{agentId:'dev',task:'Verifica'}]:[])] },
+    { action:'inspect',taskId:'t2',outputs:['payload'] },...(twice?[{action:'inspect',taskId:'t3',outputs:['payload']}]:[]),finish);
   const payload = 'dato '.repeat(1900);
   ports.runs.subscribe = async runId => ({ unsubscribe: () => undefined, backlog: [
-    ...['t1','t2'].flatMap((nodeId,i) => [
+    ...(twice?['t1','t2','t3']:['t1','t2']).flatMap((nodeId,i) => [
       { type:'agent.request',input:{text:'',files:[]},nodeId,agentId:'dev',attempt:1,runId,seq:i*2+1 },
       { type:'node.finished',nodeId,status:'succeeded',coordinated:true,runId,seq:i*2+2,
         output:{text:'<handoff>'+JSON.stringify({outputs:{payload,small:i}})+'</handoff>',files:[]} },
     ]),
-    {type:'run.finished',status:'succeeded',runId,seq:5},
+    {type:'run.finished',status:'succeeded',runId,seq:twice?7:5},
   ] as RunEvent[] });
-  const session = new TeamSession(ports,'chat','Objetivo',{...limits,mode:'auto',parallel:2,rounds:2});
+  const session = new TeamSession(ports,'chat','Objetivo',{...limits,mode:'auto',parallel:twice?3:2,rounds:2});
   session.start();
   await vi.waitFor(() => expect(session.chat.status,session.chat.messages.at(-1)?.text).toBe('completed'));
-  expect(inputs).toHaveLength(3);
+  expect(inputs).toHaveLength(twice?4:3);
   expect(JSON.parse(inputs[1]!).records.find((r: {taskId:string}) => r.taskId === 't2').omittedOutputs).toContain('payload');
   expect(JSON.parse(inputs[2]!).inspection).toEqual({taskId:'t2',outputs:{payload}});
-  expect(session.chat.tokens).toBe(30);
+  if (twice) {
+    expect(JSON.parse(inputs[3]!).earlierInspection).toEqual({taskId:'t2',outputs:{payload}});
+    expect(JSON.parse(inputs[3]!).inspection).toEqual({taskId:'t3',outputs:{payload}});
+  }
+  expect(session.chat.tokens).toBe(twice?40:30);
   expect(startTeam).toHaveBeenCalledTimes(1);
+});
+
+it.each([false,true])('[R208.1] repara un cierre prematuro sin ejecutar ni acreditar tareas (%s)', async twice => {
+  const { ports, inputs, startTeam } = fixture(finish, twice ? finish : answer);
+  const session = new TeamSession(ports,'chat','Consulta',limits);
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe(twice ? 'question' : 'completed'));
+  expect(inputs).toHaveLength(2);
+  expect(JSON.parse(inputs[1]!).repair).toContain('answer');
+  expect(session.chat.tokens).toBe(20);
+  expect(session.chat.messages.at(-1)?.text).not.toContain('Listo');
+  expect(startTeam).not.toHaveBeenCalled();
+});
+
+it('[R212.1] anticipa desde los tipos de origen y frena ante contrato incumplido', async () => {
+  const { anticipate } = await import('../src/anticipated');
+  const { ports } = fixture();
+  const chat = new TeamSession(ports,'chat','Consulta',{...limits,rounds:2}).chat;
+  const data: Record<string,unknown> = { coordinated:true };
+  chat.rounds.push({status:'succeeded',verification:{by:'planner',status:'unverified',detail:''},
+    tasks:[{id:'t1',agentId:'dev',task:'Cuenta',depth:0,dependsOn:[],outputTypes:{n:'integer'}}],
+    records:[{schemaVersion:1,id:'r:1',runId:'r',seq:1,path:[],taskId:'t1',agentId:'dev',attempt:1,
+      kind:'result',status:'succeeded',summary:'Bien',data,declared:{outputs:{n:7}}}]});
+  const next = {...work,tasks:[{agentId:'dev',task:'Combina',inputs:[{taskId:'t1',outputs:['n']}]}]};
+  const agents = await ports.agents();
+  expect(anticipate(next,chat,agents)?.tasks[0]?.received).toContain('"n":7');
+  expect(anticipate({...next,requires:null},chat,agents)).toBeUndefined();
+  data['contractErrors'] = ['faltante'];
+  expect(anticipate(next,chat,agents)).toBeUndefined();
 });

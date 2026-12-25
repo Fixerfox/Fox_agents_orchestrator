@@ -1,5 +1,5 @@
 import { evidenceGap } from './evidence';
-import { contract, mismatch, type Contract } from './chat-contract';
+import { contract, inferContract, mismatch, type Contract } from './chat-contract';
 import { initialReads, linkResources, resources } from './chat-schedule';
 import { assignStrategy, recoveryFor, strategyPrompt, validateRecovery } from './team-strategy';
 import type { RunEvent } from './events';
@@ -233,6 +233,9 @@ export function plannerInput(chat: TeamChat, agents: TeamAgent[], context: strin
         m.by === 'planner' && m.round !== undefined && m.round >= start && chat.rounds[m.round] && usable(chat.rounds[m.round]!)
           ? { by: m.by, round: m.round, text: '[tasks]' } : m),
     previousTasks, tasks: current.flatMap(describeTasks),
+    ...(current.some(r => usable(r) && r.tasks.some(t => t.reviewOf)) ? {
+      reviewGuidance: 'Contrasta la revisión con las fuentes. Resuelve discrepancias demostrables y explica la decisión en resolution. Para entregas informativas conserva los datos verificados. Si falta un valor aislado, usa la representación de ausencia que admita el formato y declara el límite en resolution. Cuando el usuario pida un formato exacto usa separateResolution:true para publicar la justificación antes de la entrega sin alterar su formato. No deduzcas equivalencias sin evidencia. Si es obligatorio un valor concreto, afecta a una decisión sensible o cambia el resultado esencial, pregunta. Nunca declares verificado lo incierto.',
+    } : {}),
     verifications: current.map(r => ({ runId: r.runId, state: r.state, verification: r.verification, reason: r.reason })),
     records,
   });
@@ -283,6 +286,11 @@ export function teamPlan(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
         }
       }
     }
+    if (action === 'finish' && proposal['separateResolution'] === true && typeof resolution === 'string' &&
+        resolution.trim() && resolution.length <= 1000 && !containsSecrets(resolution) &&
+        chat.rounds.slice(chat.turnStart ?? 0).some(r => usable(r) && r.tasks.some(t => t.reviewOf))) {
+      return { action, message: redactString(message), reviewNote: redactString(resolution.trim()), tasks: [], approval: false };
+    }
     if (disputes.length) {
       if (typeof resolution !== 'string' || !resolution.trim() || resolution.length > 1000 || containsSecrets(resolution)) {
         const summary = containsSecrets(message) ? '' : 'Resumen provisional\n' + redactString(message).slice(0, 2200);
@@ -330,7 +338,9 @@ export function teamPlan(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
         || !instructions.trim() || instructions.length > 2000 || containsSecrets([name, instructions])) throw new Error('Especialización temporal no válida.');
       task.temporary = { name: name.trim(), instructions: instructions.trim() };
     }
-    if (item.outputTypes != null) task.outputTypes = contract(item.outputTypes);
+    const outputTypes = item.outputTypes != null ? contract(item.outputTypes)
+      : inferContract(proposal['next'], task.id, chat.limits.rounds - count - 1);
+    if (outputTypes) task.outputTypes = outputTypes;
     if (item.continueOf && typeof item.continueOf === 'string' && previous.get(item.continueOf)?.agentId === task.agentId)
       task.continueOf = item.continueOf;
     if (item.inputs != null) task.inputs = selectInputs(item.inputs, task, previous);
@@ -388,8 +398,8 @@ export function teamPlan(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
     const pending = last.verification?.by === 'planner' && last.verification.status === 'unverified';
     if (!usable(last) || (!pending && last.verification?.status !== 'met') || last.verification?.forPerson || last.hadAlerts) continue;
     for (const [i, task] of tasks.entries()) {
-      if (task.reviewOf || task.retryOf || task.temporary) continue;
-      const previousTask = last.tasks.find(t => !t.reviewOf && !t.retryOf && !t.temporary && workKey(t.task) === workKey(task.task) &&
+      if (task.retryOf || task.temporary) continue;
+      const previousTask = last.tasks.find(t => t.reviewOf === task.reviewOf && !t.retryOf && !t.temporary && workKey(t.task) === workKey(task.task) &&
         t.agentId === task.agentId && t.requiredMcp === task.requiredMcp && JSON.stringify(t.profile) === JSON.stringify(task.profile) &&
         t.parent === task.parent && t.received === task.received && JSON.stringify(t.dependsOn) === JSON.stringify(task.dependsOn));
       if (!previousTask) continue;

@@ -189,7 +189,7 @@ it('[R132.1][R132.2] combina modelos por dificultad en paralelo sin alterar las 
   expect(teamPlan({ action: 'answer', message: '126' }, chat, catalog).tasks).toEqual([]);
 });
 
-it('[R206.4] [R132.3] requiere un revisor independiente, conserva la entrega dirigida y plantea desacuerdos', () => {
+it('[R213.5] [R213.4] [R206.4] [R132.3] requiere un revisor independiente, conserva la entrega dirigida y plantea desacuerdos', () => {
   const chat = conversation();
   chat.rounds.push({ status: 'succeeded', runId: 'r', records: reports('t1'), tasks: plan(chat, a).tasks });
   const review = { ...b, reviewOf: 't1', task: 'Contrasta', inputs: [{ taskId: 't1', outputs: ['units'] }] };
@@ -204,6 +204,12 @@ it('[R206.4] [R132.3] requiere un revisor independiente, conserva la entrega dir
   records.at(-1)!.declared = { issues: ['Unidades sin confirmar'] };
   chat.rounds.push({ status: 'succeeded', records, tasks });
   const end = { action: 'finish', message: 'Listo' };
+  expect(JSON.parse(plannerInput(chat, agents, '')).reviewGuidance).toContain('datos verificados');
+  const exact = { ...end, message:'{"units":7}', separateResolution:true };
+  expect(teamPlan({...exact,resolution:'Recuento confirmado'},chat,agents)).toMatchObject({
+    action:'finish',message:exact.message,reviewNote:'Recuento confirmado',
+  });
+  expect(teamPlan(exact,chat,agents).action).toBe('ask');
   const blocked = teamPlan(end, chat, agents);
   expect(blocked.action).toBe('ask');
   expect(blocked.message).toContain('Resumen provisional');
@@ -419,4 +425,29 @@ it('[R199.1] conserva riesgos, verificaciones externas y defectos por separado',
   const result = reports('t1').at(-1)!;
   result.declared = {...declared,outputs:{large:'x'.repeat(2000)}};
   expect(JSON.parse(recordContext([result],650))[0].declared).toMatchObject(declared!);
+});
+
+it('[R210.1] infiere solo campos seleccionados del siguiente paso sin sustituir el contrato explícito', () => {
+  const next = [{action:'work',requires:{t1:{n:'integer'}},tasks:[{inputs:[{taskId:'t1',outputs:['n']}]}]}];
+  const base = {action:'work',message:'Plan',tasks:[a],next};
+  expect(teamPlan(base,conversation(),agents).tasks[0]?.outputTypes).toEqual({n:'integer'});
+  expect(teamPlan({...base,tasks:[{...a,outputTypes:{other:'number'}}]},conversation(),agents)
+    .tasks[0]?.outputTypes).toEqual({other:'number'});
+  next[0]!.tasks[0]!.inputs[0]!.outputs = ['other'];
+  expect(teamPlan(base,conversation(),agents).tasks[0]?.outputTypes).toBeUndefined();
+});
+
+it('[R213.1] impide repetir el mismo contraste sin motivo y permite una revisión justificada', () => {
+  const chat = conversation();
+  const result = reports('t1').at(-1)!;
+  result.declared = { outputs: { units: 7 } };
+  chat.rounds.push({status:'succeeded',tasks:plan(chat,b).tasks,records:[result]});
+  const review = {...a,reviewOf:'t1',task:'Contrasta'};
+  const checked = reports('t2').at(-1)!;
+  checked.declared = { outputs:{ok:true} };
+  checked.supervisor = {status:'reviewed',alerts:[],messages:[]};
+  chat.rounds.push({status:'succeeded',tasks:plan(chat,review).tasks,records:[checked],verification:{status:'met',detail:''}});
+  chat.messages.push({by:'planner',text:'Contraste',round:1});
+  expect(() => plan(chat,review)).toThrow(/Ya se verificó/);
+  expect(plan(chat,{...review,repeatReason:'Cambio de evidencia'}).tasks[0]?.reviewOf).toBe('t1');
 });

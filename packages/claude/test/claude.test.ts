@@ -449,12 +449,13 @@ it('[R201.1] Codex reanuda el hilo del autor solo con su clave y descuenta el co
   expect(events.find(x=>x.type==='usage')).toMatchObject({inputTokens:60,outputTokens:10});
 });
 
-it('[R203.1] reduce el catálogo solo con datos suficientes y conserva las preguntas', async () => {
+it('[R213.4] [R203.1] reduce el catálogo solo con datos suficientes y conserva las preguntas', async () => {
   const provider = env({}, {engine:'codex'}, {model:'codex-default',permissions:'readonly'});
   const { query,seen } = fake([ok()]);
   await run(provider,query,req({chatDelivery:true,contextOnly:true,input:{text:'Datos',files:[]}}));
   expect(seen.options?.tools).toEqual(['AskUserQuestion']);
   expect(JSON.stringify(seen.options?.systemPrompt)).toContain('Resuelve solo con los datos');
+  expect(JSON.stringify(seen.options?.systemPrompt)).toContain('entrega los datos comprobados');
   await run(provider,query,req({chatDelivery:true,contextOnly:true}));
   expect(seen.options?.tools).toContain('Read');
 });

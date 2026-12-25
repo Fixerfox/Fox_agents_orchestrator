@@ -26,3 +26,7 @@ Hay referencias formales para evaluar IA. [ISO/IEC TS 42119-2:2025](https://www.
 6. Antes de publicar una puntuación comparable, ejecutar el protocolo original completo y comprobar las condiciones de distribución de los datos. No enviar proyectos privados a un evaluador externo.
 
 Las pruebas realizadas aquí están documentadas en [SPEC-205](../specs/205-revision-profesional.md) y [SPEC-206](../specs/206-transferencia.md). La [comparativa emparejada](comparativa-207.html) incluye un piloto adaptado de WorkflowArena y OrchestrateBench. La [SPEC-207](../specs/207-comparativa.md) detalla las diferencias con los protocolos completos y cómo reproducir las mediciones.
+
+## Segunda serie
+
+La [evolución por escenario](evolucion-213.md) contrasta las mismas entradas y GPT-6.3 Astra antes y después de las mejoras de coordinación. Consulta la [serie final](comparativa-213.html), la [serie inicial con dos intervenciones](comparativa-213-inicial.html) y el [protocolo y gasto total](../specs/213-revision-adaptativa.md). Las dos series comparten los nueve pares libres. Solo se repitieron los tres pares afectados por la segunda corrección.

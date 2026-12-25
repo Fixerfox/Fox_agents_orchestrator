@@ -24,3 +24,26 @@ export function mismatch(schema: Contract, outputs: unknown) {
     }
   }).map(([key]) => key);
 }
+
+/** Inferir solo lo que el consumidor inmediato seleccionó y tipó expresamente. */
+export function inferContract(next: unknown, id: string, remaining: number): Contract | undefined {
+  if (!Array.isArray(next) || !next.length || next.length > Math.min(5, remaining)) return;
+  const step = next[0];
+  if (step?.action !== 'work' || !Array.isArray(step.tasks) || !step.tasks.length || step.tasks.length > 8) return;
+  const fields = step.requires?.[id];
+  if (!fields) return;
+  const selected = new Set<string>();
+  for (const consumer of step.tasks) {
+    if (!Array.isArray(consumer?.inputs)) return;
+    for (const input of consumer.inputs) {
+      if (input?.taskId !== id) continue;
+      if (!Array.isArray(input.outputs) || !input.outputs.length) return;
+      for (const key of input.outputs) {
+        if (typeof key !== 'string' || !Object.hasOwn(fields,key)) return;
+        selected.add(key);
+      }
+    }
+  }
+  if (!selected.size || selected.size !== Object.keys(fields).length) return;
+  try { return contract(fields); } catch { return; }
+}

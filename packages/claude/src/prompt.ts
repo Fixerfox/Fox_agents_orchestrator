@@ -101,7 +101,7 @@ export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefin
     parts.push(folder
       ? 'Usa solo las herramientas anunciadas, dentro del proyecto. Ningún acceso a secretos ni a .orquestador salvo recursos asignados. Agrupa lecturas. ' +
         (opts.level === 'readonly' ? 'Solo lectura.' : 'Respeta permisos y cambios ajenos. Termina con Cambios realizados, rutas relativas y motivos.')
-      : 'Resuelve solo con los datos proporcionados. Sin acceso a archivos ni herramientas de trabajo.');
+      : 'Resuelve solo con los datos proporcionados. Sin acceso a archivos ni herramientas de trabajo. Si una ambigüedad local no impide avanzar, entrega los datos comprobados y señala al coordinador qué falta y por qué. Distingue defectos reales en issues de límites de interpretación en risks. No inventes cifras ni reemplaces un dato ausente por cero. Pregunta si necesitas una decisión imprescindible.');
     parts.push('Si necesitas una decisión o dato imprescindible usa AskUserQuestion antes de terminar. No cierres con preguntas.');
   } else if (folder) {
     parts.push(`Trabajas sobre la carpeta de trabajo del usuario (tu directorio actual); al final tienes lo que contiene. ${folderRule(opts.level ?? 'ask')} Si te falta un dato, pregúntalo con la herramienta de preguntas en vez de suponerlo. Responde con el resultado final.`);

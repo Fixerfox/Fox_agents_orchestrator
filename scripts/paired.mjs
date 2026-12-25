@@ -46,6 +46,16 @@ async function solo(cwd, prompt) {
   } finally { await unlink(outfile); }
 }
 
+export function stopInfo(state, chat) {
+  const active = ['running','planning'].includes(chat.status);
+  const pending = (state.pending ?? []).map(q => ['question','gate','unfinished','conflict'].includes(q.kind) ? q.kind : 'question');
+  return {
+    status: active ? (pending.length ? 'question' : 'timeout') : chat.status,
+    pending, anticipated: chat.rounds.filter(r => r.anticipated).length,
+    contractErrors: chat.rounds.flatMap(r => r.records.filter(e => e.data?.contractErrors).map(e => e.taskId)),
+  };
+}
+
 async function team(call, goal) {
   const api = async (method, payload) => {
     const response = await call('call_api', { method, payload });
@@ -77,7 +87,7 @@ async function team(call, goal) {
   assert.ok(agents.every(([,m]) => m === model));
   const decisions = chat.coordination?.decisions ?? 0;
   const calls = decisions + chat.rounds.flatMap(r => r.records.filter(e => e.kind === 'usage')).length;
-  return { text: chat.messages.at(-1)?.text ?? '', ms, status:chat.status, calls, rounds:chat.rounds.length,
+  return { text: chat.messages.at(-1)?.text ?? '', ms, ...stopInfo(state,chat), calls, rounds:chat.rounds.length,
     agents, decisions, usage:chat.usage };
 }
 

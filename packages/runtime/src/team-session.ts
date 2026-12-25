@@ -224,7 +224,7 @@ export class TeamSession {
 
   start() { void this.plan().catch(e => this.block(e)); }
 
-  private async plan(repair?: string, lookup?: { signature: string; data: unknown }): Promise<void> {
+  private async plan(repair?: string, lookup?: { signature: string; data: unknown; earlier?: unknown }): Promise<void> {
     const chat = this.chat;
     chat.status = 'planning';
     await this.persist();
@@ -253,7 +253,7 @@ export class TeamSession {
     this.queue = [];
     const input = plannerInput(chat, agents, context);
     const inspection = lookup?.signature === signature ? lookup.data : undefined;
-    const response = await this.ports.decide(repair || inspection ? JSON.stringify({ ...JSON.parse(input), repair, inspection }) : input, this.abort.signal);
+    const response = await this.ports.decide(repair || inspection ? JSON.stringify({ ...JSON.parse(input), repair, inspection, ...(inspection && lookup?.earlier ? { earlierInspection: lookup.earlier } : {}) }) : input, this.abort.signal);
     this.abort.signal.throwIfAborted();
     const stats = chat.coordination ??= { decisions: 0, resumed: 0 };
     stats.decisions++;
@@ -265,12 +265,18 @@ export class TeamSession {
     const proposal = response.proposal as Record<string,unknown> | undefined;
     if (proposal?.['action'] === 'inspect') {
       const data = inspectOutputs(chat,input,proposal,this.inspected);
-      return this.plan(repair,{ signature,data });
+      return this.plan(repair,{ signature,data, earlier: inspection });
     }
     let plan: ReturnType<typeof teamPlan>;
     try {
       plan = teamPlan(response.proposal, chat, agents);
     } catch (error) {
+      // Un cierre prematuro no acredita una ejecución. Devolver el control al planificador una sola vez.
+      if (proposal?.['action'] === 'finish' && chat.rounds.length === (chat.turnStart ?? 0) &&
+          error instanceof Error && error.message === 'Falta una tanda completada.') {
+        if (!repair) return this.plan('No hay tareas ejecutadas. Responde con action answer y el resultado completo si basta con los datos aportados, work para ejecutar o ask si faltan datos. Nunca finish.');
+        return this.applyPlan({ action:'ask', message:'El plan no llegó a ejecutar tareas. ¿Quieres una respuesta con los datos disponibles o encargar trabajo al equipo?', tasks:[], approval:false }, false);
+      }
       if (!repair && error instanceof Error && /^(La entrega de t\d+ excede el presupuesto|La recuperación amplía una entrega restringida|Tarea duplicada en la misma tanda|Ya se (?:verificó|entregó) t\d+\.)/.test(error.message)) {
         return this.plan(error.message + ' Corrige la propuesta sin repetir tareas ni ampliar campos. Para retryOf hereda inputs.');
       }
@@ -285,6 +291,8 @@ export class TeamSession {
 
   private async applyPlan(plan: ReturnType<typeof teamPlan>, anticipated: boolean) {
     const chat = this.chat;
+    if (plan.action === 'finish' && 'reviewNote' in plan && plan.reviewNote)
+      chat.messages.push({ by:'planner', text:'Contraste de resultados · ' + plan.reviewNote });
     chat.messages.push({ by: 'planner', text: plan.message, ...(plan.action === 'work' ? { round: chat.rounds.length } : {}) });
     if (plan.action === 'work') {
       chat.rounds.push({ ...(anticipated ? { anticipated: true } : {}), status: 'approval', tasks: plan.tasks, records: [] });
