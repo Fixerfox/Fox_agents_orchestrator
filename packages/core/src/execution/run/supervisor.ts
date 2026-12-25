@@ -312,7 +312,7 @@ export class Supervisor {
       });
       const { verdict: final, confirmed } = await this.confirmed(trail, verdict, how.dir, output);
       const severity = this.reviewed(trail, final, confirmed);
-      if (final.ok && severity === 'none' && !final.unverified?.length && !final.problems?.length && confirmed === undefined && !output.files.length && !how.coordinator)
+      if (final.ok && severity === 'none' && !final.outOfScope && !final.unverified?.length && !final.problems?.length && confirmed === undefined && !output.files.length && !how.coordinator)
         this.proof?.reviewed(output.text);
       if (final.ok && !(trail.verification && !trail.verification.met && severity === 'high')) return undefined;
       return stops(severity, this.d.stopAt?.() ?? 'high') ? questionText(final, confirmed) : undefined;
@@ -377,7 +377,7 @@ export class Supervisor {
     }
     if (!decider.verifyRun || !review()) return undefined;
     const proof = this.proof?.result();
-    if (proof && this.results.length === 1 && this.reviews.length === 1 && !checks.length && !deliverable && !correction) {
+    if (proof && !this.decisions.length && !this.delegated.length && !this.deliverableItems?.length && this.results.length === 1 && this.reviews.length === 1 && !checks.length && !deliverable && !correction) {
       this.d.emitter.emit({ type: 'supervisor.verified', met: true, detail: 'Revisión del paso y comprobación local de la entrega parcial (' + proof + ').' });
       return undefined;
     }

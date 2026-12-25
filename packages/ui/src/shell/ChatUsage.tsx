@@ -1,9 +1,18 @@
+import { useState } from 'react';
 import type { TeamChat } from '@orquestador/core';
 
 type TeamUsage = NonNullable<TeamChat['usage']>;
 
 const roles = { planner: 'Coordinación', agents: 'Agentes', supervisor: 'Supervisión', other: 'Otras consultas' };
 const format = (n: number) => n.toLocaleString('es');
+
+export function estimateUsage(counts: number[], prices: string[]) {
+  if (counts.length !== 3 || prices.length !== 3 ||
+      prices.some(p => !/^\d+(?:[.,]\d+)?$/.test(p.trim())) ||
+      counts.some(n => !Number.isSafeInteger(n) || n < 0)) return;
+  const cost = counts.reduce((sum, n, i) => sum + n * Number(prices[i]!.replace(',', '.')), 0) / 1e6;
+  return Number.isFinite(cost) ? cost : undefined;
+}
 
 /** La caché forma parte de la entrada. No deducir una tarifa ni completar datos ausentes. */
 export function ChatUsage({ usage, tokens }: { usage: TeamUsage; tokens: number }) {
@@ -13,6 +22,10 @@ export function ChatUsage({ usage, tokens }: { usage: TeamUsage; tokens: number 
   });
   const cached = rows.reduce((sum, r) => sum + r.cachedTokens, 0);
   const measured = rows.reduce((sum, r) => sum + r.inputTokens + r.outputTokens, 0);
+  const output = rows.reduce((sum, r) => sum + r.outputTokens, 0);
+  const [prices, setPrices] = useState(['', '', '']);
+  const counts = [measured - output - cached, cached, output];
+  const estimate = measured === tokens ? estimateUsage(counts, prices) : undefined;
   return <section className="orq-chat-usage" aria-label="Consumo del encargo">
     <strong>{format(tokens)} tokens</strong>
     <p><span>{format(measured - cached)} nuevos</span> · <span>{format(cached)} de caché</span>
@@ -24,5 +37,15 @@ export function ChatUsage({ usage, tokens }: { usage: TeamUsage; tokens: number 
       <dd>Salida <b>{format(r.outputTokens)}</b></dd>
     </div>)}</dl>
     <small>El presupuesto suma la entrada completa y la salida. Los tokens nuevos incluyen la entrada sin caché y la salida.</small>
+    <details>
+      <summary>Simular coste con una tarifa común</summary>
+      <p>USD por millón de tokens. Estimación para este desglose, sin cargos adicionales.</p>
+      {['Entrada sin caché', 'Lectura de caché', 'Salida'].map((label, i) =>
+        <label key={label}>{label} · {format(counts[i]!)}
+          <input inputMode="decimal" value={prices[i]} onChange={e =>
+            setPrices(prices.map((v, j) => i === j ? e.target.value : v))}/>
+        </label>)}
+      <p>{estimate === undefined ? 'Faltan tarifas válidas o datos de uso.' : 'Estimación · ' + estimate.toLocaleString('es', { maximumFractionDigits: 6 }) + ' USD'}</p>
+    </details>
   </section>;
 }

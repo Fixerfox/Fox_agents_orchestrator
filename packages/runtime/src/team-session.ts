@@ -17,6 +17,7 @@ interface TeamPorts {
   runs: Pick<RunService, 'startTeam' | 'settled' | 'subscribe' | 'pause' | 'resume' | 'cancel' | 'pending' | 'answer'>;
   save(chat: TeamChat): Promise<void>;
   agents(): Promise<TeamAgent[]>;
+  lookup?(goal: string): Promise<string | undefined>;
   context(query: string): Promise<string>;
   decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; tokens: number; usage?: TransformUsage }>;
 }
@@ -186,8 +187,11 @@ export class TeamSession {
     chat.status = 'planning';
     await this.persist();
     if (chat.messages.length - this.messageStart >= 50 || (chat.limits.tokens !== undefined && chat.tokens >= chat.limits.tokens)) throw new Error('Límite de mensajes o tokens del encargo alcanzado.');
-    const local = !this.messageStart && chat.messages.length === 1 ? exactArithmetic(chat.goal) : undefined;
-    if (local) {
+    const fresh = !this.messageStart && chat.messages.length === 1;
+    const local = fresh ? exactArithmetic(chat.goal) ??
+      (!chat.contexts?.length && !chat.rounds.length ? await this.ports.lookup?.(chat.goal) : undefined) : undefined;
+    this.abort.signal.throwIfAborted();
+    if (local && chat.messages.length === 1) {
       chat.messages.push({ by: 'planner', text: local });
       chat.status = 'completed';
       return this.persist();

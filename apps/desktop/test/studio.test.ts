@@ -200,3 +200,19 @@ it('[R126.2] [R126.3] [R125.4] selecciona y continúa sesiones sin mezclar proye
   await expect(call({ action: 'selectChat', id: a.id })).rejects.toThrow();
   await expect(call({ action: 'selectChat', id: '../p1' })).rejects.toThrow();
 });
+
+it('[R158.1] [R158.2] recupera en escritorio una preferencia guardada sin invocar Codex', async () => {
+  await invoke(CHANNELS.createProject);
+  await invoke(CHANNELS.saveSettings, { ...defaultSettings(), engine: 'codex' });
+  const { ProjectStore } = await import('@orquestador/store');
+  const store = await ProjectStore.open(join(dir, 'proyectos', 'p1'));
+  await store.recall({ add: [{ kind: 'preference', text: 'Prefiero el prefijo de expedición PX72 para este proyecto.', source: 'prev' }] });
+  await call({ action: 'start', goal: '¿Qué prefijo de expedición está vigente en este proyecto? Devuelve solo el código o DESCONOCIDO si no consta.' });
+  await vi.waitFor(async () => {
+    const { chat } = await call({ action: 'team' });
+    expect(chat?.status).toBe('completed');
+    expect(chat?.messages.at(-1)?.text).toBe('PX72');
+    expect(chat?.tokens).toBe(0);
+  });
+  expect(plannerInputs).toEqual([]);
+});

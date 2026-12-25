@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { askOnce, extractJson } from '@orquestador/claude';
-import { teamInstructions } from '../team-capabilities';
+import { exactPreference, teamInstructions } from '../team-capabilities';
 import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelsFor, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, type TeamAgent, type TeamLimits } from '@orquestador/core';
 import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { TeamSession } from '@orquestador/runtime';
@@ -69,6 +69,13 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   }
   const session = new TeamSession({
     runs, agents,
+    lookup: async goal => {
+      if (store.baseContext || settings.projectMemoryTokens === 0 || !/^¿?qué /i.test(goal)) return;
+      const rules = await store.loadProjectMemory().catch(() => undefined);
+      if (!rules || rules.length) return;
+      const index = await store.recall().catch(() => undefined);
+      if (index) return exactPreference(goal, index);
+    },
     context: async query => {
       const index = await store.recall().catch(() => undefined);
       const approved = renderProjectMemory(await store.loadProjectMemory().catch(() => []), {}, settings.projectMemoryTokens);

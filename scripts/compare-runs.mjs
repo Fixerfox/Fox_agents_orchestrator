@@ -1,0 +1,51 @@
+// node scripts/compare-runs.mjs anterior.json [otras...] -- actual.json [otras...]
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+function sample(raw) {
+  const order = Array.isArray(raw);
+  const run = order ? raw.find(x => x.label === 'pedido') : raw;
+  const passed = order ? raw.some(x => x.orderCheck === true) : run?.passed === true && run.browser === true;
+  if (!run?.rounds?.length || !run.usage?.supervisor) throw Error('Informe sin rondas o uso del supervisor');
+  const usage = Object.values(run.usage);
+  const total = u => u.inputTokens + u.outputTokens;
+  const sum = fn => usage.reduce((n, u) => n + fn(u), 0);
+  const stats = { ms: run.ms, tokens: run.tokens, input: sum(u => u.inputTokens - u.cachedTokens),
+    cache: sum(u => u.cachedTokens), output: sum(u => u.outputTokens), supervisor: total(run.usage.supervisor),
+    rounds: run.rounds.length };
+  if (Object.values(stats).some(n => !Number.isSafeInteger(n) || n < 0) || run.tokens !== sum(total))
+    throw Error('Contabilidad incompleta');
+  const expected = order ? [['almacen', 'tarifas'], ['calculo'], ['auditoria']] : [['calculo', 'diseno'], ['integracion'], ['auditoria']];
+  const stages = run.rounds.map(r => [...r.agents].sort());
+  const ok = JSON.stringify(expected) === JSON.stringify(stages) && passed && run.status === 'completed' && run.rounds.every(r => r.status === 'succeeded' &&
+    r.verification?.status === 'met' && r.agents?.length && r.reviews?.length === r.agents.length &&
+    r.reviews.every(item => {
+      const review = order ? item[2] : item;
+      return review?.status === 'reviewed' && review.alerts?.length === 0;
+    }));
+  return { order, ok, stats };
+}
+
+export function compare(before, after) {
+  const groups = [before.map(sample), after.map(sample)];
+  if (groups.some(group => !group.length) || groups.flat().some(s => s.order !== groups[0][0].order))
+    throw Error('Se requieren dos grupos del mismo escenario');
+  return groups.map(group => {
+    const metrics = {};
+    for (const k of Object.keys(group[0].stats)) {
+      const v = group.map(s => s.stats[k]).sort((a, b) => a - b);
+      metrics[k] = { min: v[0], median: (v[Math.floor((v.length - 1) / 2)] + v[Math.floor(v.length / 2)]) / 2, max: v.at(-1) };
+    }
+    return { samples: group.length, quality: group.every(s => s.ok), metrics };
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const files = process.argv.slice(2);
+  const split = files.indexOf('--');
+  if (split < 1) throw Error('Separa las series con --');
+  const load = f => JSON.parse(readFileSync(f, 'utf8'));
+  const result = compare(files.slice(0, split).map(load), files.slice(split + 1).map(load));
+  console.log(JSON.stringify(result, null, 2));
+  if (result.some(group => !group.quality)) process.exitCode = 1;
+}

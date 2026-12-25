@@ -67,7 +67,16 @@ export function chatRecollections(chat: TeamChat): Recollection[] {
   const start = chat.messages.map(m => m.by === 'user' ? m.text : undefined).lastIndexOf(chat.goal);
   const messages = start < 0 ? [] : chat.messages.slice(start);
   if (messages.some(m => m.by === 'user' && /\bno (?:lo |me lo )?(?:guardes|recuerdes|memorices)\b/i.test(m.text))) return [];
-  const items = rounds.flatMap(r => recordRecollections(r.records, r.verification?.forPerson));
+  // Solo rutas de las ramas que alimentaron cada entrega. El texto privado no se propaga.
+  const inputs = new Map<string, string[]>();
+  for (const round of chat.rounds) {
+    for (const task of round.tasks ?? []) {
+      const own = filesOf(round.records.filter(r => r.taskId === task.id));
+      const inherited = task.dependsOn.flatMap(id => inputs.get(id) ?? []);
+      inputs.set(task.id, [...new Set([...own, ...inherited])].slice(0, 17));
+    }
+  }
+  const items = rounds.flatMap(r => recordRecollections(r.records, r.verification?.forPerson, inputs));
   for (const m of messages) {
     if (m.by !== 'user') continue;
     for (const line of m.text.split(/[\n]+|(?<=[.!?])\s+/)) {
@@ -104,7 +113,7 @@ export function runRecollections(events: RunEvent[]): Recollection[] {
   return recordRecollections(recordsOf(events), checks.at(-1)?.forPerson);
 }
 
-function recordRecollections(records: WorkRecord[], pending?: string): Recollection[] {
+function recordRecollections(records: WorkRecord[], pending?: string, inputs?: Map<string, string[]>): Recollection[] {
   const items: Recollection[] = [];
   const groups = new Map<string, WorkRecord[]>();
   for (const r of records) {
@@ -119,13 +128,19 @@ function recordRecollections(records: WorkRecord[], pending?: string): Recollect
     const text = looksLikeSecret(r.summary) ? '' : brief(r.summary);
     const notes = r.supervisor.messages.map(m => m.text);
     const list = (key: string) => Array.isArray(r.declared?.[key]) ? r.declared[key] : [];
+    const dependencies = inputs?.get(r.taskId) ?? filesOf(related);
+    const checksById = new Map<string, WorkRecord>();
+    for (const x of related) {
+      const id = x.data?.['checkId'];
+      if (x.kind === 'validation' && typeof id === 'string' && id) checksById.set(id, x);
+    }
     const facts = factsOf({
       decisions: list('decisions'), risks: list('issues'),
       pending: [pending, ...list('questions'), ...list('requests'), ...notes.flatMap(n => n.split('Sin verificar:').slice(1))],
       review: notes.map(n => n.split('Sin verificar:')[0]),
-      evidence: related.filter(x => x.kind === 'validation' && x.status === 'passed').map(x => x.summary),
+      evidence: dependencies.length ? [...checksById].filter(([, x]) => x.status === 'passed')
+        .map(([id, x]) => id + ' · ' + x.summary) : [],
     });
-    const dependencies = filesOf(related);
     if (text) items.push({ ...origin, kind: 'result', text, facts, dependencies });
     const decisions = r.declared?.['decisions'];
     if (Array.isArray(decisions)) for (const decision of decisions) {
@@ -206,11 +221,16 @@ function similarities(rows: { words: Set<string>; r: Recollection }[], query: Se
   return neighbors;
 }
 
-function memoryLine(r: Recollection, room: number, detailed: boolean) {
+function memoryLine(r: Recollection, room: number, detailed: boolean, query: string) {
   const f = r.facts;
+  const evidence = r.dependencies?.length && r.taskId && r.agentId && !f?.pending?.length && !f?.risks?.length
+    ? f?.evidence?.filter(item => item.split(' · ').some(part => {
+      const term = normalMemoryText(part);
+      return term.length >= 3 && (' ' + query + ' ').includes(' ' + term + ' ');
+    })) : undefined;
   const details = {
     pendientes: f?.pending, riesgos: f?.risks, resultados: f?.outcomes,
-    ...(detailed ? { revision: f?.review, decisiones: f?.decisions, pruebas: f?.evidence } : {}),
+    ...(detailed ? { revision: f?.review, decisiones: f?.decisions, pruebasAnteriores: evidence?.length ? evidence : undefined } : {}),
   };
   const labels = [recallLabels[r.kind], ...(r.version ? ['vigente v' + r.version] : []), ...(r.file ? [r.file] : [])];
   for (const limit of [360, 140, 70]) {
@@ -225,12 +245,13 @@ function memoryLine(r: Recollection, room: number, detailed: boolean) {
 
 /** Historial acotado y de menor autoridad que las reglas aprobadas. */
 export function recallFor(items: Recollection[], query: string, agentId?: string, budget = 1800): string {
-  const keys = terms(query.slice(0, 5000));
+  const normalized = normalMemoryText(query.slice(0, 5000));
+  const keys = terms(normalized);
   const recent = /\b(recuerd\w*|anterior\w*|ultima\w*|ultimo\w*|preferencias|decisiones|continuamos)\b/.test(normalMemoryText(query));
   const relatedTasks = new Set<string>();
   const scored = items.filter(r => !r.stale && !r.supersededBy && safeRecollection(r) && (r.agentId ? r.agentId === agentId : !agentId || r.kind !== 'conversation'))
     .map(r => {
-      const words = terms([r.text, r.file, recallLabels[r.kind], ...(r.facts?.pending?.length ? ['pendientes supervisor', ...r.facts.pending] : []), ...(r.facts?.risks ?? []), ...(r.facts?.outcomes ?? []), ...(r.facts?.review?.length ? ['supervisor auditoria veredicto'] : [])].join(' '));
+      const words = terms([r.text, r.file, recallLabels[r.kind], ...(r.facts?.evidence ?? []), ...(r.facts?.pending?.length ? ['pendientes supervisor', ...r.facts.pending] : []), ...(r.facts?.risks ?? []), ...(r.facts?.outcomes ?? []), ...(r.facts?.review?.length ? ['supervisor auditoria veredicto'] : [])].join(' '));
       const related = new Set([...words].map(w => concepts.get(w)).filter(Boolean));
       const matches = [...keys].reduce((n, w) => n + (words.has(w) ? 4 : related.has(concepts.get(w)) ? 2 : 0), 0);
       const general = !r.agentId && (r.kind === 'preference' || r.kind === 'decision');
@@ -248,7 +269,7 @@ export function recallFor(items: Recollection[], query: string, agentId?: string
   let out = header;
   const included = new Set<string>();
   for (const { r } of ranked) {
-    const line = memoryLine(r, Math.min(1800, budget) - out.length, detailed);
+    const line = memoryLine(r, Math.min(1800, budget) - out.length, detailed, normalized);
     if (!line || included.has(line)) continue;
     out += line;
     included.add(line);

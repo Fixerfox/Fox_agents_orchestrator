@@ -111,6 +111,14 @@ export class PartialProof {
   private proof?: string;
   constructor(private readonly input: PartialReview) {}
 
+  risk() {
+    const { task } = this.input;
+    if (this.invalid || task.retryOf || task.reviewOf || task.difficulty === 'complex' ||
+        task.temporary || task.parent || task.profile?.permission !== 'readonly' || task.dependsOn.length > 1) return 'high';
+    if (task.requiredMcp || task.dependsOn.length || task.difficulty !== 'simple') return 'standard';
+    return 'low';
+  }
+
   observe(e: RunEvent) {
     switch (e.type) {
       case 'agent.request':
@@ -133,11 +141,23 @@ export class PartialProof {
 
   reviewed(text: string) {
     const { task, goal } = this.input;
-    if (this.invalid || this.requests !== 1 || task.profile?.permission !== 'readonly' || task.retryOf || task.reviewOf ||
-        task.difficulty === 'complex' || task.temporary || task.parent || task.dependsOn.length > 1) return;
+    if (this.risk() === 'high' || this.requests !== 1) return;
     try {
       const out = handoffOf(text)?.['outputs'];
       if (!object(out) || !Object.keys(out).length) return;
+      if (this.risk() === 'low' && !this.tool && (!task.received || task.received === '[]') &&
+          task.task.trim() === goal.trim() && goal.length <= 1500) {
+        const json = JSON.stringify(out);
+        const requested = /^devuelve (?:solo )?(?:este )?JSON\s*:?\s*(\{.*\})$/i.exec(goal.trim());
+        const fields = /^devuelve (?:solo )?(?:un )?JSON con (?:las claves|los campos) ([a-z]\w*(?:,\s*[a-z]\w*){0,15})$/i
+          .exec(goal.trim())?.[1]?.split(/,\s*/);
+        const exactFields = fields && fields.length === Object.keys(out).length && new Set(fields).size === fields.length &&
+          fields.every(k => Object.hasOwn(out, k) && ['number', 'boolean', 'string'].includes(typeof out[k]));
+        if ((requested?.[1] === json || exactFields) && text.trim() === json + ' <handoff>' + JSON.stringify({ outputs: out }) + '</handoff>') {
+          this.proof = exactFields ? 'riesgo bajo, claves y entrega JSON cotejadas' : 'riesgo bajo, contrato JSON idéntico al solicitado';
+          return;
+        }
+      }
       if (!task.requiredMcp && !this.tool) this.proof = arithmetic(task, goal, out, text) ?? projection(task, goal, out, text) ?? transfer(task, goal, out, text) ?? product(task, goal, out, text);
       else if (!task.dependsOn.length && this.data && (!task.received || task.received === '[]')) {
         const source: unknown = JSON.parse(this.data);

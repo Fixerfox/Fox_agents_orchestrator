@@ -66,3 +66,23 @@ it('[R154.1] [R154.2] reduce las instrucciones solo en conversación sin equipo 
   for (const change of [{ agents: [{}] }, { checkpoint: {} }, { previousTasks: [{}] }, { tasks: [{}] }])
     expect(teamInstructions('codex', JSON.stringify({ ...turn, ...change }))).toBe(full);
 });
+
+it('[R165.1] [R165.2] compara medianas y rechaza el ahorro con pérdida de calidad', async () => {
+  const { compare } = await import(pathToFileURL(join(__dirname, '../../../scripts/compare-runs.mjs')).href);
+  const sample = (ms: number) => ({ ms, tokens: 10, usage: { supervisor: { inputTokens: 7, cachedTokens: 3, outputTokens: 3 } },
+    status: 'completed', passed: true, browser: true, rounds: [['calculo', 'diseno'], ['integracion'], ['auditoria']].map(agents => ({ agents, status: 'succeeded', verification: { status: 'met' }, reviews: agents.map(() => ({ status: 'reviewed', alerts: [] })) })) });
+  const result = compare([sample(90), sample(30), sample(50)], [{ ...sample(1), browser: false }]);
+  expect(result[0].metrics.ms).toEqual({ min: 30, median: 50, max: 90 });
+  expect(result[0].quality).toBe(true);
+  expect(result[1].quality).toBe(false);
+  expect(() => compare([sample(2)], [{}])).toThrow();
+});
+
+it('[R158.1] [R158.2] consulta literal vigente y sin ambigüedad', async () => {
+  const { exactPreference } = await import('../src/main/team-capabilities');
+  const item = { kind: 'preference' as const, text: 'Prefiero el formato PDF para este proyecto.', version: 1, id: 'm', source: 's', at: '' };
+  const query = '¿Qué formato está vigente en este proyecto? Devuelve solo el valor.';
+  expect(exactPreference(query, { enabled: true, items: [item] })).toBe('PDF');
+  for (const items of [[item, item], [{ ...item, stale: true }], [{ ...item, agentId: 'privado' }]])
+    expect(exactPreference(query, { enabled: true, items })).toBeUndefined();
+});

@@ -415,3 +415,20 @@ it('[R145.1] [R145.2] [R147.1] [R147.2] conserva el estado y separa los efectos 
   expect(input.previousTasks.map((t: { id: string }) => t.id)).toEqual(['t1']);
   expect(startTeam).toHaveBeenCalledTimes(1);
 });
+
+it('[R158.1] [R158.2] una respuesta local no gasta tokens y una corrección en curso tiene prioridad', async () => {
+  for (const update of [false, true]) {
+    const { ports, inputs } = fixture(answer);
+    let resolve!: (value: string) => void;
+    ports.lookup = () => new Promise<string>(done => { resolve = done; });
+    const session = new TeamSession(ports, 'chat', '¿Qué formato?', limits);
+    session.start();
+    await vi.waitFor(() => expect(resolve).toBeDefined());
+    if (update) session.control('reply', 'Mejor explícame los dos formatos');
+    resolve('PDF');
+    await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+    expect(session.chat.tokens).toBe(update ? 10 : 0);
+    expect(inputs).toHaveLength(update ? 1 : 0);
+    expect(session.chat.messages.at(-1)?.text).toBe(update ? answer.message : 'PDF');
+  }
+});

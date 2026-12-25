@@ -16,6 +16,14 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [165](165-banco-regresion.md) | Banco de regresión | M23 | Implementada |
+| [164](164-coste-efectivo.md) | Coste efectivo | M23 | Implementada |
+| [163](163-contexto-progresivo.md) | Contexto progresivo | M23 | Implementada |
+| [162](162-dependencias.md) | Invalidación incremental | M23 | Implementada |
+| [161](161-pruebas-persistentes.md) | Evidencias persistentes | M23 | Implementada |
+| [160](160-revision-escalonada.md) | Cierre proporcional | M23 | Implementada |
+| [159](159-riesgo.md) | Riesgo dinámico | M23 | Implementada |
+| [158](158-ruta-local.md) | Respuesta local | M23 | Implementada |
 | [157](157-contratos-verificables.md) | Contratos estructurados verificables | M23 | Implementada |
 | [156](156-contexto-herramientas.md) | Contexto entre llamadas a herramientas | M23 | Implementada |
 | [155](155-lecturas-solapadas.md) | Lecturas solapadas en Codex | M23 | Implementada |

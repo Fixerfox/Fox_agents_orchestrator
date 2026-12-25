@@ -10,3 +10,19 @@ export function teamInstructions(engine: string, input?: string) {
   if (engine !== 'codex') return TEAM_PLANNER;
   return TEAM_PLANNER + '\nCapacidades reales del adaptador Codex: lectura, búsqueda y según permisos escritura. Sin shell, intérprete de código ni navegador nativos. Solo delega ejecución de código, builds o pruebas dinámicas si hay un MCP específico para ello y lo asignas. En otro caso encarga verificaciones estáticas y cálculos manuales explícitos, sin exigir ejecutar pruebas, y señala por separado lo pendiente de verificación externa. Si la persona exige ejecución y falta capacidad, informa del bloqueo. No presentes una simulación como prueba ejecutada.';
 }
+
+/** Solo atributos explícitos. Las equivalencias semánticas requieren interpretación. */
+export function exactPreference(goal: string, index: import('@orquestador/core').RecallIndex) {
+  const match = /^¿?qué ([\p{L} ]{2,80}) (?:está vigente en este proyecto|tengo configurado)\?\s*(?:devuelve|responde) solo el (?:valor|código)(?: o DESCONOCIDO(?: si no consta)?)?\.?$/iu.exec(goal);
+  if (!index.enabled || !match) return;
+  const key = match[1]!.toLowerCase();
+  const values: string[] = [];
+  for (const item of index.items) {
+    if (item.agentId || item.supersededBy || item.stale || !['decision','preference'].includes(item.kind)) continue;
+    if (!item.text.toLowerCase().includes(key)) continue;
+    const parsed = /^prefiero (?:el|la) ([\p{L} ]+) (#[0-9a-f]{6}|[\w-]{1,64}) para este proyecto\.?$/iu.exec(item.text);
+    if (!parsed || parsed[1]!.toLowerCase() !== key || item.kind !== 'preference' || !item.version) return;
+    values.push(parsed[2]!);
+  }
+  return values.length === 1 ? values[0] : undefined;
+}

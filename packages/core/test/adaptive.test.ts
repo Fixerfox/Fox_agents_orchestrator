@@ -99,3 +99,24 @@ it('[R157.1] [R157.2] coteja una proyección completa y rechaza discrepancias, r
   for (const altered of [{ ...outputs, units: '7' }, { ...outputs, extra: 1 }, { units: 7 }, { ...outputs, ok: false }])
     expect(check(altered, JSON.stringify(altered))).toBeUndefined();
 });
+
+it('[R159.1] [R159.2] [R160.1] [R160.2] solo reutiliza el contrato revisado si el riesgo sigue bajo', () => {
+  const p = start({ difficulty: 'simple' }, 'Devuelve JSON: {"ok":true}');
+  expect(p.risk()).toBe('low');
+  p.reviewed('{"ok":false} <handoff>{"outputs":{"ok":false}}</handoff>');
+  expect(p.result()).toBeUndefined();
+  p.reviewed('{"ok":true} <handoff>{"outputs":{"ok":true}}</handoff>');
+  expect(p.result()).toContain('riesgo bajo');
+  p.observe({ ...event, type: 'file.produced', path: 'efecto' });
+  expect(p.risk()).toBe('high');
+  expect(p.result()).toBeUndefined();
+  expect(start({ retryOf: 't0' }).risk()).toBe('high');
+});
+
+it('[R160.1] [R160.2] exige todas las claves y evita promover texto extra o dudas', () => {
+  for (const [extra, expected] of [['', true], [',"questions":["¿Fuente?"]', false]] as const) {
+    const p = start({ difficulty: 'simple' }, 'Devuelve JSON con las claves a, b');
+    p.reviewed('{"a":1,"b":2} <handoff>{"outputs":{"a":1,"b":2}' + extra + '}</handoff>');
+    expect(Boolean(p.result())).toBe(expected);
+  }
+});

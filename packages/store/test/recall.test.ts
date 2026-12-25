@@ -63,3 +63,33 @@ it('[R153.1] [R153.2] invalida resultados vinculados tras reemplazo o borrado y 
   await fs.unlink(file);
   expect(await read()).toEqual([true, true, true]);
 });
+
+it('[R161.1] [R161.2] [R162.1] [R162.2] [R163.1] [R163.2] conserva evidencia por rama y amplía solo para el criterio aplicable', async () => {
+  const { chatRecollections, recallFor } = await import('@orquestador/core');
+  const root = await tmp();
+  const store = await ProjectStore.create(root, { name: 'Ramas' });
+  const fs = await import('node:fs/promises');
+  const rounds = ['a', 'b', 'c', 'd'].map((id, i) => {
+    const origin = { taskId: id, agentId: id, runId: 'run' + i };
+    return { status: 'succeeded', verification: { status: 'met' }, tasks: [{ id, dependsOn: i === 1 ? ['a'] : i === 2 ? ['b'] : [] }],
+      records: [
+        { ...origin, kind: 'artifact', summary: id + '.txt' },
+        { ...origin, kind: 'validation', status: 'passed', summary: 'Validación de totales', data: { checkId: 'sum-check' } },
+        { ...origin, kind: 'result', summary: 'Inventario', status: 'succeeded', supervisor: { status: 'reviewed', messages: [], alerts: [] } },
+      ] };
+  });
+  for (const id of 'abcd') await fs.writeFile(root + '/' + id + '.txt', 'original');
+  const chat = { goal: 'Informe', id: 'm', status: 'completed', messages: [], rounds } as unknown as import('@orquestador/core').TeamChat;
+  await store.recall({ add: chatRecollections(chat) });
+  const reopened = await ProjectStore.open(root);
+  const items = (await reopened.recall()).items;
+  const query = 'Pruebas de validación de totales';
+  expect(recallFor(items, query, 'c')).toContain('sum-check');
+  expect(recallFor(items, query, 'c')).not.toContain('a.txt');
+  expect(recallFor(items, 'Inventario', 'c')).not.toContain('sum-check');
+  expect(recallFor(items, 'Pruebas de otro criterio', 'c')).not.toContain('sum-check');
+  await fs.writeFile(root + '/a.txt', 'nuevo');
+  const changed = (await reopened.recall()).items;
+  expect(recallFor(changed, query, 'c')).not.toContain('sum-check');
+  expect(recallFor(changed, query, 'd')).toContain('sum-check');
+});
