@@ -14,8 +14,29 @@ export function estimateUsage(counts: number[], prices: string[]) {
   return Number.isFinite(cost) ? cost : undefined;
 }
 
+export function taskMetrics(rounds: TeamChat['rounds']) {
+  let verified = 0;
+  let retries = 0;
+  for (const round of rounds) {
+    for (const task of round.tasks) {
+      const records = round.records.filter(r => r.taskId === task.id);
+      if (round.status === 'succeeded' && round.verification?.status === 'met' &&
+          records.some(r => r.kind === 'result' && r.status === 'succeeded')) verified++;
+      for (const r of records) {
+        if (r.kind !== 'usage' || r.data?.['source'] || !(task.retryOf || r.attempt > 1)) continue;
+        const input = r.data?.['input'], output = r.data?.['output'];
+        if (typeof input === 'number' && typeof output === 'number') retries += input + output;
+      }
+    }
+  }
+  return { verified, retries };
+}
+
+const dollars = (amount: number) => amount.toLocaleString('es', { maximumFractionDigits: 6 }) + ' USD';
+
 /** La caché forma parte de la entrada. No deducir una tarifa ni completar datos ausentes. */
-export function ChatUsage({ usage, tokens }: { usage: TeamUsage; tokens: number }) {
+export function ChatUsage({ usage, tokens, rounds = [], completed }: { usage: TeamUsage; tokens: number; rounds?: TeamChat['rounds']; completed?: boolean }) {
+  const { verified, retries } = taskMetrics(rounds);
   const rows = (Object.keys(roles) as (keyof TeamUsage)[]).flatMap(role => {
     const data = usage[role];
     return data ? [{ ...data, role }] : [];
@@ -37,6 +58,7 @@ export function ChatUsage({ usage, tokens }: { usage: TeamUsage; tokens: number 
       <dd>Salida <b>{format(r.outputTokens)}</b></dd>
     </div>)}</dl>
     <small>El presupuesto suma la entrada completa y la salida. Los tokens nuevos incluyen la entrada sin caché y la salida.</small>
+    {retries > 0 && <p>Reintentos de agentes · {format(retries)} tokens ya incluidos</p>}
     <details>
       <summary>Simular coste con una tarifa común</summary>
       <p>USD por millón de tokens. Estimación para este desglose, sin cargos adicionales.</p>
@@ -45,7 +67,13 @@ export function ChatUsage({ usage, tokens }: { usage: TeamUsage; tokens: number 
           <input inputMode="decimal" value={prices[i]} onChange={e =>
             setPrices(prices.map((v, j) => i === j ? e.target.value : v))}/>
         </label>)}
-      <p>{estimate === undefined ? 'Faltan tarifas válidas o datos de uso.' : 'Estimación · ' + estimate.toLocaleString('es', { maximumFractionDigits: 6 }) + ' USD'}</p>
+      <p>{estimate === undefined ? 'Faltan tarifas válidas o datos de uso.' : 'Estimación · ' + dollars(estimate)}</p>
+      {estimate !== undefined && rows.map(r => {
+        const part = estimateUsage([r.inputTokens - r.cachedTokens, r.cachedTokens, r.outputTokens], prices);
+        return part === undefined ? null : <p key={r.role}>{roles[r.role]} · {dollars(part)}</p>;
+      })}
+      {estimate !== undefined && completed && verified > 0 &&
+        <p>Coste medio por tarea verificada · {dollars(estimate / verified)}</p>}
     </details>
   </section>;
 }

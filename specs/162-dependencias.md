@@ -9,3 +9,5 @@
 ## Validación
 
 Contrastar el camino válido y un control negativo con datos locales reproducibles. Mantener compatibilidad con los registros anteriores. Los tiempos de una ejecución aislada son orientativos.
+
+Incluir las fuentes de inputs y las tareas revisadas. Si falta un predecesor o su archivo es incierto, no promover evidencias de la rama. No mostrar como actuales las pruebas sin huellas de referencia.

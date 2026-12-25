@@ -70,7 +70,7 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   const session = new TeamSession({
     runs, agents,
     lookup: async goal => {
-      if (store.baseContext || settings.projectMemoryTokens === 0 || !/^¿?qué /i.test(goal)) return;
+      if (store.baseContext || settings.projectMemoryTokens === 0 || containsSecrets(goal) || !/^(?:¿?qué|¿?cuál|prefiero) /i.test(goal)) return;
       const rules = await store.loadProjectMemory().catch(() => undefined);
       if (!rules || rules.length) return;
       const index = await store.recall().catch(() => undefined);

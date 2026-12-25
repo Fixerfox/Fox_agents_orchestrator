@@ -76,13 +76,20 @@ it('[R165.1] [R165.2] compara medianas y rechaza el ahorro con pérdida de calid
   expect(result[0].quality).toBe(true);
   expect(result[1].quality).toBe(false);
   expect(() => compare([sample(2)], [{}])).toThrow();
+  const bad = sample(10);
+  bad.usage.supervisor.cachedTokens = 8;
+  expect(() => compare([sample(2)], [bad])).toThrow();
 });
 
 it('[R158.1] [R158.2] consulta literal vigente y sin ambigüedad', async () => {
   const { exactPreference } = await import('../src/main/team-capabilities');
   const item = { kind: 'preference' as const, text: 'Prefiero el formato PDF para este proyecto.', version: 1, id: 'm', source: 's', at: '' };
   const query = '¿Qué formato está vigente en este proyecto? Devuelve solo el valor.';
-  expect(exactPreference(query, { enabled: true, items: [item] })).toBe('PDF');
+  const index = { enabled: true, items: [item] };
+  expect(exactPreference(query, index)).toBe('PDF');
+  expect(exactPreference('¿Cuál es mi formato preferido en este proyecto?', index)).toBe('PDF');
+  expect(exactPreference(item.text + ' Responde solo entendido.', index)).toBe('entendido');
+  expect(exactPreference(item.text + ' Crea el informe. Responde solo entendido.', index)).toBeUndefined();
   for (const items of [[item, item], [{ ...item, stale: true }], [{ ...item, agentId: 'privado' }]])
     expect(exactPreference(query, { enabled: true, items })).toBeUndefined();
 });

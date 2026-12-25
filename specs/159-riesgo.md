@@ -9,3 +9,5 @@
 ## Validación
 
 Contrastar el camino válido y un control negativo con datos locales reproducibles. Mantener compatibilidad con los registros anteriores. Los tiempos de una ejecución aislada son orientativos.
+
+Invalidar la prueba local cuando la entrega declare cuestiones, peticiones o problemas abiertos, también si la respuesta coincide con datos devueltos por una herramienta. Conservar el veredicto independiente.

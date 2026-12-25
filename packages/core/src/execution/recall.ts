@@ -71,9 +71,11 @@ export function chatRecollections(chat: TeamChat): Recollection[] {
   const inputs = new Map<string, string[]>();
   for (const round of chat.rounds) {
     for (const task of round.tasks ?? []) {
-      const own = filesOf(round.records.filter(r => r.taskId === task.id));
-      const inherited = task.dependsOn.flatMap(id => inputs.get(id) ?? []);
-      inputs.set(task.id, [...new Set([...own, ...inherited])].slice(0, 17));
+      const records = round.records.filter(r => r.taskId === task.id);
+      const own = filesOf(records);
+      const sources = [...task.dependsOn, ...(task.inputs ?? []).map(i => i.taskId), ...(task.reviewOf ? [task.reviewOf] : [])];
+      const incomplete = records.some(r => r.kind === 'artifact' && !own.includes(r.summary)) || sources.some(id => !inputs.has(id));
+      if (!incomplete) inputs.set(task.id, [...new Set([...own, ...sources.flatMap(id => inputs.get(id)!)])].slice(0, 17));
     }
   }
   const items = rounds.flatMap(r => recordRecollections(r.records, r.verification?.forPerson, inputs));
@@ -128,7 +130,7 @@ function recordRecollections(records: WorkRecord[], pending?: string, inputs?: M
     const text = looksLikeSecret(r.summary) ? '' : brief(r.summary);
     const notes = r.supervisor.messages.map(m => m.text);
     const list = (key: string) => Array.isArray(r.declared?.[key]) ? r.declared[key] : [];
-    const dependencies = inputs?.get(r.taskId) ?? filesOf(related);
+    const dependencies = inputs ? inputs.get(r.taskId) ?? [] : filesOf(related);
     const checksById = new Map<string, WorkRecord>();
     for (const x of related) {
       const id = x.data?.['checkId'];

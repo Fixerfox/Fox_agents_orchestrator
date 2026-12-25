@@ -13,7 +13,9 @@ export function teamInstructions(engine: string, input?: string) {
 
 /** Solo atributos explícitos. Las equivalencias semánticas requieren interpretación. */
 export function exactPreference(goal: string, index: import('@orquestador/core').RecallIndex) {
-  const match = /^¿?qué ([\p{L} ]{2,80}) (?:está vigente en este proyecto|tengo configurado)\?\s*(?:devuelve|responde) solo el (?:valor|código)(?: o DESCONOCIDO(?: si no consta)?)?\.?$/iu.exec(goal);
+  if (index.enabled && /^prefiero (?:el|la) [\p{L}]+(?: de [\p{L}]+)* (?:#[0-9a-f]{6}|[\w-]{1,64}) para este proyecto\.(?: sustituye la preferencia anterior\.)? responde solo entendido\.?$/iu.test(goal)) return 'entendido';
+  const match = /^¿?qué ([\p{L} ]{2,80}) (?:está vigente en este proyecto|tengo configurado)\?\s*(?:devuelve|responde) solo el (?:valor|código)(?: o DESCONOCIDO(?: si no consta)?)?\.?$/iu.exec(goal) ??
+    /^¿?cuál es mi ([\p{L} ]{2,80}) (?:vigente|preferido|preferida) en este proyecto\?$/iu.exec(goal);
   if (!index.enabled || !match) return;
   const key = match[1]!.toLowerCase();
   const values: string[] = [];

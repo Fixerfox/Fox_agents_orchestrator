@@ -240,7 +240,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       <header><h3>{panel === 'recall' ? 'Memoria del proyecto' : panel === 'team' ? 'Equipo y permisos' : panel === 'history' ? 'Conversaciones' : panel === 'usage' ? 'Consumo del encargo' : 'Reutilizar como flujo'}</h3>
         <button className="orq-ib" aria-label="Cerrar panel" onClick={() => show(undefined)}><X size={15}/></button>
       </header>
-      {panel === 'recall' ? <RecallPanel call={call}/> : panel === 'usage' && chat?.usage ? <ChatUsage usage={chat.usage} tokens={chat.tokens}/> :
+      {panel === 'recall' ? <RecallPanel call={call}/> : panel === 'usage' && chat?.usage ? <ChatUsage usage={chat.usage} tokens={chat.tokens} rounds={currentRounds} completed={chat.status === 'completed'}/> :
         panel === 'history' ? <Sessions call={call} current={chat} busy={busy} active={!!active}
         onSelect={id => { if (canLeave()) void send({ action: 'selectChat', id }); }}
         onCreate={newChat}/> : panel === 'team' ? <>

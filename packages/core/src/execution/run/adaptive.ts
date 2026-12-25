@@ -143,7 +143,12 @@ export class PartialProof {
     const { task, goal } = this.input;
     if (this.risk() === 'high' || this.requests !== 1) return;
     try {
-      const out = handoffOf(text)?.['outputs'];
+      const handoff = handoffOf(text);
+      if (['issues', 'questions', 'requests'].some(k => Array.isArray(handoff?.[k]) && handoff[k].length)) {
+        this.invalid = true;
+        return;
+      }
+      const out = handoff?.['outputs'];
       if (!object(out) || !Object.keys(out).length) return;
       if (this.risk() === 'low' && !this.tool && (!task.received || task.received === '[]') &&
           task.task.trim() === goal.trim() && goal.length <= 1500) {

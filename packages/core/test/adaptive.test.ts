@@ -120,3 +120,13 @@ it('[R160.1] [R160.2] exige todas las claves y evita promover texto extra o duda
     expect(Boolean(p.result())).toBe(expected);
   }
 });
+
+it('[R159.2] una consulta exacta con una duda declarada eleva el riesgo', () => {
+  const p = start({ requiredMcp: 'stock' });
+  const tool = 'mcp__stock__get_stock';
+  p.observe({ ...event, type: 'tool.called', tool, input: {} });
+  p.observe({ ...event, type: 'tool.result', tool, ok: true, output: '{"a":1}' });
+  p.reviewed('<handoff>{"outputs":{"a":1},"questions":["¿Actualizado?"]}</handoff>');
+  expect(p.risk()).toBe('high');
+  expect(p.result()).toBeUndefined();
+});

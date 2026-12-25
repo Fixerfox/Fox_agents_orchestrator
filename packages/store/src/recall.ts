@@ -108,7 +108,11 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
     const check = fileChecks(paths.root);
     if (!change) {
       if (index.enabled) for (const entry of index.items as Entry[]) {
-        if (entry.supersededBy || !entry.stamps) continue;
+        if (entry.supersededBy) continue;
+        if (!entry.stamps) {
+          if (entry.facts?.evidence?.length) entry.stale = true;
+          continue;
+        }
         const now = await check(entry);
         if (now.includes('') || JSON.stringify(now) !== JSON.stringify(entry.stamps)) entry.stale = true;
       }
