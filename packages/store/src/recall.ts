@@ -125,10 +125,23 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
       if (!index.enabled || !change.add.length) return index;
       for (const r of change.add.filter(safeRecollection)) {
         const { kind, text, file: resource, source, taskId, agentId } = r;
+        if (kind === 'procedure' && r.invalidates) {
+          index.items = index.items.filter(i => i.kind !== kind || i.agentId !== agentId || i.control !== r.control);
+          continue;
+        }
         const entry: Entry = { kind, text, source, file: resource, taskId, agentId, facts: r.facts, dependencies: r.dependencies, ...(r.inventoryComplete ? { inventoryComplete: true } : {}),
           id: randomUUID(), at: new Date().toISOString() };
         const stamps = await check(entry);
         if (stamps.length) entry.stamps = stamps;
+        if (kind === 'procedure') {
+          if (!stamps.length || stamps.includes('') || !r.control) continue;
+          const previous = index.items.find(i => i.kind === kind && i.agentId === agentId && i.control === r.control &&
+            JSON.stringify(i.dependencies) === JSON.stringify(r.dependencies) && JSON.stringify((i as Entry).stamps) === JSON.stringify(stamps));
+          entry.control = r.control;
+          entry.origins = [...new Set([...(previous?.origins ?? []),source])].slice(-20);
+          index.items = index.items.filter(i => i.kind !== kind || i.agentId !== agentId || i.control !== r.control ||
+            JSON.stringify(i.dependencies) !== JSON.stringify(r.dependencies));
+        }
         if (!register(active, entry, true)) continue;
         if (!entry.version) index.items = index.items.filter(i =>
           i.agentId !== agentId || i.kind !== kind || i.text !== text || i.file !== resource);

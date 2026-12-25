@@ -158,7 +158,7 @@ export class RunService {
   }
 
   /** Una tanda usa la misma validación, guarda de Git e instantánea que un flujo guardado [R118.3]. */
-  async startTeam(diagram: Diagram, order: string, maxTokens: number | undefined, signal: AbortSignal, contexts: [string, string][] = [], temporary: TeamTask[] = [], takeGuidance?: RunOptions['takeGuidance'], partialReview?: RunOptions['partialReview']): Promise<string> {
+  async startTeam(diagram: Diagram, order: string, maxTokens: number | undefined, signal: AbortSignal, contexts: [string, string][] = [], temporary: TeamTask[] = [], takeGuidance?: RunOptions['takeGuidance'], partialReview?: RunOptions['partialReview'], chatTasks?: TeamTask[], parallel?: number): Promise<string> {
     const run = await this.launcher.prepare({ diagramId: diagram.id, order, ...(maxTokens !== undefined ? { maxTokens } : {}) }, diagram);
     signal.throwIfAborted();
     if (contexts.length) {
@@ -181,6 +181,8 @@ export class RunService {
       node.agentId = id;
     }
     run.options.coordinatedChat = true;
+    if (chatTasks) run.options.chatTasks = chatTasks;
+    if (parallel) run.options.maxConcurrency = Math.min(parallel,run.options.maxConcurrency ?? 4);
     if (takeGuidance) run.options.takeGuidance = takeGuidance;
     if (partialReview) {
       run.options.partialReview = partialReview;

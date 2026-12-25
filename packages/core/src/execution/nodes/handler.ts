@@ -45,6 +45,7 @@ export interface ReviewLevel {
 
 /** Servicios y datos de toda la ejecución, iguales para todos sus pasos [R56.13]. */
 export interface RunServices {
+  chatSchedule?: import('../chat-schedule').ChatSchedule;
   chatCheck?: (task: string, agent: string, text: string) => boolean;
   takeGuidance?: import('../run-types').RunOptions['takeGuidance'];
   signal: AbortSignal;

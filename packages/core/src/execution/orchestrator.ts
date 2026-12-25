@@ -3,6 +3,7 @@ import { isCoordinator, mergeLimits, redactWith, type Id, type KnowledgeExtra, t
 import type { Decider, FileChange, MemoryProposalRequest, TransformUsage } from './adapter';
 import { MAX_PROPOSALS, ruleProposals, type MemoryProposal } from './memory-proposals';
 import { proposeCorrectionWith } from './corrections';
+import { ChatSchedule } from './chat-schedule';
 import { EventBus, type RunEvent } from './events';
 import { delegateViews } from './delegation';
 import { observerAdvice } from './observer/advice';
@@ -85,7 +86,11 @@ export class Orchestrator {
     const memory = watch || this.deps.memory ? new RunMemoryService(emitter, labels, new Map(), () => this.deps.memory?.tokens?.()) : undefined;
     const spaces = this.deps.spaces?.(runId);
     const passes = new Map<string, number>();
+    // Las aristas de chat conceden solo el contrato explícito, no el historial general ni la tarea vecina.
+    const restricted = options.coordinatedChat && options.chatTasks?.some(t => t.after || t.waitFor);
     const services: RunServices = {
+      ...(options.coordinatedChat && options.chatTasks ? { chatSchedule: new ChatSchedule(options.chatTasks,
+        () => bus.history(), typeof order === 'string' ? { text: order, files: [] } : order) } : {}),
       ...(options.coordinatedChat ? { chatCheck: options.partialReview?.matchesPrivate ?? (() => false) } : {}),
       ...(options.takeGuidance ? { takeGuidance: options.takeGuidance } : {}),
       signal: stop.signal,
@@ -96,8 +101,8 @@ export class Orchestrator {
       media: new MediaQuota(runId, this.deps.media),
       ...(this.deps.resources ? { resources: this.deps.resources } : {}),
       ...(supervisor ? { supervisor } : {}),
-      ...(memory ? { memory } : {}),
-      ...(this.deps.flow ? { flow: { levels: new Map() } } : {}),
+      ...(memory && !restricted ? { memory } : {}),
+      ...(this.deps.flow && !restricted ? { flow: { levels: new Map() } } : {}),
       ...(spaces ? { spaces } : {}),
       ...(this.deps.loopContext ? { loops: new Map() } : {}),
       ...(this.deps.checks?.runner ? { checkRunner: this.deps.checks.runner } : {}),
@@ -425,7 +430,8 @@ async function executeDiagram(run: RunServices, nodes: NodeRegistry, diagram: Di
       let outcome: Outcome;
       try {
         await run.gate.wait(signal);
-        outcome = signal.aborted ? { status: 'cancelled' } : await runNode(node, nodeInput);
+        outcome = signal.aborted ? { status: 'cancelled' } : run.chatSchedule && !path.length
+          ? await run.chatSchedule.execute(node, nodeInput, signal, runNode) : await runNode(node, nodeInput);
       } catch (err) {
         if (signal.aborted) {
           outcome = { status: 'cancelled' };

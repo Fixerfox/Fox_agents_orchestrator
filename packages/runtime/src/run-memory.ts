@@ -1,5 +1,5 @@
 import {
-  MAX_PROPOSALS, runRecollections, type Recollection,
+  MAX_PROPOSALS, runRecollections, procedureSignals, recordsOf, type Recollection,
   MEMORY_LOOKBACK_RUNS,
   MEMORY_MAX_ACTIVE,
   applyProposal,
@@ -47,7 +47,10 @@ export class RunMemory {
    */
   async afterRun(runId: string, signal: AbortSignal = new AbortController().signal, capture = true): Promise<MemoryProposal[]> {
     const events = await this.runs.readEvents(runId);
-    if (capture) await this.memory.remember?.(runRecollections(events)).catch(() => undefined);
+    const positive = capture ? runRecollections(events) : [];
+    const procedures = procedureSignals(recordsOf(events), !!positive.length &&
+      !events.some(e => e.type === 'supervisor.alert' || (e.type === 'supervisor.verified' && e.forPerson)));
+    if (capture || procedures.length) await this.memory.remember?.([...positive,...procedures]).catch(() => undefined);
     const entries = await this.memory.load();
     const used = markUsed(entries, events, this.now().toISOString());
     if (used.some((e, i) => e !== entries[i])) await this.memory.save(used).catch(() => undefined);

@@ -251,6 +251,7 @@ export interface AnsweredQuestion {
 }
 
 export interface AgentRequest {
+  reasoning?: 'low' | 'medium' | 'high' | 'xhigh';
   nodeId: Id;
   agentId: Id;
   /** Ejecución a la que pertenece el nodo (para agrupar copias de seguridad). */

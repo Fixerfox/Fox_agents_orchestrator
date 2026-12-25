@@ -16,6 +16,12 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [193](193-banco-orquestacion.md) | Banco de regresión de orquestación | M23 | Implementada |
+| [192](192-evidencia-chat.md) | Evidencias por entrega | M23 | Implementada |
+| [191](191-perfiles-chat.md) | Perfiles de ejecución | M23 | Implementada |
+| [190](190-memoria-evolutiva.md) | Memoria de estrategias verificadas | M23 | Implementada |
+| [189](189-recursos-chat.md) | Exclusión de recursos del chat | M23 | Implementada |
+| [188](188-dependencias-chat.md) | Dependencias dentro de la tanda | M23 | Implementada |
 | [187](187-coordinacion-chat.md) | El coordinador decide en chat | M23 | Implementada |
 | [186](186-dictamen-memoria.md) | Dictamen y evidencias en memoria | M23 | Implementada |
 | [185](185-operaciones-locales.md) | Operaciones locales verificables | M23 | Implementada |

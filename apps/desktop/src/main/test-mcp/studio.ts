@@ -13,8 +13,8 @@ function summary({ chat, pending }: StudioView) {
     checkpoint: chat.checkpoint, message: chat.messages.at(-1), pending: pending ?? [],
     rounds: chat.rounds.map(({ anticipated, runId, state, status, verification, reason, unavailableModels, guidance, closedTasks, activity, tasks, records }) => ({
       anticipated, runId, state, status, verification, reason, unavailableModels, guidance, closedTasks, recordCount: records.length,
-      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, profile }) =>
-        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, stage: activity?.[id]?.stage, model: profile?.model })),
+      tasks: tasks?.map(({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, evidence, after, waitFor, writes, effort, profile }) =>
+        ({ id, agentId, task, parent, depth, dependsOn, inputs, requiredMcp, temporary, difficulty, rationale, reviewOf, retryOf, evidence, after, waitFor, writes, effort, stage: activity?.[id]?.stage, model: profile?.model })),
     })),
   };
 }
@@ -74,9 +74,11 @@ export function studioTools(host: TestHost): TestTool[] {
     goal: string('Mensaje'), chatId: string('Id del último chat para continuar tras recibir respuesta', true),
     allowed: { type: 'string[]', optional: true, description: 'Limita el catálogo a estos agentes. Al indicarlo se pide aprobación por tanda salvo modo explícito.' },
     mode: string('assisted, guided o auto', true), parallel: number('1 a 8, por defecto 3'), depth: number('0 a 5, por defecto 2'),
+    profile: string('economy, balanced, quality, exhaustive o custom', true),
     simpleModel: string('Modelo para tareas sencillas', true), complexModel: string('Modelo para tareas complejas', true),
     rounds: number('1 a 8, por defecto 5'), tokens: number('Opcional, de 100 a 5000000. Sin límite si se omite.'),
   }, async a => summary(await request({ action: 'start', goal: String(a['goal']), ...(a['chatId'] !== undefined ? { chatId: String(a['chatId']) } : {}), limits: {
+    ...(a['profile'] !== undefined ? { profile: String(a['profile']) as 'economy' | 'balanced' | 'quality' | 'exhaustive' | 'custom' } : {}),
     ...(a['simpleModel'] !== undefined ? { simpleModel: String(a['simpleModel']) } : {}),
     ...(a['complexModel'] !== undefined ? { complexModel: String(a['complexModel']) } : {}),
     ...(a['allowed'] !== undefined ? { allowed: a['allowed'] as string[] } : {}),

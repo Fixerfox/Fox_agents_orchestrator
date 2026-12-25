@@ -343,3 +343,57 @@ it('[R187.4] dos instancias del mismo perfil reciben tareas distintas en paralel
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 }, 20000);
+
+it('[R188.1] [R188.2] [R191.1] [R192.1] transmite un contrato mínimo al consumidor en el escritorio y aplica el esfuerzo', async () => {
+  const dir = await fs.mkdtemp(join(tmpdir(), 'orq-dag-'));
+  const workers: { prompt: string; effort?: string | undefined }[] = [];
+  const planners: string[] = [];
+  const desktop = new DesktopHandlers({
+    studio: new Studio(join(dir,'studio')), settings: new SettingsStore(join(dir,'settings')),
+    pickFolder: async () => join(dir,'proyecto'), push: () => undefined,
+    codexQuery: async function* ({ prompt }) {
+      planners.push(String(prompt));
+      const { tasks } = JSON.parse(String(prompt));
+      const plan = tasks.length ? { action:'finish',message:'Cálculo aceptado' } : {
+        action:'work',message:'Distribuido',tasks:[
+          {agentId:'dev',task:'Fuente azul'},
+          {agentId:'dev',task:'Consumidor rojo',after:[{taskId:'t1',outputs:['units']}]},
+        ] };
+      yield { type:'result',subtype:'success',result:JSON.stringify(plan) };
+    },
+    createOrchestrator: ctx => composeOrchestrator(ctx,
+      async function* () { yield { type:'result',subtype:'error',result:'Motor equivocado' }; },
+      async function* ({ prompt, options }) {
+        workers.push({prompt:String(prompt),effort:options.reasoning});
+        yield { type:'result',subtype:'success',result: workers.length === 2 ? 'Listo' :
+          '<handoff>{"outputs":{"units":123,"privateField":"PRIVADO-ALFA"}}</handoff>' };
+      }),
+  });
+  const invoke = async (channel: string, value?: unknown) => {
+    const reply = await desktop.invoke(channel, value) as { ok:boolean; value:StudioView; error:unknown };
+    if (!reply.ok) throw Error(JSON.stringify(reply.error));
+    return reply.value;
+  };
+  try {
+    await invoke(CHANNELS.createProject);
+    await invoke(CHANNELS.saveAgent, { ...newAgent('dev','Datos'),permissions:'readonly',instructions:'Procesar' });
+    await invoke(CHANNELS.saveSettings, { ...defaultSettings(),engine:'codex',globalPreferences:'Formato breve' });
+    await invoke(CHANNELS.studio, { action:'start',goal:'Procesa dos pasos',limits:{
+      allowed:['dev'],parallel:1,depth:1,rounds:1,mode:'auto',profile:'quality',
+    } });
+    await vi.waitFor(async () => {
+      const chat = (await invoke(CHANNELS.studio,{action:'team'})).chat;
+      expect(chat?.status,JSON.stringify([chat?.messages,chat?.rounds[0]?.records])).toBe('completed');
+      expect(chat?.rounds[0]?.tasks[1]?.received).toContain('"units":123');
+    }, {timeout:8000});
+    expect(workers.map(w => w.effort)).toEqual(['high','high']);
+    expect(workers[0]!.prompt).not.toContain('Consumidor rojo');
+    expect(workers[1]!.prompt).toContain('"units":123');
+    expect(workers[1]!.prompt).not.toContain('PRIVADO-ALFA');
+    expect(planners[0]).toContain('Formato breve');
+    expect(planners[1]).toContain('"delivered":true');
+  } finally {
+    desktop.dispose();
+    await fs.rm(dir,{recursive:true,force:true,maxRetries:5});
+  }
+}, 20000);

@@ -93,3 +93,27 @@ it('[R161.1] [R161.2] [R162.1] [R162.2] [R163.1] [R163.2] conserva evidencia por
   expect(recallFor(changed, query, 'c')).not.toContain('sum-check');
   expect(recallFor(changed, query, 'd')).toContain('sum-check');
 });
+
+it('[R190.1] [R190.2] consolida pruebas por origen y archivo, aísla al titular e invalida fallos', async () => {
+  const { recallFor } = await import('@orquestador/core');
+  const fs = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const root = await tmp();
+  const store = await ProjectStore.create(root, { name: 'Memoria de controles' });
+  await fs.writeFile(join(root,'motor.ts'),'uno');
+  const entry = { kind: 'procedure' as const, agentId: 'dev', text: 'Validar inventario', control: 'inventory',
+    source: 'r1', dependencies: ['motor.ts'] };
+  await store.recall({ add: [entry,entry,{ ...entry,source:'r2' }] });
+  const active = (await store.recall()).items;
+  expect(active).toHaveLength(1);
+  expect(active[0]?.origins).toEqual(['r1','r2']);
+  expect(recallFor(active,'inventario','dev')).toContain('2 ejecuciones');
+  expect(recallFor(active,'inventario','arte')).toBe('');
+  expect(recallFor(active,'inventario')).toBe('');
+  await fs.writeFile(join(root,'motor.ts'),'dos');
+  expect(recallFor((await store.recall()).items,'inventario','dev')).toBe('');
+  await store.recall({ add:[{ ...entry,source:'r3' }] });
+  expect((await store.recall()).items[0]?.origins).toEqual(['r3']);
+  await store.recall({ add:[{ ...entry,source:'r4', invalidates:true }] });
+  expect((await store.recall()).items).toHaveLength(0);
+});

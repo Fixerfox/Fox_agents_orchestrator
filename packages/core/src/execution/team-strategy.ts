@@ -2,7 +2,7 @@ import { PERMISSION_LEVELS, containsSecrets, modelsFor } from '../shared';
 import type { TeamAgent, TeamChat, TeamRound, TeamTask } from './team';
 
 export const strategyPrompt = `Decide en cada turno. Si basta con razonar sobre información disponible, responde directamente, incluso en cálculos simples, salvo que te pidan delegar. Para archivos, operaciones reales o datos nuevos usa especialistas. Agrupa solo tareas independientes, evita escrituras concurrentes sobre los mismos archivos. Si falta una especialidad y hay una base compatible, propón temporary. No inventes capacidades.
-En cada tarea incluye difficulty ("simple" para extracción o formato, "normal" para trabajo habitual, "complex" para arquitectura, incertidumbre, alto impacto o varias restricciones) y rationale (una frase concreta sobre la elección). Para simple y complex usa el modelo indicado en limits.simpleModel o limits.complexModel si existe. De lo contrario puedes indicar model de un agente permitido del mismo motor si aporta una ventaja clara. Ante dudas omite model para conservar el del agente.
+En perfil exhaustive exige evidencias y contraste independiente con reviewOf si hay otro especialista apto. En economy prioriza operaciones locales y evita trabajo redundante. En quality profundiza en riesgos. En cada tarea incluye difficulty ("simple" para extracción o formato, "normal" para trabajo habitual, "complex" para arquitectura, incertidumbre, alto impacto o varias restricciones) y rationale (una frase concreta sobre la elección). Para simple y complex usa el modelo indicado en limits.simpleModel o limits.complexModel si existe. De lo contrario puedes indicar model de un agente permitido del mismo motor si aporta una ventaja clara. Ante dudas omite model para conservar el del agente.
 Cuando haya riesgo, dudas, discrepancias o petición de contraste, encarga una segunda opinión a otro especialista de solo lectura en la siguiente tanda con reviewOf:"t1" e inputs del resultado a revisar. Pide contrastar de forma independiente, señalar problemas en issues del handoff y citar evidencias. No repitas revisiones rutinarias. Si discrepan, explica cómo se resuelve en el mensaje final e incluye resolution con la conclusión, o pregunta al usuario.
 Los modelos de unavailableModels quedan excluidos del encargo. Si falla el modelo indicado en limits, vuelve al modelo base del agente y conserva la dificultad. Si hay recovery, la tanda anterior no es válida. Usa ask si necesitas ayuda o work para sustituir cada tarea indicada con retryOf, rationale y otro agente, modelo o método concreto. Conserva los MCP obligatorios. No copies salidas fallidas. No reutilices el intento rechazado ni repitas efectos externos sin comprobar su estado.`;
 
@@ -27,15 +27,23 @@ export function assignStrategy(task: TeamTask, raw: Choice, chat: TeamChat, agen
     if (typeof why !== 'string' || !why.trim() || why.length > 500 || containsSecrets(why)) throw new Error('Motivo de delegación no válido.');
     task.rationale = why.trim();
   }
-  const fixed = level === 'simple' ? chat.limits.simpleModel : level === 'complex' ? chat.limits.complexModel : undefined;
+  const profile = chat.limits.profile ?? 'balanced';
+  const retrying = !!raw['retryOf'] && profile !== 'custom';
+  const elevated = retrying || (level === 'normal' && (profile === 'quality' || profile === 'exhaustive'));
+  const fixed = elevated || level === 'complex' ? chat.limits.complexModel : level === 'simple' ? chat.limits.simpleModel : undefined;
+  if (agent.engine === 'codex') {
+    if (profile === 'exhaustive') task.effort = 'xhigh';
+    else if (retrying || profile === 'quality') task.effort = 'high';
+    else if (profile === 'economy') task.effort = level === 'simple' ? 'low' : level === 'complex' ? 'high' : 'medium';
+  }
   const unavailable = new Set(chat.rounds.slice(chat.turnStart ?? 0).flatMap(r => r.unavailableModels ?? []));
-  const selected = raw['model'] ?? fixed;
+  const selected = elevated && fixed ? fixed : raw['model'] ?? fixed;
   if (selected !== undefined && typeof selected !== 'string') throw new Error('Modelo no válido.');
   if ((fixed && unavailable.has(fixed)) || (typeof selected === 'string' && unavailable.has(selected))) {
     if (!agent.model || unavailable.has(agent.model)) throw new Error('Elige un especialista con un modelo disponible.');
     task.rationale = [task.rationale, 'Modelo no disponible. Se usa el de la ficha del agente.'].filter(Boolean).join(' ');
   } else if (selected != null && (selected !== agent.model || fixed !== undefined)) {
-    if (level === 'normal' || typeof selected !== 'string' || !agent.engine || agent.engine === 'simulated' ||
+    if ((level === 'normal' && !elevated) || typeof selected !== 'string' || !agent.engine || agent.engine === 'simulated' ||
         !modelsFor(agent.engine).some(m => m.id === selected) ||
         (fixed ? selected !== fixed : !agents.some(a => chat.limits.allowed.includes(a.id) && a.engine === agent.engine && a.model === selected))) {
       throw new Error('Modelo fuera de la selección permitida para esta dificultad.');
@@ -66,7 +74,7 @@ export function assignStrategy(task: TeamTask, raw: Choice, chat: TeamChat, agen
         }
       }
     } else if (raw['dependsOn'] == null && !task.inputs) {
-      task.dependsOn = [...source.dependsOn];
+      task.dependsOn = source.dependsOn.filter(id => !source.after?.some(a => a.taskId === id));
     }
     for (const input of task.inputs ?? []) if (!task.dependsOn.includes(input.taskId)) task.dependsOn.push(input.taskId);
   }

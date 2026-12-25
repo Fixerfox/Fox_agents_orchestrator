@@ -22,6 +22,7 @@ export type RunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface RunOptions {
   coordinatedChat?: true;
+  chatTasks?: import('./team').TeamTask[];
   partialReview?: import('./run/adaptive').PartialReview;
   /** Canal local del chat. Solo se consulta antes de revisar la primera entrega. */
   takeGuidance?(taskId: string): { id: string; text: string }[];

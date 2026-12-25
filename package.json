@@ -22,6 +22,7 @@
   },
   "scripts": {
     "test": "vitest run",
+    "test:orchestration": "node scripts/orchestration-bank.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -406,6 +406,9 @@ export function SettingsDialog({ api, onClose, onSaved }: Props) {
       intro: t('settings.memory.intro'),
       content: (
         <div className="orq-setrows">
+          <Row id="set-global-preferences" label="Preferencias para todos los chats" hint="Solo lo que escribas aquí se compartirá con el coordinador de todos los proyectos." error={errors['globalPreferences']}>
+            <textarea id="set-global-preferences" maxLength={200} value={draft.globalPreferences ?? ''} onChange={e => set({ globalPreferences: e.target.value })}/>
+          </Row>
           <Row id="set-memtokens" label={t('settings.memory.tokens')} error={errors['memoryTokens']}>
             <input id="set-memtokens" type="number" min={500} max={8000} step={100} value={draft.memoryTokens ?? MEMORY_TOKENS} onChange={(e) => set({ memoryTokens: Number(e.target.value) })} />
           </Row>

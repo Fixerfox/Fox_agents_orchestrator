@@ -1,4 +1,4 @@
-import { modelFor, DEFAULT_MODEL, DEFAULT_PERMISSION, type FieldProblem, LIMITS, MODELS, PROJECT_PERMISSIONS, STOP_AT, type StopAt, type PermissionLevel, type ProjectPermission, type StepLimits, type UnansweredPolicy, limitProblems, readUnanswered } from '../shared';
+import { containsSecrets, modelFor, DEFAULT_MODEL, DEFAULT_PERMISSION, type FieldProblem, LIMITS, MODELS, PROJECT_PERMISSIONS, STOP_AT, type StopAt, type PermissionLevel, type ProjectPermission, type StepLimits, type UnansweredPolicy, limitProblems, readUnanswered } from '../shared';
 
 /** v2: el nivel de permisos pasa a «Sin preguntar nunca» al migrar [R51.1]. */
 export const SETTINGS_SCHEMA_VERSION = 2;
@@ -68,6 +68,7 @@ export interface AppSettings {
   /** Consultas del Observador por ejecución [R105.1]. */
   observerMax?: number;
   /** Carpeta del código de Orquestador, para buscar la causa de los fallos de la app [R105.9]. */
+  globalPreferences?: string;
   orchestratorCode?: string;
   /** Dólares por minuto que dispara `burn-rate`; 1 por defecto [R77.10]. */
   burnRateUsdPerMin?: number;
@@ -165,6 +166,8 @@ export function validateSettings(s: unknown): FieldProblem[] {
   if (s.developerMode !== undefined && typeof s.developerMode !== 'boolean') out.push({ field: 'developerMode', message: 'El modo desarrollador tiene que estar activo o no' });
   if (s.observerModel !== undefined && !known(s.observerModel)) out.push({ field: 'observerModel', message: 'Elige un modelo de la lista' });
   if (s.observerMax !== undefined && !observerMaxOk(s.observerMax)) out.push({ field: 'observerMax', message: `Las consultas del Observador van de ${OBSERVER_MAX_RANGE[0]} a ${OBSERVER_MAX_RANGE[1]}` });
+  if (s.globalPreferences !== undefined && (typeof s.globalPreferences !== 'string' || s.globalPreferences.length > 200 ||
+      containsSecrets(s.globalPreferences))) out.push({ field: 'globalPreferences', message: 'Usa hasta 200 caracteres sin secretos' });
   if (s.orchestratorCode !== undefined && typeof s.orchestratorCode !== 'string') out.push({ field: 'orchestratorCode', message: 'Elige una carpeta' });
   if (s.supervisorModel !== undefined && !known(s.supervisorModel)) out.push({ field: 'supervisorModel', message: 'Elige un modelo de la lista' });
   if (s.supervisorHumanChecks !== undefined && !(HUMAN_CHECKS as readonly unknown[]).includes(s.supervisorHumanChecks)) out.push({ field: 'supervisorHumanChecks', message: 'Elige «Avisar» o «Hacer fallar la ejecución»' });
@@ -199,6 +202,8 @@ export function normalizeSettings(raw: unknown): AppSettings {
   if (typeof raw.developerMode === 'boolean') out.developerMode = raw.developerMode;
   if (known(raw.observerModel)) out.observerModel = raw.observerModel as string;
   if (observerMaxOk(raw.observerMax)) out.observerMax = raw.observerMax;
+  if (typeof raw.globalPreferences === 'string' && raw.globalPreferences.trim() && raw.globalPreferences.length <= 200 &&
+      !containsSecrets(raw.globalPreferences)) out.globalPreferences = raw.globalPreferences.trim();
   if (typeof raw.orchestratorCode === 'string' && raw.orchestratorCode.trim()) out.orchestratorCode = raw.orchestratorCode.trim();
   if (known(raw.supervisorModel)) out.supervisorModel = raw.supervisorModel as string;
   if ((HUMAN_CHECKS as readonly unknown[]).includes(raw.supervisorHumanChecks)) out.supervisorHumanChecks = raw.supervisorHumanChecks as HumanChecks;

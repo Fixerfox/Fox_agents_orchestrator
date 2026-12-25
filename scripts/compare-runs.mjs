@@ -20,6 +20,8 @@ function sample(raw) {
     uncachedAndOutput: sum(u => total(u) - u.cachedTokens),
     planner: run.usage.planner ? total(run.usage.planner) : 0, agents: run.usage.agents ? total(run.usage.agents) : 0,
     interventions: run.interventions?.length ?? 0, rounds: run.rounds.length };
+  for (const [key,value] of Object.entries({ decisions:run.coordination?.decisions, resumed:run.coordination?.resumed, retries:run.retries }))
+    if (value !== undefined) stats[key] = value;
   if (Object.values(stats).some(n => !Number.isSafeInteger(n) || n < 0) || run.tokens !== sum(total))
     throw Error('Contabilidad incompleta');
   const expected = order ? [['almacen', 'tarifas'], ['calculo'], ['auditoria']] : [['calculo', 'diseno'], ['integracion'], ['auditoria']];
@@ -42,6 +44,7 @@ export function compare(before, after) {
     const metrics = {}, mad = {};
     const median = v => (v[Math.floor((v.length - 1) / 2)] + v[Math.floor(v.length / 2)]) / 2;
     for (const k of Object.keys(group[0].stats)) {
+      if (group.some(s => s.stats[k] === undefined)) continue;
       const v = group.map(s => s.stats[k]).sort((a, b) => a - b);
       metrics[k] = { min: v[0], median: median(v), max: v.at(-1) };
       mad[k] = v.length === 1 ? null : median(v.map(x => Math.abs(x - metrics[k].median)).sort((a,b) => a-b));

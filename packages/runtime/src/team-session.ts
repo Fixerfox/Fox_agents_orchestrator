@@ -1,5 +1,5 @@
 import { anticipate, future } from './anticipated';
-import { exactAggregate, containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
+import { taskEvidence, exactAggregate, containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 function arithmeticChain(text: string) {
@@ -81,6 +81,7 @@ function summarize(round: TeamRound): NonNullable<TeamRound['state']> {
 
 function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
   round.records = recordsOf(events);
+  for (const t of round.tasks) t.evidence = taskEvidence(round.records.filter(r => r.taskId === t.id),t.reviewOf);
   const alerts = events.filter(e => e.type === 'supervisor.alert');
   if (alerts.length) {
     round.hadAlerts = true;
@@ -326,7 +327,7 @@ export class TeamSession {
         (round.closedTasks ??= []).push(taskId);
         return (round.guidance ?? []).filter(n => n.taskId === taskId && n.status === 'pending');
       }, (round.tasks.length === 1 || pair) && !updates ? { task: round.tasks[0]!, goal: chat.goal,
-        ...(pair ? { parallelTasks: round.tasks } : {}), ...(round.anticipated ? { contracted: true } : {}) } : undefined);
+        ...(pair ? { parallelTasks: round.tasks } : {}), ...(round.anticipated ? { contracted: true } : {}) } : undefined, round.tasks, chat.limits.parallel);
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }

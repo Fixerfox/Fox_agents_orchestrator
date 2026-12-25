@@ -140,3 +140,18 @@ it('[R187.1] [R187.3] distingue un cierre del coordinador de una revisión indep
   expect(compare([report], [report])[1]).toMatchObject({ quality: true, metrics: { supervisor: { median: 0 } } });
   expect(() => checkTeam({ ...chat, usage: c.usage })).toThrow();
 });
+
+it('[R193.1] [R193.2] el banco separa metadatos ausentes de cero y no lanza proveedores', async () => {
+  const { suites } = await import(pathToFileURL(join(__dirname,'../../../scripts/orchestration-bank.mjs')).href);
+  expect(suites.length).toBeGreaterThanOrEqual(10);
+  expect(suites.every((s: string) => s.includes('/test/') && s.endsWith('.test.ts'))).toBe(true);
+  const { compare } = await import(pathToFileURL(join(__dirname,'../../../scripts/compare-runs.mjs')).href);
+  const report = { ms: 100, tokens: 10, usage: { supervisor: { inputTokens: 7, cachedTokens: 2, outputTokens: 3 } },
+    rounds: [{ agents: ['a'], reviews: [] }] };
+  const full = { ...report, coordination: { decisions: 2, resumed: 1 }, retries: 0 };
+  const [a,b] = compare([report],[full]);
+  expect(a.metrics.decisions).toBeUndefined();
+  expect(b.metrics.decisions.median).toBe(2);
+  expect(b.metrics.retries.median).toBe(0);
+  expect(compare([full,report],[full])[0].metrics.retries).toBeUndefined();
+});

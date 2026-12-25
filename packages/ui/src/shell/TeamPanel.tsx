@@ -131,7 +131,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const currentRounds = chat?.rounds.slice(chat.turnStart ?? 0) ?? [];
   const temporary = currentRounds.some(r => r.tasks.some(t => t.temporary));
   const engine = agents.find(a => a.engine)?.engine;
-  const canSave = ended && !temporary && currentRounds.some(r => r.runId) &&
+  const canSave = ended && !temporary && !currentRounds.some(r => r.tasks.some(t => t.after || t.waitFor)) && currentRounds.some(r => r.runId) &&
     currentRounds.every(r => r.status === 'succeeded' && r.verification?.status !== 'unmet');
   const running = active?.status === 'running' || active?.status === 'paused';
   const panelOpen = panel === 'recall' || panel === 'team' || panel === 'history' || (panel === 'save' && canSave) || (panel === 'usage' && !!chat?.usage);
@@ -245,6 +245,14 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
         onSelect={id => { if (canLeave()) void send({ action: 'selectChat', id }); }}
         onCreate={newChat}/> : panel === 'team' ? <>
         <p>El orquestador elige a quién llamar. Te pedirá aprobación para escribir o tomar decisiones importantes.</p>
+        <label className="orq-space-row">Perfil de ejecución
+          <select disabled={busy || !!active} value={displayLimits.profile ?? 'balanced'}
+            onChange={e => configure({ ...limits, profile: e.target.value as NonNullable<TeamLimits['profile']> })}>
+            <option value="economy">Económico</option><option value="balanced">Equilibrado</option>
+            <option value="quality">Alta calidad</option><option value="exhaustive">Exhaustivo</option>
+            <option value="custom">Personalizado</option>
+          </select>
+        </label>
         <details><summary>Límites por encargo</summary>
           <div className="orq-studio-actions">{fields.map(([id,label,min,max]) => <label key={id}>{label}<br/>
             <input type="number" min={min} max={max} value={displayLimits[id]} disabled={busy || !!active}
@@ -403,6 +411,11 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
             {t.reviewOf && <strong>Segunda opinión sobre {names.get(t.reviewOf) ?? t.reviewOf} · {t.reviewOf}</strong>}
             {t.retryOf && <strong>Nueva estrategia tras {t.retryOf}</strong>}
             {t.difficulty && <span>Dificultad · {{ simple: 'Sencilla', normal: 'Normal', complex: 'Compleja' }[t.difficulty]}</span>}
+            {t.effort && <span>Esfuerzo · {t.effort}</span>}
+            {t.waitFor?.length && <span>Recurso compartido · después de {t.waitFor.join(', ')}</span>}
+            {t.writes?.length && <span>Escrituras previstas · {t.writes.join(', ')}</span>}
+            {t.evidence && <span>{t.evidence.delivered ? 'Entrega recibida' : 'Sin entrega'} · {t.evidence.files.length} archivos acreditados · {t.evidence.checks.length ? 'Controles superados · ' + t.evidence.checks.join(', ') : 'Sin controles acreditados'}
+              {t.evidence.failures.length > 0 && ' · Fallos · ' + t.evidence.failures.join(', ')}{t.evidence.uncertain && ' · Cambios por confirmar'}</span>}
             {t.rationale && <span className="orq-team-description">{t.rationale}</span>}
             {t.parent && <span>Subtarea de {t.parent} · Nivel {t.depth}</span>}
             {t.dependsOn.length > 0 && <span className="orq-thread-step"><GitFork size={14}/>Tras {t.dependsOn.map(id => names.get(id) ?? id).join(' + ')}</span>}

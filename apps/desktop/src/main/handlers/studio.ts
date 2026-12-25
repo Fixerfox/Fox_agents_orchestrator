@@ -72,7 +72,7 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   const session = new TeamSession({
     runs, agents,
     lookup: async goal => {
-      if (store.baseContext || settings.projectMemoryTokens === 0 || containsSecrets(goal) || !/^(?:¿?qué|¿?cuál|prefiero) /i.test(goal)) return;
+      if (store.baseContext || settings.globalPreferences || settings.projectMemoryTokens === 0 || containsSecrets(goal) || !/^(?:¿?qué|¿?cuál|prefiero) /i.test(goal)) return;
       const rules = await store.loadProjectMemory().catch(() => undefined);
       if (!rules || rules.length) return;
       const index = await store.recall().catch(() => undefined);
@@ -83,7 +83,7 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
       const approved = renderProjectMemory(await store.loadProjectMemory().catch(() => []), {}, settings.projectMemoryTokens);
       const budget = Math.floor((settings.projectMemoryTokens ?? 1500) * 3.5) - (approved?.text.length ?? 0);
       const history = index?.enabled ? recallFor(index.items, query, undefined, budget) : '';
-      return [store.baseContext, approved?.text, history].filter(Boolean).join('\n\n');
+      return [settings.globalPreferences && 'Preferencias generales, subordinadas al proyecto y al encargo actual · ' + settings.globalPreferences, store.baseContext, approved?.text, history].filter(Boolean).join('\n\n');
     },
     save: async chat => {
       await studio.saveChat(store, chat);

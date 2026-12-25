@@ -182,7 +182,7 @@ export class ProviderAdapter implements AgentAdapter {
         }),
         ...(settings.engine === 'codex' ? { reportTurns: true } : {}),
         ...(settings.engine === 'codex' && (level === 'readonly' || request.verify) ? { compactRead: true } : {}),
-        ...(settings.engine === 'codex' && agent.reasoning ? { reasoning: agent.reasoning } : {}),
+        ...(settings.engine === 'codex' && (request.reasoning ?? agent.reasoning) ? { reasoning: request.reasoning ?? agent.reasoning } : {}),
         ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
         // El prompt de Claude Code, con lo del agente al final [R50.1].
         systemPrompt: claudeCodePrompt(

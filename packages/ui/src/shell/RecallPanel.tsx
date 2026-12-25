@@ -35,6 +35,7 @@ export function RecallPanel({ call }: { call: StudioCall }) {
     {!items.length && <p>{index.items.length ? 'Sin coincidencias.' : 'Aquí aparecerán los recuerdos de los próximos encargos.'}</p>}
     {items.map(i => <article key={i.id}>
       <strong>{recallLabels[i.kind]}</strong>
+      {i.kind === 'procedure' && <small>{i.origins?.length ?? 1} ejecuciones con el mismo control y archivos vigentes</small>}
       {i.stale && <small>Archivo cambiado o no disponible · excluido del contexto</small>}
       {!i.stale && i.version && <small>v{i.version} · {i.supersededBy ? 'Sustituida · ' + i.replacementReason : 'Vigente'}</small>}
       <small>{i.agentId ?? (i.kind === 'conversation' ? 'Coordinación' : 'Proyecto')} · {new Date(i.at).toLocaleDateString('es')}</small>
