@@ -101,6 +101,7 @@ export interface ReviewEvidence {
 }
 
 export interface SupervisorReview {
+  batch?: { scope: object; id: string; charge: (usage: TransformUsage) => void };
   step: string;
   /** Es un Coordinador: lo suyo es repartir el trabajo en texto, no crear archivos [R107.12]. */
   coordinator?: boolean;

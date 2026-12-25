@@ -1,4 +1,5 @@
 import { AgentError, JUDGE_MODEL, type MemoryProposal, type MemoryProposalRequest, clipMiddle, clipOutline, neutralizeTag, supervisorModel, supervisorVerifyModel, type ReviewEvidence, type Severity, type AppSettings, type BlameCandidate, type ConfirmRequest, type ConfirmVerdict, type Decider, type JudgeRequest, type JudgeVerdict, type Payload, type RouteCandidate, type RunVerdict, type DelegateRequest, type ObserverReport, type ObserverRequest, type DelegateVerdict, type RunVerification, type SupervisorReview, type SupervisorVerdict, type TransformRequest, type TransformUsage } from '@orquestador/core';
+import { reviewOnce } from './review-batch';
 import { askOnce, extractJson } from './once';
 import { resolveQuestion } from './delegate';
 import { observeRun } from './observer';
@@ -192,17 +193,18 @@ export class ProviderDecider implements Decider {
       ...(request.previous?.length ? [`Lo que hicieron los pasos anteriores (notas del Supervisor):\n${request.previous.map((n) => `- ${n}`).join('\n').slice(-PREVIOUS_CHARS)}`] : []),
       ...(request.falseAlarms?.length ? [`Avisos que la persona marcó como falsos antes (no sirven para callar un problema con evidencia nueva):\n${request.falseAlarms.map((a) => `- ${a}`).join('\n').slice(0, 3000)}`] : []),
     ].map(safe).join('\n\n');
-    const { text, usage } = await askOnce({
-      query: this.d.query,
-      settings: { ...settings, defaultModel: supervisorModel(settings) },
-      apiKey: await this.d.apiKey(),
-      cwd: this.d.projectRoot,
-      system: supervisorSystem(!request.coordinator && !request.correction && !request.actions.length &&
+    const simple = !request.coordinator && !request.correction && !request.actions.length &&
         !request.input.files.length && !request.output.files.length &&
         (!request.evidence || (!request.evidence.diff && !request.evidence.checks.length &&
           !request.evidence.toolErrors.count && !request.evidence.verification && !request.evidence.uncertain?.length &&
           !request.evidence.partial?.length && !request.evidence.isolated &&
-          Object.values(request.evidence.stats).every(n => n === 0)))),
+          Object.values(request.evidence.stats).every(n => n === 0)));
+    const { text, usage } = await reviewOnce(simple ? request.batch : undefined, {
+      query: this.d.query,
+      settings: { ...settings, defaultModel: supervisorModel(settings) },
+      apiKey: await this.d.apiKey(),
+      cwd: this.d.projectRoot,
+      system: supervisorSystem(simple),
       prompt: `<datos>\n${data}\n</datos>\n\nResponde {"ok":true|false,"severity":"none|low|medium|high","problems":[{"text":"el problema","evidence":"archivo:línea, comprobación o acción que lo demuestra"}],"reason":"qué falta o qué no corresponde, en una frase, si ok es false","unverified":["lo que no puedes comprobar con lo que ves"],"outOfScope":"lo que se metió en otro paso o añadió con peso sin que nadie lo pidiera, solo si lo hubo","outOfScopeFiles":["archivos de eso"],"outOfScopeHeavy":true|false,"summary":"una o dos frases con lo que hizo y decidió, para los pasos siguientes","decided":["hasta 3 decisiones que el paso tomó por su cuenta y dice o hace explícitamente; ninguna deducida"]}.`,
       signal,
     });

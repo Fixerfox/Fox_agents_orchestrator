@@ -1,3 +1,4 @@
+import { anticipate, future } from './anticipated';
 import { containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
@@ -58,6 +59,7 @@ function summarize(round: TeamRound): NonNullable<TeamRound['state']> {
 
 function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
   round.records = recordsOf(events);
+  if (events.some(e => e.type === 'supervisor.alert')) round.hadAlerts = true;
   round.media = events.filter((e): e is Extract<RunEvent, { type: 'file.produced' | 'tool.media' }> => e.type === 'file.produced' || e.type === 'tool.media');
   const activity: NonNullable<TeamRound['activity']> = {};
   const helpers = new Set<string>();
@@ -120,6 +122,8 @@ export class TeamSession {
   private readonly abort = new AbortController();
   private saving = Promise.resolve();
   private catalog = '';
+  private queue: unknown[] = [];
+  private signature = '';
   private launching = false;
   private readonly messageStart: number;
 
@@ -203,6 +207,11 @@ export class TeamSession {
     this.catalog = JSON.stringify(agents);
     this.abort.signal.throwIfAborted();
     const revision = chat.messages.length;
+    const signature = JSON.stringify([this.catalog, context, chat.contexts, updates, chat.limits]);
+    const planned = !repair && signature === this.signature && this.queue.length
+      ? anticipate(this.queue.shift(), chat, agents) : undefined;
+    if (planned) return this.applyPlan(planned, true);
+    this.queue = [];
     const input = plannerInput(chat, agents, context);
     const response = await this.ports.decide(repair ? JSON.stringify({ ...JSON.parse(input), repair }) : input, this.abort.signal);
     this.abort.signal.throwIfAborted();
@@ -219,9 +228,18 @@ export class TeamSession {
       }
       throw error;
     }
+    if (!repair && plan.action === 'work') {
+      this.queue = future(response.proposal);
+      this.signature = signature;
+    }
+    return this.applyPlan(plan, false);
+  }
+
+  private async applyPlan(plan: ReturnType<typeof teamPlan>, anticipated: boolean) {
+    const chat = this.chat;
     chat.messages.push({ by: 'planner', text: plan.message, ...(plan.action === 'work' ? { round: chat.rounds.length } : {}) });
     if (plan.action === 'work') {
-      chat.rounds.push({ status: 'approval', tasks: plan.tasks, records: [] });
+      chat.rounds.push({ ...(anticipated ? { anticipated: true } : {}), status: 'approval', tasks: plan.tasks, records: [] });
       chat.status = 'approval';
       if (!plan.approval) return this.execute();
     } else chat.status = plan.action === 'ask' ? 'question' : 'completed';
@@ -260,10 +278,14 @@ export class TeamSession {
         'Evalúa cada entrega según la instrucción particular de su paso, sin exigir el trabajo de otras tandas.',
         'Contexto general del usuario para orientar el trabajo:', context,
       ].join('\n');
+      const pair = round.tasks.length === 2 && round.tasks.every(t => t.profile?.permission === 'readonly' &&
+        !t.temporary && !t.reviewOf && !t.retryOf && !t.requiredMcp && !t.parent && !t.dependsOn.length &&
+        !t.profile.mcp?.length && !t.profile.servers?.length && t.difficulty !== 'complex');
       const runId = await ports.runs.startTeam(diagram, order, remaining, this.abort.signal, chat.contexts, round.tasks.filter(t => t.temporary), taskId => {
         (round.closedTasks ??= []).push(taskId);
         return (round.guidance ?? []).filter(n => n.taskId === taskId && n.status === 'pending');
-      }, round.tasks.length === 1 && !updates ? { task: round.tasks[0]!, goal: chat.goal } : undefined);
+      }, (round.tasks.length === 1 || pair) && !updates ? { task: round.tasks[0]!, goal: chat.goal,
+        ...(pair ? { parallelIds: round.tasks.map(t => t.id) } : {}) } : undefined);
       round.runId = runId;
       this.launching = false;
       if (this.abort.signal.aborted) { ports.runs.cancel(runId); return; }

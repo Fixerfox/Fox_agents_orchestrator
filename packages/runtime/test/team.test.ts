@@ -432,3 +432,44 @@ it('[R158.1] [R158.2] una respuesta local no gasta tokens y una corrección en c
     expect(session.chat.messages.at(-1)?.text).toBe(update ? answer.message : 'PDF');
   }
 });
+
+it('[R168.1] comprueba tipos sin coerción', async () => {
+  const { accepts } = await import('../src/anticipated');
+  const cases = { integer: 3, number: 2.5, boolean: false, string: '3', object: {}, array: [] };
+  for (const [type,value] of Object.entries(cases)) {
+    expect(accepts(type,value)).toBe(true);
+    expect(accepts(type,null)).toBe(false);
+  }
+  expect(accepts('integer','3')).toBe(false);
+  expect(accepts('number',Infinity)).toBe(false);
+  expect(accepts('integer',Number.MAX_SAFE_INTEGER+1)).toBe(false);
+  expect(accepts('object',[])).toBe(false);
+});
+
+it.each(['ok','context','field','warning','alert'])('[R167.1] [R167.2] anticipa con registros verificados y reevalúa el cierre (%s)', async mode => {
+  const next = { ...work, requires: { t1: { n: mode === 'field' ? 'string' : 'integer' } },
+    tasks: [{ agentId: 'dev', task: 'Calcula', dependsOn: ['t1'], inputs: [{ taskId: 't1', outputs: ['n'] }] }] };
+  const { ports, inputs, startTeam } = fixture({ ...work, next: [next] }, finish);
+  if (mode === 'context') ports.context = async () => String(inputs.length);
+  let count = 0;
+  ports.runs.subscribe = async runId => {
+    const nodeId = 't' + ++count;
+    return { unsubscribe: () => undefined, backlog: [
+      { type: 'agent.request', input: { text: '', files: [] }, nodeId, agentId: 'dev', task: 'Revisa', attempt: 1, runId, seq: 1 },
+      ...(mode === 'alert' ? [{ type: 'supervisor.alert', rule: 'unchecked', detail: 'Aviso', runId, seq: 1 }] : []),
+      { type: 'supervisor.note', nodeId, text: 'Correcto', reviewed: true, files: [], runId, seq: 2 },
+      { type: 'node.finished', status: 'succeeded', nodeId, output: { text: 'Hecho <handoff>{"outputs":{"n":37}}</handoff>' }, runId, seq: 3 },
+      { type: 'supervisor.verified', met: true, detail: '', forPerson: mode === 'warning' ? 'Revisar' : '', runId, seq: 4 },
+      { type: 'run.finished', status: 'succeeded', runId, seq: 5 },
+    ] as RunEvent[] };
+  };
+  const session = new TeamSession(ports,'chat','Objetivo',{ ...limits, mode: 'auto', rounds: 2 });
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(inputs).toHaveLength(2);
+  expect(startTeam).toHaveBeenCalledTimes(mode === 'ok' ? 2 : 1);
+  if (mode === 'ok') {
+    expect(session.chat.rounds[1]?.anticipated).toBe(true);
+    expect(session.chat.rounds[1]?.tasks[0]?.received).toContain('37');
+  }
+});

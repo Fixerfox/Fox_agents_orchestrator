@@ -16,6 +16,10 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [169](169-coste-base-codex.md) | Medición del coste base de Codex | M23 | Implementada |
+| [168](168-verificadores.md) | Comprobaciones deterministas de entregas | M23 | Implementada |
+| [167](167-plan-anticipado.md) | Planificación anticipada | M23 | Implementada |
+| [166](166-supervision-conjunta.md) | Supervisión conjunta de entregas independientes | M23 | Implementada |
 | [165](165-banco-regresion.md) | Banco de regresión | M23 | Implementada |
 | [164](164-coste-efectivo.md) | Coste efectivo | M23 | Implementada |
 | [163](163-contexto-progresivo.md) | Contexto progresivo | M23 | Implementada |

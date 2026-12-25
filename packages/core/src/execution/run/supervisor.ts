@@ -90,6 +90,7 @@ const reasonOf = (err: unknown): string => (err instanceof Error && err.message 
 
 /** Vigila una ejecución: reglas, revisión con IA y memoria [R60.1][R60.12][R60.18]. */
 export class Supervisor {
+  private readonly reviewGroup = {};
   private readonly rules = newRuleState();
   private readonly told = new Set<string>();
   private readonly trails = new Map<string, StepTrail>();
@@ -119,7 +120,7 @@ export class Supervisor {
 
   private readonly proof?: PartialProof;
   constructor(private readonly d: SupervisorDeps) {
-    if (d.partialReview) this.proof = new PartialProof(d.partialReview);
+    if (d.partialReview && !d.partialReview.parallelIds) this.proof = new PartialProof(d.partialReview);
   }
 
   /** Escucha cada evento; un fallo aquí nunca llega a la ejecución [R60.3]. */
@@ -308,7 +309,13 @@ export class Supervisor {
     try {
       const verdict = await this.retried(async (s) => {
         const falseAlarms = (await this.d.falseAlarms?.(trail.agentId)) ?? [];
-        return decider.supervise!({ ...this.request(trail, output), ...(how.coordinator ? { coordinator: true } : {}), ...(purpose ? { purpose } : {}), evidence: await this.evidenceOf(trail, how, s), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s);
+        const batch: SupervisorReview['batch'] = this.d.partialReview?.parallelIds?.includes(nodeId) ? {
+          id: nodeId, scope: this.reviewGroup, charge: u => {
+            this.d.budget.track(u.inputTokens, u.outputTokens, u.costUsd);
+            this.d.emitter.emit({ type: 'agent.usage', nodeId, ...usageFields(u), source: 'supervisor' }, path);
+          },
+        } : undefined;
+        return decider.supervise!({ ...(batch ? { batch } : {}), ...this.request(trail, output), ...(how.coordinator ? { coordinator: true } : {}), ...(purpose ? { purpose } : {}), evidence: await this.evidenceOf(trail, how, s), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s);
       });
       const { verdict: final, confirmed } = await this.confirmed(trail, verdict, how.dir, output);
       const severity = this.reviewed(trail, final, confirmed);

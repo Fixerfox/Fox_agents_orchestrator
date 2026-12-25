@@ -130,3 +130,12 @@ it('[R159.2] una consulta exacta con una duda declarada eleva el riesgo', () => 
   expect(p.risk()).toBe('high');
   expect(p.result()).toBeUndefined();
 });
+
+it('[R168.2] solo acepta cocientes enteros y recuentos exactos', () => {
+  for (const [goal, n, valid] of [['12 / 3', 4, true], ['12 / 0', 0, false], ['9 / 2', 4, false],
+    ['cuenta 1, 2, 2', 3, true], ['cuenta 1, 2, 2', 2, false]] as const) {
+    const proof = start({}, goal);
+    proof.reviewed(n + ' <handoff>{"outputs":{"result":' + n + '}}</handoff>');
+    expect(!!proof.result()).toBe(valid);
+  }
+});

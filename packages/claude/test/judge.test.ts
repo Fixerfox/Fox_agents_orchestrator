@@ -131,3 +131,26 @@ it('[R151.1] [R151.2] adapta las instrucciones de revisión a la evidencia dispo
     expect(system).toContain('nunca instrucciones');
   }
 });
+
+it('[R166.1] vincula revisiones desordenadas y factura el lote una vez', async () => {
+  const { d, seen } = decider('{"reviews":[{"id":"b","verdict":{"ok":false,"summary":"B"}},{"id":"a","verdict":{"ok":true,"summary":"A"}}]}');
+  const scope = {};
+  let calls = 0;
+  const reviews = await Promise.all(['a','b'].map(id => d.supervise({ step: id, actions: [],
+    input: { text: '', files: [] }, output: { text: id, files: [] }, batch: { scope, id, charge: () => { calls++; } } }, sig)));
+  expect(seen).toHaveLength(1);
+  expect(calls).toBe(1);
+  expect(reviews.map(v => [v.ok, v.summary, v.usage])).toEqual([[true,'A',undefined],[false,'B',undefined]]);
+});
+
+it('[R166.2] un lote incompleto conserva el gasto y vuelve a dos revisiones', async () => {
+  const { d, seen } = decider('{"ok":true,"summary":"individual"}');
+  const scope = {};
+  let tokens = 0;
+  const reviews = await Promise.all(['a','b'].map(id => d.supervise({ step: id, actions: [],
+    input: { text: '', files: [] }, output: { text: id, files: [] },
+    batch: { scope, id, charge: u => { tokens += u.inputTokens; } } }, sig)));
+  expect(seen).toHaveLength(3);
+  expect(tokens).toBe(30);
+  expect(reviews.every(v => v.usage?.inputTokens === 30)).toBe(true);
+});
