@@ -88,7 +88,7 @@ export const CHANGES_RULE =
  * compartan la caché [R109.16]: reglas comunes (iguales con el mismo nivel), memoria del proyecto, lo del agente y,
  * al final, lo de la ejecución y la carpeta.
  */
-export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefinition[], skills: SkillDefinition[], folder?: { text: string }, plan?: KnowledgePlan, opts: { chatDelivery?: boolean; confirm?: boolean; split?: string; git?: string; deliverable?: { role: 'final' | 'goal'; text: string }; level?: PermissionLevel; projectMemory?: string; /** Para decir dónde está todo y que no busque por el disco [R92.4]. */ projectRoot?: string } = {}): string {
+export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefinition[], skills: SkillDefinition[], folder?: { text: string }, plan?: KnowledgePlan, opts: { codexChat?: boolean; chatDelivery?: boolean; confirm?: boolean; split?: string; git?: string; deliverable?: { role: 'final' | 'goal'; text: string }; level?: PermissionLevel; projectMemory?: string; /** Para decir dónde está todo y que no busque por el disco [R92.4]. */ projectRoot?: string } = {}): string {
   const must = (kind: KnowledgeItem['kind']) => (plan?.items ?? []).filter((i) => i.kind === kind && i.required);
   const isMust = (kind: KnowledgeItem['kind'], id: string) => must(kind).some((i) => i.id === id);
   const optionalContexts = contexts.filter((c) => !isMust('context', c.id));
@@ -97,7 +97,13 @@ export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefin
   if (opts.chatDelivery) parts.push('En el chat, salvo formato exigido, resume en una frase y entrega cada dato una vez en outputs. Referencia archivos por ruta sin transcribirlos. Conserva íntegros los entregables pedidos, contratos, evidencias, incidencias y pendientes. Usa listas de texto en la raíz del handoff: issues solo para defectos o bloqueos, risks para riesgos y pending para verificaciones futuras fuera de tu alcance. No ocultes fallos. Evita repetir el encargo y las claves opcionales vacías.');
   if (!skills.some(s => s.id.toLowerCase() === 'ponytail' || s.name.toLowerCase() === 'ponytail')) parts.push(PONYTAIL);
   // 1 · Reglas comunes: las mismas para todos los pasos con el mismo nivel de permisos.
-  if (folder) {
+  if (opts.codexChat) {
+    parts.push(folder
+      ? 'Usa solo las herramientas anunciadas, dentro del proyecto. Ningún acceso a secretos ni a .orquestador salvo recursos asignados. Agrupa lecturas. ' +
+        (opts.level === 'readonly' ? 'Solo lectura.' : 'Respeta permisos y cambios ajenos. Termina con Cambios realizados, rutas relativas y motivos.')
+      : 'Resuelve solo con los datos proporcionados. Sin acceso a archivos ni herramientas de trabajo.');
+    parts.push('Si necesitas una decisión o dato imprescindible usa AskUserQuestion antes de terminar. No cierres con preguntas.');
+  } else if (folder) {
     parts.push(`Trabajas sobre la carpeta de trabajo del usuario (tu directorio actual); al final tienes lo que contiene. ${folderRule(opts.level ?? 'ask')} Si te falta un dato, pregúntalo con la herramienta de preguntas en vez de suponerlo. Responde con el resultado final.`);
     const limit = commandLimitRule();
     if (limit) parts.push(limit);

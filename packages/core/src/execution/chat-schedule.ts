@@ -83,9 +83,45 @@ function delivery(task: TeamTask, events: readonly RunEvent[], tasks: TeamTask[]
   return text;
 }
 
+/** Solo rutas acreditadas y nombradas literalmente en los campos ya entregados. */
+export function initialReads(task: TeamTask, rounds: import('./team').TeamRound[]) {
+  const sources = new Set(task.inputs?.filter(i => i.outputs?.length).map(i => i.taskId));
+  if (!sources.size || !task.received) return [];
+  const allowed = new Set<string>();
+  for (const r of rounds) {
+    if (r.status !== 'succeeded' || r.excludedFromReuse || r.hadAlerts || r.verification?.status === 'unmet') continue;
+    for (const t of r.tasks) {
+      if (!sources.has(t.id) || !t.evidence?.delivered || t.evidence.uncertain || t.evidence.failures.length) continue;
+      for (const path of t.evidence.files) {
+        const name = path.replaceAll('\\','/');
+        if (name.length <= 256 && /^[\p{L}\p{N}_ -][\p{L}\p{N}_. -]*(?:\/[\p{L}\p{N}_ -][\p{L}\p{N}_. -]*)*\.(?:[cm]?[jt]sx?|css|scss|html?|json|md|txt|xml|ya?ml|cs|py|rs|go|java|cpp|h|gd|lua)$/iu.test(name)) allowed.add(name);
+      }
+    }
+  }
+  const found = new Set<string>();
+  const collect = (value: unknown, depth: number) => {
+    if (depth > 6 || found.size >= 4) return;
+    if (typeof value === 'string') {
+      const file = value.replaceAll('\\','/').replace(/^\.\//,'');
+      if (allowed.has(file)) found.add(file);
+    } else if (value && typeof value === 'object') {
+      for (const item of Object.values(value)) collect(item,depth+1);
+    }
+  };
+  for (const r of JSON.parse(task.received) as WorkRecord[]) {
+    if (r.kind === 'result' && sources.has(r.taskId)) collect(r.declared?.['outputs'],0);
+  }
+  return [...found];
+}
+
 export class ChatSchedule {
   constructor(private readonly tasks: TeamTask[], private readonly history: () => readonly RunEvent[],
     private readonly order: Payload, private readonly keys?: Map<string,object>) {}
+
+  preparation(id: string) {
+    const task = this.tasks.find(t => t.id === id);
+    return task?.contextOnly ? { contextOnly: true as const } : task?.initialReads?.length ? { initialReads: task.initialReads } : {};
+  }
 
   key(id: string) { return this.keys?.get(id); }
 

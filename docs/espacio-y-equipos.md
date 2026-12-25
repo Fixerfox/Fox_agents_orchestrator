@@ -1,5 +1,7 @@
 # Proyectos, biblioteca y equipos
 
+[Consultar la wiki visual sin conexión](wiki.html) · [Evaluación profesional y bancos externos](evaluacion-profesional.md)
+
 ## Empezar
 
 1. Desde Inicio, entra en **Mi biblioteca global** para preparar agentes, skills, contextos y flujos compartidos. Usa el diseñador y los paneles de siempre. La biblioteca se guarda en los datos de la aplicación.
@@ -20,7 +22,7 @@ Pulsa **Conversaciones** para retomar un hilo guardado del proyecto. Los hilos s
 
 Desde el diseñador, **Inicio** abre el selector de proyectos. **Volver al proyecto** conserva el editor y las ejecuciones en curso. El nombre y la ubicación del proyecto de trabajo se muestran en la barra superior y al lanzar un diagrama.
 
-Se pueden configurar hasta ocho tandas de ocho tareas, cinco niveles de delegación y un presupuesto de tokens. El consumo se conoce al recibir los informes de uso del motor, por lo que un turno ya iniciado puede superar el presupuesto. Una tarea solo puede depender de tandas anteriores. Su responsable tampoco puede delegar en un agente con permisos superiores a los suyos.
+Se pueden configurar hasta ocho tandas de ocho tareas, cinco niveles de delegación y un presupuesto de tokens. El consumo se conoce al recibir los informes de uso del motor, por lo que un turno ya iniciado puede superar el presupuesto. Con `after` se pueden anticipar dependencias que se resuelven en tandas posteriores. El motor comprueba las entradas reales antes de continuar. Su responsable tampoco puede delegar en un agente con permisos superiores a los suyos.
 
 ## Cómo se comparte el trabajo
 
@@ -50,7 +52,7 @@ Escribe «Guarda contexto para el proyecto para Diseño: usa centímetros» o pu
 
 ## Seguimiento y entregas
 
-Pulsa el contador de tokens de un encargo para consultar la entrada, la parte leída de caché y la salida por función. La coordinación y las revisiones del supervisor aparecen por separado. El historial conserva el desglose de cada encargo que disponga de esos datos. Puedes consultar [cómo se calcula el consumo y qué resultados se comprobaron](consumo-codex.md).
+Pulsa el contador de tokens de un encargo para consultar la entrada, la parte leída de caché y la salida por función. El coordinador cierra el encargo de chat. El supervisor se reserva para diagramas. El historial conserva el desglose de cada encargo que disponga de esos datos. Puedes consultar [cómo se calcula el consumo y qué resultados se comprobaron](consumo-codex.md).
 
 Antes de aprobar, revisa quién ejecutará cada tarea, su modelo y permisos. En el chat, abre la tarjeta de una tarea para consultar sus acciones, resultados y mensajes del supervisor. Las alertas de un intento y la verificación de toda la tanda se muestran por separado. Una comprobación no disponible no equivale a una aprobación.
 

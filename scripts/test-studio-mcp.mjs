@@ -1,4 +1,4 @@
-// Integración con Electron. Solo --codex, --handoff, --inventory, --strategy, --recall, --order, --web y --complex usan el proveedor real.
+// Integración con Electron. Solo --incident, --schedule, --telemetry, --codex, --handoff, --inventory, --strategy, --recall, --order, --web y --complex usan el proveedor real.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -248,13 +248,15 @@ async function checkHandoff() {
 }
 
 async function codexCheck(complex = false) {
+  const domain = ['schedule','telemetry','incident'].find(name => process.argv.includes('--' + name));
   const web = process.argv.includes('--web');
-  await project(web ? 'Talleres' : 'Calculo');
+  await project(domain ?? (web ? 'Talleres' : 'Calculo'));
   const settings = await call('call_api', { method: 'saveSettings', payload: {
     schemaVersion: 2, engine: 'codex', authMode: 'claude-code', defaultModel: 'codex-default',
     permissions: 'ask', maxParallel: 2, supervisorReview: true,
   } });
   assert.equal(settings.ok, true, JSON.stringify(settings.error));
+  if (domain) return (await import('./studio-transfer.mjs')).testTransfer(call, join(root, domain), domain);
   if (web) return (await import('./studio-web.mjs')).testWeb(call, join(root, 'Talleres'));
   if (process.argv.includes('--strategy')) {
     const allowed = [];
@@ -373,7 +375,7 @@ try {
   const { tools } = await rpc('tools/list');
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   assert.equal((await call('app_state')).screen, 'start');
-  if (['--codex','--complex','--handoff','--inventory','--strategy','--recall','--order','--web'].some(flag => process.argv.includes(flag))) {
+  if (['--codex','--complex','--handoff','--inventory','--strategy','--recall','--order','--web','--schedule','--telemetry','--incident'].some(flag => process.argv.includes(flag))) {
     await codexCheck(process.argv.includes('--complex'));
   } else {
   await call('studio_global');

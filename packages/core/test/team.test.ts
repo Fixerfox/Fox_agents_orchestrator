@@ -189,7 +189,7 @@ it('[R132.1][R132.2] combina modelos por dificultad en paralelo sin alterar las 
   expect(teamPlan({ action: 'answer', message: '126' }, chat, catalog).tasks).toEqual([]);
 });
 
-it('[R132.3] requiere un revisor independiente, conserva la entrega dirigida y plantea desacuerdos', () => {
+it('[R206.4] [R132.3] requiere un revisor independiente, conserva la entrega dirigida y plantea desacuerdos', () => {
   const chat = conversation();
   chat.rounds.push({ status: 'succeeded', runId: 'r', records: reports('t1'), tasks: plan(chat, a).tasks });
   const review = { ...b, reviewOf: 't1', task: 'Contrasta', inputs: [{ taskId: 't1', outputs: ['units'] }] };
@@ -204,7 +204,15 @@ it('[R132.3] requiere un revisor independiente, conserva la entrega dirigida y p
   records.at(-1)!.declared = { issues: ['Unidades sin confirmar'] };
   chat.rounds.push({ status: 'succeeded', records, tasks });
   const end = { action: 'finish', message: 'Listo' };
-  expect(teamPlan(end, chat, agents).action).toBe('ask');
+  const blocked = teamPlan(end, chat, agents);
+  expect(blocked.action).toBe('ask');
+  expect(blocked.message).toContain('Resumen provisional');
+  expect(blocked.message).toContain('Unidades sin confirmar');
+  expect(blocked.message).not.toContain('OCULTO');
+  records.at(-1)!.declared = { issues: ['x'.repeat(10000), {}, 'otra', 'cuarta'] };
+  const bounded = teamPlan(end, chat, agents);
+  expect(bounded.message.length).toBeLessThan(5000);
+  expect(bounded.message).not.toContain('cuarta');
   expect(teamPlan({ ...end, resolution: 'Recuento confirmado' }, chat, agents).message).toContain('Recuento confirmado');
 });
 

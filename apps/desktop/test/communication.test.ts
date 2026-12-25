@@ -8,7 +8,7 @@ import { SettingsStore, Studio } from '@orquestador/store';
 import { composeOrchestrator } from '../src/main/composition';
 import { DesktopHandlers } from '../src/main/handlers';
 
-it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesión, sin repetir agentes ni mezclar ramas', async () => {
+it('[R206.3] [R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesión, sin repetir agentes ni mezclar ramas', async () => {
   const dir = await fs.mkdtemp(join(tmpdir(), 'orq-communication-'));
   const prompts: { id: string; user: string; system: string }[] = [];
   const planners: string[] = [];
@@ -117,6 +117,7 @@ it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesi
     expect(second.rounds[1]!.records.find(r => r.kind === 'result')?.declared).toEqual(deliveries.balance);
     expect(prompts.map(p => p.id).sort()).toEqual(['arsenal', 'balance', 'fortaleza']);
     const recipient = prompts[2]!;
+    expect(JSON.stringify([recipient, ...planners])).not.toMatch(/NOTA-ALFA|NOTA-BETA/);
     const task = second.rounds[1]!.tasks[0]!;
     expect(task).toMatchObject({ agentId: 'balance', dependsOn: ['t1'], inputs: [{ taskId: 't1', outputs: ['attack'] }] });
     const sent: WorkRecord[] = JSON.parse(task.received!);

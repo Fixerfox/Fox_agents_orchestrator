@@ -135,3 +135,20 @@ it('[R189.1] [R189.2] dos clientes del mismo MCP no se solapan y se libera tras 
   await second;
   expect(sequence).toEqual(['a','b','c']);
 });
+
+it('[R203.1] el contexto aislado solo se ofrece cuando el plan es inequívoco', () => {
+  expect(plan([{ ...one,contextOnly:true }])[0]?.contextOnly).toBe(true);
+  expect(plan([{ ...one,contextOnly:true,readInputs:true }])[0]?.contextOnly).toBeUndefined();
+});
+
+it('[R204.1] anticipa solo rutas seleccionadas, literales y acreditadas', async () => {
+  const { initialReads } = await import('../src/execution/chat-schedule');
+  const [src,consumer] = plan([one,two]);
+  src!.evidence = { delivered:true,uncertain:false,files:['a.ts','b.ts','../x.ts','c.exe'],checks:[],failures:[] };
+  consumer!.inputs = [{taskId:src!.id,outputs:['contract']}];
+  consumer!.received = JSON.stringify([{kind:'result',taskId:src!.id,declared:{outputs:{contract:['a.ts','lee b.ts','../x.ts','c.exe','missing.ts']}}}]);
+  const round = { status:'succeeded' as const, tasks:[src!], records:[] };
+  expect(initialReads(consumer!,[round])).toEqual(['a.ts']);
+  expect(initialReads(consumer!,[{...round,hadAlerts:true}])).toEqual([]);
+  expect(initialReads(consumer!,[{...round,excludedFromReuse:true}])).toEqual([]);
+});

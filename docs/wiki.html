@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Orquestador · Manual de trabajo</title>
+<style>
+:root{--ink:#13283c;--sub:#4c6275;--line:#d6e0e5;--teal:#086956;--paper:#fbfcfa;--mint:#c4f6df;--blue:#24599b;--dark:#102739}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.62 "Segoe UI",system-ui,sans-serif}
+a{color:var(--teal);text-underline-offset:4px}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:1px solid var(--line);border-radius:8px;background:white;padding:7px 14px}button:hover{border-color:var(--teal)}
+:focus-visible{outline:3px solid #ef9640;outline-offset:3px}
+aside{background:var(--dark);color:white;position:fixed;inset:0 auto 0 0;width:260px;overflow:auto;padding:28px 17px 40px;z-index:5}
+.brand{display:flex;align-items:center;gap:12px;color:white;font-size:21px;font-weight:650;text-decoration:none;padding:0 10px 24px;letter-spacing:-.6px}
+.brand svg{width:37px}.search{display:flex;align-items:center;gap:8px;background:#1f3a4d;border:1px solid #3c5566;border-radius:9px;padding:8px 10px}
+input{min-width:0;width:100%;border:0;background:transparent}input::placeholder{color:#c1d2df}kbd{border:1px solid #547080;border-radius:4px;font-size:12px;padding:0 6px}
+nav h2,.over,.tag,.tiny{font:650 11px/1.45 ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:1.55px}
+nav h2{color:#92b2c5;margin:23px 10px 6px}nav a,#results a{display:flex;gap:11px;align-items:center;padding:8px 11px;color:#dbe8f0;text-decoration:none;font-size:14px;border-radius:7px;line-height:1.5}
+nav a:hover,#results a:hover{background:#23445a}nav a[aria-current]{background:var(--mint);color:#103b33;font-weight:650}
+nav small,#results small{font:12px Consolas,monospace;opacity:.8}#results p{font-size:14px;padding:0 10px}
+main{margin-left:260px}header{display:flex;align-items:center;gap:14px;padding:16px 5%;font-size:14px;background:white;color:var(--sub);border-bottom:1px solid var(--line)}
+header span{flex:1}header b{color:var(--ink)}#menu{display:none}
+article{max-width:1070px;margin:auto;padding:44px clamp(22px,5vw,70px) 65px;overflow-wrap:anywhere}
+.over{color:var(--teal);margin:0 0 10px;display:flex;align-items:center;gap:9px}.over:before{content:"";width:20px;height:2px;background:currentColor}
+h1,h2,h3{line-height:1.15;letter-spacing:-.035em;margin:0}h1{font-size:clamp(34px,4vw,54px);max-width:820px}h2{font-size:27px;margin:36px 0 14px}h3{font-size:19px;margin:20px 0 8px}p{margin:9px 0 16px}
+.lead{font-size:19px;max-width:730px;color:var(--sub);line-height:1.5;margin:16px 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:16px;margin:20px 0}
+.card,details,.callout{border:1px solid var(--line);background:white;border-radius:14px;padding:19px 21px;min-width:0}
+.card h3{margin-top:5px}.card p,.note,.muted{color:var(--sub);font-size:15px}.card p:last-child{margin-bottom:0}
+a.card{color:var(--ink);text-decoration:none}a.card:hover{border-color:var(--teal);background:#f1faf6}
+.tag,.tiny{color:var(--teal)}.tag{display:inline-block;background:#def6eb;padding:4px 8px;border-radius:6px;letter-spacing:1px}
+figure{margin:22px 0 25px;border:1px solid #c9ddd9;background:#eef7f4;border-radius:16px;overflow:hidden}
+.board{background:radial-gradient(#bed8d0 .8px,transparent 1px) 0 0/15px 15px;padding:22px}
+.fighead,figcaption,.turn{padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fighead{background:#fff;border-bottom:1px solid var(--line)}.switch{padding:4px;background:#edf2f2;border-radius:10px;display:flex;gap:3px}
+.switch button{border:0;background:transparent;font-size:14px;padding:6px 12px}.switch [aria-pressed=true]{background:var(--dark);color:white}
+figcaption{font-size:14px;background:#fff;border-top:1px solid var(--line);color:var(--sub)}
+.map{display:grid;grid-template-columns:1fr .42fr 1.15fr .42fr 1fr .42fr 1fr;align-items:center;max-width:920px;margin:auto}
+.node{background:#fff;border:1px solid #96b5b3;border-radius:10px;padding:15px 5px;text-align:center;line-height:1.35;font-size:15px;box-shadow:0 3px 0 #123a3410;min-width:0;font-weight:650}
+.node small{font-size:12px;display:block;font-weight:400;margin-top:4px}.primary{background:var(--dark);color:white;border-color:var(--dark)}.green{background:var(--mint);color:#104a40;border-color:#76b59f}
+.fork{display:grid;gap:16px}.arrow{font-size:25px;text-align:center;color:#377e72}.branch{width:100%;height:100%;fill:none;stroke:#377e72;stroke-width:2}
+.flow{display:flex;gap:9px;align-items:center;justify-content:center;flex-wrap:wrap}.flow .node{flex:1;padding:15px}
+.callout{background:#eef6ff;border-color:#cadaf2;border-left:4px solid #437eb6;margin:22px 0}.warn{background:#fff6e8;border-color:#efcf9b;border-left-color:#c47b19}
+.steps{padding:0;list-style:none;counter-reset:s}.steps li{position:relative;padding:1px 0 22px 46px;counter-increment:s}.steps li:before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;background:var(--mint);color:var(--teal);border-radius:50%;text-align:center;font-weight:700;line-height:30px}
+li{margin:6px 0}code,pre{font:14px/1.6 Consolas,monospace}code{background:#e2eeec;color:#135849;border-radius:4px;padding:2px 5px}pre{background:var(--dark);color:#d8fff1;white-space:pre-wrap;overflow-wrap:anywhere;padding:22px;border-radius:12px}
+details{margin:10px 0;padding:14px 18px}summary{cursor:pointer;font-weight:600}summary::marker{color:var(--teal)}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:15px;text-align:left}td,th{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#e8f1ef}td:first-child{font-weight:600}
+.turn{border-top:1px solid var(--line);margin-top:42px;padding:20px 0;font-weight:600}.turn a{text-decoration:none}
+#catalog input{padding:10px;border:1px solid #879da8;background:white;border-radius:8px}#catalog input::placeholder{color:var(--sub)}
+.spec{padding:12px 0;display:grid;grid-template-columns:86px 1fr;gap:12px;border-bottom:1px solid var(--line);font-size:14px}.spec strong{color:var(--teal);font:600 14px/1.6 Consolas,monospace}
+.metric{font-size:34px;line-height:1.2;font-weight:700;letter-spacing:-1px}.meter{height:10px;border-radius:6px;background:#e5ecee;overflow:hidden;margin:12px 0}.meter i{height:100%;display:block;background:var(--teal)}
+[hidden]{display:none!important}.onlyMobile{display:none}
+@media(max-width:980px){aside{width:230px}main{margin-left:230px}article{padding:35px 24px}.board{padding:15px}.node{font-size:14px}.map{grid-template-columns:1fr .3fr 1fr .3fr 1fr .3fr 1fr}}
+@media(max-width:820px){aside{display:none;box-shadow:8px 0 28px #10273930}body.open aside{display:block;width:min(310px,87vw)}main{margin-left:0}#menu{display:block}header{padding:12px 16px}article{padding:28px 18px}.lead{font-size:17px}header button{padding:6px 9px}}
+@media(max-width:600px){.map{grid-template-columns:1fr;justify-items:stretch}.branch{display:none}.fork{grid-template-columns:1fr 1fr;gap:10px}.arrow,.onlyMobile{display:block;transform:rotate(90deg);height:34px;line-height:34px}.flow{flex-direction:column;align-items:stretch;gap:0}.node{font-size:15px;padding:11px}.fighead{padding:12px}h2{font-size:24px}th,td{font-size:14px;padding:9px}.spec{grid-template-columns:68px 1fr}header span b{display:none}}
+@media print{aside,header,.turn,.switch,#catalog{display:none!important}main{margin:0}article{padding:0}article[hidden]{display:block!important;break-before:page}figure,details,.card{break-inside:avoid}*{print-color-adjust:exact}body{font-size:11pt}}
+</style></head>
+<body><aside id="rail"><a class="brand" href="#inicio"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 20 20 8l12 12-12 12Z" stroke="#77d9bd" stroke-width="2.5" fill="none"/><g fill="#c4f6df"><circle cx="8" cy="20" r="5"/><circle cx="20" cy="8" r="5"/><circle cx="20" cy="32" r="5"/><circle cx="32" cy="20" r="5"/></g></svg>Orquestador</a>
+<label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c1d2df" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="q" type="search" aria-label="Buscar en la wiki" placeholder="Buscar en la wiki"><kbd>/</kbd></label><div id="results" aria-live="polite" hidden></div><nav id="nav" aria-label="Capítulos"></nav></aside>
+<main><header><button id="menu" aria-controls="rail" aria-expanded="false">Menú</button><span>Manual de trabajo <b> / <span id="crumb"></span></b></span><button id="print">Imprimir</button></header>
+<article id="inicio" data-name="Mapa de la herramienta" data-group="Primeros pasos">
+<h1>Cómo se organiza el trabajo</h1>
+<p class="lead">Elige un proyecto, prepara el equipo y decide quién marca el recorrido. El chat reparte tareas sobre la marcha. En un diagrama tú dibujas las rutas posibles.</p>
+<figure><div class="fighead"><strong>Un encargo, dos recorridos</strong><div class="switch"><button data-mode="chat" aria-pressed="true">Chat</button><button data-mode="graph" aria-pressed="false">Diagrama</button></div></div>
+<div class="board"><div class="map" id="chatMap"><div class="node primary">Coordinador<small>Planifica</small></div>
+<svg class="branch" viewBox="0 0 60 160" preserveAspectRatio="none" aria-hidden="true"><path d="M0 80H18Q30 80 30 68V46Q30 38 40 38H60M18 80Q30 80 30 92V114Q30 122 40 122H60"/></svg><span class="arrow onlyMobile">→</span>
+<div class="fork"><div class="node">Almacén<small>Disponibilidad</small></div><div class="node">Tarifas<small>Condiciones</small></div></div>
+<svg class="branch" viewBox="0 0 60 160" preserveAspectRatio="none" aria-hidden="true"><path d="M0 38H18Q30 38 30 50V68Q30 80 42 80H60M0 122H18Q30 122 30 110V92Q30 80 42 80"/></svg><span class="arrow onlyMobile">→</span>
+<div class="node">Cálculo<small>Factura</small></div><span class="arrow">→</span><div class="node green">Auditoría<small>Contraste</small></div></div>
+<div class="flow" id="graphMap" hidden><div class="node primary">Entrada<small>Pedido</small></div><span class="arrow">→</span><div class="node">Agente<small>Calcula</small></div><span class="arrow">→</span><div class="node">Enrutador<small>¿Hay diferencias?</small></div><span class="arrow">→</span><div class="fork"><div class="node">Revisar<small>Con límite</small></div><div class="node green">Salida<small>Entregar</small></div></div></div></div>
+<figcaption id="caption">Almacén y Tarifas trabajan en paralelo. El coordinador recibe el dictamen y decide si cierra el encargo.</figcaption></figure>
+<div class="grid"><a class="card" href="#proyectos"><span class="tiny">01 / Preparar</span><h3>Abre el proyecto ↗</h3><p>Comprueba la ruta y decide qué recursos compartes.</p></a><a class="card" href="#chat"><span class="tiny">02 / Delegar</span><h3>Trabaja en el chat ↗</h3><p>Formula el encargo y sigue cada tarea y sus resultados.</p></a><a class="card" href="#diagramas"><span class="tiny">03 / Repetir</span><h3>Diseña un flujo ↗</h3><p>Define dependencias, condiciones, revisiones y salida.</p></a></div>
+<h2>¿Qué hace cada pieza?</h2>
+<p>El <strong>asistente</strong> ayuda a configurar la aplicación. El <strong>coordinador</strong> dirige los encargos del chat. Un <strong>especialista</strong> hace una tarea, y otro puede auditarla. El <strong>supervisor</strong> pertenece al recorrido de diagramas.</p>
+<p class="muted">Edición SPEC-206 · Manual autónomo. Usa la tecla / para buscar o abre el <a href="#indice">índice técnico</a>. Los esquemas son ejemplos, no ejecuciones en vivo.</p></article>
+
+<article id="proyectos" data-name="Proyectos y biblioteca">
+<h1>¿Dónde se ejecuta?</h1><p class="lead">La carpeta del proyecto define el destino del trabajo. Un flujo global se puede reutilizar en varios proyectos. Comprueba el nombre y la ruta antes de ejecutarlo.</p>
+<ol class="steps"><li>En Inicio abre <strong>Mi biblioteca global</strong> para preparar recursos reutilizables.</li><li>En <strong>Espacio de trabajo</strong> crea o abre un proyecto en su carpeta. Desde el diseñador puedes regresar al selector con Inicio.</li><li>En <strong>Biblioteca y roles</strong> escribe las reglas comunes, asigna responsables y revisa qué variante se resolverá.</li><li>Guarda el flujo o abre un chat. Usa una carpeta de prueba para comprobar permisos antes de trabajar sobre datos reales.</li></ol>
+<figure><div class="board"><div class="flow"><div class="node primary">Biblioteca<small>Rol de revisión</small></div><span class="arrow">→</span><div class="fork"><div class="node">Proyecto A<small>Agente global</small></div><div class="node green">Proyecto B<small>Variante local</small></div></div></div></div><figcaption>Una variante con el mismo identificador prevalece en su proyecto. También puedes cambiar el agente asociado a un rol.</figcaption></figure>
+<h2>Versiones y sesiones</h2><p>Publica una versión global para fijarla en el proyecto o elige <strong>Últimos cambios</strong> para seguir la biblioteca editable. Al copiar a global comprueba las dependencias. Una conversación agrupa mensajes de un proyecto y puede contener varias ejecuciones. En Conversaciones puedes recuperar un hilo anterior.</p>
+<p class="callout warn">Guarda los borradores antes de cambiar de proyecto. El cambio cierra las terminales, pero permite que continúe el trabajo. Cerrar el proyecto explícitamente lo cancela.</p></article>
+<article id="chat" data-name="Chat y delegación" data-group="Organizar el trabajo">
+<h1>De una petición a un equipo</h1><p class="lead">En Chat comprueba el proyecto y abre un hilo. Explica el resultado, las restricciones y cómo verificarlo. El coordinador puede resolverlo, preguntar o dividirlo en tareas.</p>
+<h2>Ejemplo de encargo</h2><p class="callout">«Contrasta existencias y tarifas de forma independiente. Calcula el pedido en céntimos. Pide una segunda comprobación del saldo y detente si falta una tarifa. No modifiques los originales».</p>
+<h2>Cómo se reparte</h2><ol class="steps"><li>El coordinador consulta las capacidades disponibles. Declara qué MCP necesita cada agente. Si falta un perfil puede sugerir un especialista temporal.</li><li>Revisa el plan, sus permisos y archivos. Corrige el alcance antes de aprobar. El grado de autonomía regula las consultas. Un permiso de herramienta puede requerir confirmación aparte.</li><li>Las tareas independientes pueden usar instancias del mismo perfil. Separa destinos de escritura y declara las dependencias. Una tarea bloqueada espera su entrada.</li><li>Abre las tarjetas para ver llamadas, resultados y registros. Un encargo puede necesitar varias tandas. Un auditor es un especialista encargado de verificar un resultado.</li><li>El coordinador decide si entrega, corrige o solicita ayuda. El chat no añade un supervisor independiente.</li></ol>
+<p>Usa <strong>Nuevo chat</strong> para separar objetivos. Termina o detén el trabajo antes de cambiar de hilo en el mismo proyecto. Consulta <a href="#memoria">qué conserva el proyecto</a> aunque cambies de conversación.</p></article>
+
+<article id="equipo" data-name="Agentes, skills y MCP">
+<h1>Configura un especialista</h1><p class="lead">Empieza por la responsabilidad. Define qué datos necesita el agente, qué puede cambiar y qué evidencia debe entregar.</p>
+<div class="scroll"><table><tr><th>Pieza</th><th>Cómo elegirla</th></tr>
+<tr><td>Perfil y modelo</td><td>Da un nombre claro y una misión con límites. Elige un modelo compatible con el motor y reserva el esfuerzo alto para decisiones difíciles.</td></tr>
+<tr><td>Skill</td><td>Añade un procedimiento reutilizable, por ejemplo cómo reconciliar importes. Evita adjuntar manuales ajenos a la tarea.</td></tr>
+<tr><td>Contexto</td><td>Asocia referencias y criterios del proyecto. Separa las preferencias permanentes de las excepciones del día.</td></tr>
+<tr><td>MCP</td><td>Configura la conexión a la herramienta externa y describe su capacidad. Comprueba que el servicio está levantado, que el motor lo admite y que la llamada devuelve el recurso esperado.</td></tr>
+<tr><td>Permisos</td><td>Empieza por lectura para auditorías. Concede escritura solo en los destinos necesarios. Delegar no permite elevar los permisos del responsable.</td></tr></table></div>
+<h2>Dos direcciones para MCP</h2><p>Un agente puede consumir herramientas de un servidor externo. A su vez el servidor del Orquestador permite a otro cliente inspeccionar el estado, abrir un proyecto y controlar encargos. Verifica siempre la ruta activa antes de iniciar trabajo remoto.</p>
+<pre>app_state → open_project → studio_overview
+           → iniciar encargo → team_wait → logs</pre>
+<p>Usa el asistente interno para preparar configuraciones y revisa las propuestas antes de aplicarlas. Inspecciona agentes, instrucciones, dependencias y comandos al importar paquetes de terceros.</p></article>
+<article id="diagramas" data-name="Diseñador y diagramas">
+<h1>Traza una ruta repetible</h1><p class="lead">Abre o crea un diagrama, selecciona su ámbito, conecta la entrada con la salida y configura cada nodo. Verifica el proyecto de destino al pulsar Ejecutar.</p>
+<figure><div class="board"><div class="flow"><div class="node primary">Entrada</div><span class="arrow">→</span><div class="node">Agente</div><span class="arrow">→</span><div class="node">Bucle<small>↺ Evaluar y corregir</small></div><span class="arrow">→</span><div class="node green">Salida</div></div></div><figcaption>Fija un máximo de iteraciones incluso cuando un evaluador decide si ya es suficiente.</figcaption></figure>
+<h2>Decisiones dentro del flujo</h2><ul><li><strong>Entrada y salida</strong> delimitan el encargo y el resultado. Una arista determina el paso al siguiente nodo.</li><li><strong>Agente</strong> ejecuta las instrucciones con su perfil. Las ramas paralelas pueden trabajar en espacios aislados. Revisa conflictos al fusionar.</li><li><strong>Enrutador</strong> selecciona una ruta por reglas o por evaluación de IA. Prueba también el caso sin coincidencia.</li><li><strong>Bucle</strong> repite por contador o por evaluación. Compara las instantáneas de cada iteración.</li><li><strong>Subdiagrama</strong> reutiliza una plantilla por referencia. Fija su versión si necesitas reproducibilidad.</li></ul>
+<p class="callout">Para convertir un encargo en punto de partida usa <strong>Guardar flujo</strong> en chat. Revisa las conexiones, las instrucciones y los datos privados del último encargo antes de compartirlo.</p></article>
+
+<article id="registros" data-name="Registros y dependencias" data-group="Datos y control">
+<h1>Qué recibe cada agente</h1><p class="lead">El historial de eventos permite reconstruir lo ocurrido. Para delegar, el coordinador selecciona registros y campos relevantes en lugar de copiar todo el historial a cada tarea.</p>
+<figure><div class="board"><div class="flow"><div class="node primary">Inventario<small>Lee existencias</small></div><span class="arrow">→</span><div class="node">Registro<small>stock · coste · ruta</small></div><span class="arrow">→</span><div class="fork"><div class="node green">Cálculo<small>stock · coste</small></div><div class="node">Revisión<small>ruta · alertas</small></div></div></div></div><figcaption>Una dependencia marca el orden. La selección de campos indica qué datos necesita el destinatario.</figcaption></figure>
+<h2>Ejemplo de entrega declarada</h2><pre>&lt;handoff&gt;{
+  "summary": "Hay 8 unidades disponibles",
+  "outputs": {
+    "stock": 8, "costCents": 1200,
+    "source": "inventario.json"
+  },
+  "risks": ["Tarifa válida hasta el viernes"],
+  "pending": []
+}&lt;/handoff&gt;</pre>
+<p>En <strong>Registros de la tarea</strong> distingue lo declarado por el modelo de las acciones, errores y comprobaciones observados por el motor. Un archivo mencionado puede faltar o haber cambiado. Exige evidencia de entrega y de las verificaciones relevantes.</p>
+<h2>Decisiones del planificador</h2><ul><li><code>after</code> ordena trabajo anticipado. <code>inputs</code> identifica tareas y salidas que se deben transferir. Los contratos de salida permiten comprobar campos y tipos.</li><li><code>contextOnly</code> permite análisis Codex de solo lectura con la información recibida. Si hacen falta herramientas o recursos incompatibles se conserva el recorrido normal.</li><li><code>readInputs</code> anticipa una lectura conjunta de hasta cuatro rutas de texto acreditadas en el encargo y seleccionadas en las salidas. Se respetan los permisos. Una lectura parcial puede requerir más páginas y leer no equivale a validar.</li></ul></article>
+<article id="memoria" data-name="Contexto y memoria">
+<h1>Qué se recuerda</h1><p class="lead">Separa una instrucción que debe seguir vigente de un dato que solo necesita el siguiente paso.</p>
+<div class="scroll"><table><tr><th>Ámbito</th><th>Uso recomendado</th></tr>
+<tr><td>Proyecto</td><td>Decisiones, unidades, convenciones o preferencias estables para chat y diagramas.</td></tr>
+<tr><td>Ejecución</td><td>Restricciones temporales para las próximas intervenciones. No cambian tareas ya iniciadas ni se copian al guardar el flujo.</td></tr>
+<tr><td>Agente</td><td>Limita la nota al especialista elegido. Con Todos también llega al coordinador.</td></tr>
+<tr><td>Registro</td><td>Resultado concreto, archivos y asuntos pendientes que puedan necesitar los sucesores.</td></tr></table></div>
+<p class="callout">Prueba «Guarda contexto para el proyecto para Diseño: usa centímetros». Revisa en <strong>Contexto</strong> el alcance, el destinatario y el texto. Confirma la nota y comprueba su recuperación en un hilo nuevo.</p>
+<h2>Mantenimiento</h2><p>Revisa las propuestas de memoria, sustituye notas obsoletas y elimina contradicciones. Comprueba los archivos antes de reutilizar datos anteriores. Una estrategia verificada sirve de antecedente. Revalida el resultado si cambian los datos.</p>
+<p>La continuidad de una sesión del motor depende de que sigan coincidiendo perfil, permisos y contexto. La memoria persistente del proyecto se gestiona por separado. Evita secretos incluso en notas dirigidas, porque las entregas pueden circular.</p></article>
+
+<article id="ejecucion" data-name="Ejecución e historial">
+<h1>Sigue el trabajo en vivo</h1><p class="lead">Abre una ejecución desde su tanda o desde el historial. Localiza el nodo activo, la decisión de ruta, las herramientas utilizadas y la respuesta de cada agente.</p>
+<figure><div class="board"><div class="flow"><div class="node primary">En curso</div><span class="arrow">→</span><div class="node">Pregunta<small>Espera respuesta</small></div><span class="arrow">→</span><div class="node">Reanudar</div><span class="arrow">→</span><div class="node green">Resultado</div></div></div><figcaption>Una pregunta pendiente necesita respuesta en su nodo. No vuelvas a lanzar el encargo para contestarla.</figcaption></figure>
+<h2>Intervenir</h2><ul><li>Pausa el avance para revisar la actividad. Una llamada ya enviada puede terminar antes de que se alcance un punto de pausa.</li><li>Responde en el nodo o corrige el plan cuando se solicite aprobación. Verifica qué tarea recibirá el mensaje.</li><li>Si cancelas, revisa los archivos que ya se escribieron. Tras reiniciar la aplicación revisa el historial de los encargos interrumpidos antes de repetirlos.</li></ul>
+<h2>Supervisión y calidad</h2><p>En diagramas revisa el dictamen del supervisor cuando esté habilitado y las correcciones que reciba el agente. En chat busca el cierre del coordinador, los contratos, el resultado del auditor si lo hubo y las reservas abiertas. Un estado correcto de ejecución por sí solo no demuestra la calidad del producto.</p>
+<h2>Reconstruir una incidencia</h2><p>Conserva el identificador de ejecución y la secuencia del evento. En <code>.orquestador/runs/&lt;runId&gt;/</code>, <code>meta.json</code> contiene los metadatos y <code>events.jsonl</code> el historial. Aunque se oculten secretos, revisa el contenido antes de exportarlo.</p></article>
+<article id="archivos" data-name="Archivos y versiones">
+<h1>Revisa una entrega</h1><ol class="steps"><li>Abre la tarea que produjo el archivo. Comprueba la carpeta, la ruta y el intento. Distingue un recurso leído de un archivo generado o modificado.</li><li>Previsualiza texto, imágenes y modelos 3D compatibles. Si el visor no admite el formato, comprueba el archivo en la aplicación de destino.</li><li>Compara versiones y revisa cambios inesperados. En ramas aisladas resuelve los conflictos de fusión antes de dar el trabajo por terminado.</li><li>Ejecuta una prueba independiente sobre el resultado final. Reabre el recurso desde su ubicación definitiva y verifica también los casos límite.</li></ol>
+<p class="callout warn">La instantánea de una iteración, la versión publicada de biblioteca y un commit de Git sirven para cosas distintas. Comprueba el diff y conserva una copia recuperable antes de integrar cambios importantes.</p></article>
+<article id="ajustes" data-name="Motores y consumo" data-group="Operación">
+<h1>Elige el coste de comprobación</h1><p class="lead">Configura el motor y la autenticación en Ajustes. Usa simulación para practicar el flujo sin gastar tokens. Comprueba con el proveedor real las herramientas, la calidad y el consumo.</p>
+<h2>Perfiles de chat</h2><p>Equilibrado es el punto de partida. Económico favorece tareas sencillas. Alta calidad y exhaustivo permiten dedicar más esfuerzo a tareas complejas. Exhaustivo solicita contraste independiente cuando es posible. Usa personalizado si necesitas controlar la selección. Los modelos disponibles dependen del proveedor.</p>
+<p>Comprueba las capacidades del adaptador de Codex o Claude antes de delegar. En particular, una herramienta de lectura de archivos no garantiza acceso a terminal o navegación. El presupuesto de tokens es opcional. Una llamada en curso puede rebasar un límite antes de informar de su consumo.</p>
+<h2>Lee el contador</h2><pre>Brutos = entrada nueva + caché leída + salida
+Nueva + salida = brutos − caché leída</pre><p>Pulsa el contador para separar coordinación y especialistas. Cada vuelta al modelo puede volver a contar el contexto. Una tanda con dos agentes puede implicar más de dos llamadas. La cifra descontada es contable, no representa una tarifa ni una prueba con caché desactivada.</p></article>
+
+<article id="diagnostico" data-name="Diagnóstico">
+<h1>Cuando algo se atasca</h1><p class="lead">Empieza por el primer evento que se aparta de lo previsto. Conserva el intento y la evidencia antes de repetir.</p>
+<details open><summary>El agente no puede usar una herramienta</summary><p>Comprueba el perfil resuelto en el proyecto, su permiso, el motor y la conexión MCP. Una descripción de capacidad no demuestra que el servidor responda. Prueba primero una consulta inocua.</p></details>
+<details><summary>Una tarea no arranca</summary><p>Revisa si falta aprobación, una respuesta, un recurso ocupado o una salida de un predecesor. Comprueba los campos exigidos y si se ha alcanzado un límite.</p></details>
+<details><summary>El agente recuerda información antigua</summary><p>Verifica la ruta activa, el destinatario, la duración de la nota y si el archivo ha cambiado. Sustituye la instrucción anterior y prueba en otro hilo del mismo proyecto.</p></details>
+<details><summary>El resultado dice «completado» y falta algo</summary><p>Compara lo declarado con las rutas y operaciones registradas. Verifica la fusión y el destino. Solicita una corrección limitada al requisito pendiente con una prueba de aceptación explícita.</p></details>
+<details><summary>Se gastan muchos tokens</summary><p>Compara el número de llamadas por especialista, lecturas duplicadas y tamaño de cada respuesta. Reduce referencias irrelevantes y pide entregas con campos concretos. Mantén las pruebas de riesgo aunque cuesten más.</p></details>
+<details><summary>Quiero reproducir un problema</summary><p>Anota proveedor, modelo, perfil, versión de biblioteca, carpeta, hora, ejecución, tarea e intento. Aísla el caso en un proyecto de prueba. Distingue errores del flujo con simulación y errores de integración con una llamada real.</p></details></article>
+<article id="revision" data-name="Evaluación y métricas">
+<h1>Revisión profesional</h1><p class="lead">Valoración técnica para un equipo que opera desde un escritorio. Media de cinco criterios con el mismo peso. Es un juicio de ingeniería, no una certificación ni una clasificación frente a otros productos.</p>
+<div class="card"><span class="tiny">Valoración local · SPEC-205</span><div class="metric">8,3 / 10</div><div class="meter"><i style="width:83%"></i></div>Destacan el control del trabajo y la trazabilidad. El coste por turno y la recuperación tras cortes dejan margen de mejora.</div>
+<div class="scroll"><table><tr><th>Área</th><th>Nota</th><th>Fundamento y límite</th></tr>
+<tr><td>Coordinación</td><td>9</td><td>Combina diagramas y reparto dinámico con dependencias. La elección del plan sigue variando.</td></tr>
+<tr><td>Trazabilidad</td><td>9</td><td>Eventos por intento, registros y evidencias. La auditoría estática requiere contraste externo para la interacción real.</td></tr>
+<tr><td>Memoria</td><td>8,5</td><td>Ámbitos y recuperación entre encargos. Falta medir la precisión tras meses de cambios.</td></tr>
+<tr><td>Operación</td><td>8</td><td>Permisos, intervención, versiones y aislamiento. Tras un corte hay que revisar antes de continuar. No se ha acreditado alta disponibilidad multiusuario.</td></tr>
+<tr><td>Eficiencia</td><td>7</td><td>Lectura agrupada y continuidad acotada. Sigue pesando el contexto inicial de cada modelo y la variación de caché.</td></tr></table></div>
+<h2>Oficio y logística</h2>
+<p>Logística y Oficio se ejecutan tres veces por versión. Tandas y decisiones cuentan fases distintas. Caché indica entrada reutilizada. Los controles de navegador y memoria se miden aparte.</p>
+<div class="scroll"><table><tr><th>Mediana</th><th>Tiempo</th><th>Brutos</th><th>Caché</th><th>Nueva + salida</th></tr>
+<tr><td>Logística · 202</td><td>56,4 s</td><td>47.599</td><td>14.872</td><td>32.772</td></tr>
+<tr><td>Logística · 205</td><td>53,8 s</td><td>44.521</td><td>22.618</td><td>21.650</td></tr>
+<tr><td>Oficio · 202</td><td>215,9 s</td><td>104.214</td><td>39.917</td><td>66.007</td></tr>
+<tr><td>Oficio · 205</td><td>209,3 s</td><td>102.738</td><td>51.461</td><td>52.962</td></tr></table></div>
+<p>Cada columna tiene su propia mediana. En proyectos nuevos con Codex y perfil equilibrado, los seis encargos mantuvieron tres tandas y dos decisiones. Saldo correcto de 647,16 € y 432 combinaciones de reserva superadas. Se verificaron actualización, paráfrasis y aislamiento de memoria. No se comprobó equivalencia estética ni lector de pantalla.</p>
+<p class="callout warn">La tercera web necesitó cinco llamadas de diseño. El total bruto de los seis encargos aumentó de 448.009 a 461.342. Al descontar la entrada reutilizada pasó de 292.782 a 222.122. La caché varía y tres muestras no permiten atribuir el cambio a una sola medida.</p>
+<h2>Pruebas fuera de los escenarios habituales</h2>
+<p>Una ejecución por reto. En los algoritmos los agentes de datos y motor trabajaron en paralelo, seguidos de integración y control. Los revisores descartaron atribuir una causa sin pruebas en el análisis del festival.</p>
+<div class="scroll"><table><tr><th>Reto</th><th>Tiempo</th><th>Brutos</th><th>Comprobación</th></tr>
+<tr><td>Sensores</td><td>116 s</td><td>64.168</td><td>504 de 504 casos. Cierre autónomo.</td></tr>
+<tr><td>Telescopio</td><td>193 s</td><td>95.996</td><td>304 de 305. El auditor detectó redondeo de enteros grandes y solicitó un criterio.</td></tr>
+<tr><td>Festival</td><td>163 s</td><td>94.388</td><td>14 minutos y cuatro conexiones confirmadas. Falta un dato definitivo. Se pidió intervención.</td></tr></table></div>
+<p>Los dos casos pendientes se detuvieron al solicitar ayuda. La interfaz ahora conserva un resumen provisional y los motivos si el coordinador intenta cerrar con discrepancias abiertas. Se verificó ese cambio con pruebas locales.</p>
+<p>Para evaluación externa, WorkflowArena estudia delegación libre, OrchestrationBench contrasta flujos con herramientas y MultiAgentBench mide colaboración por hitos. Ninguna puntuación de este manual procede de esos bancos.</p>
+<h2>Prioridades</h2><ol><li>Ensayar reinicios durante escritura y fusión, verificando que reanudar no duplique efectos.</li><li>Medir llamadas, latencia y caché por herramienta sobre más proyectos y sesiones largas.</li><li>Probar permisos y memoria con cambios de equipo, datos caducados y archivos movidos.</li></ol></article>
+<article id="indice" data-name="Índice técnico" data-group="Referencia">
+<h1>Índice técnico</h1><p class="lead">Catálogo histórico de especificaciones implementadas. Filtra por número o asunto. Las decisiones más recientes pueden sustituir a las anteriores.</p>
+<div id="catalog"><input type="search" id="filter" aria-label="Filtrar especificaciones" placeholder="Ej. 204, permisos, MCP…"><p id="count" aria-live="polite"></p>
+<div class="spec"><strong>SPEC-206</strong><span>Transferencia a dominios nuevos</span></div>
+<div class="spec"><strong>SPEC-205</strong><span>Revisión profesional y wiki</span></div>
+<div class="spec"><strong>SPEC-204</strong><span>Lectura inicial de entregas</span></div>
+<div class="spec"><strong>SPEC-203</strong><span>Contexto mínimo de Codex en chat</span></div>
+<div class="spec"><strong>SPEC-202</strong><span>Evaluación adaptativa de calidad</span></div>
+<div class="spec"><strong>SPEC-201</strong><span>Continuidad acotada de especialistas</span></div>
+<div class="spec"><strong>SPEC-200</strong><span>Consulta selectiva de registros</span></div>
+<div class="spec"><strong>SPEC-199</strong><span>Riesgos y comprobaciones pendientes</span></div>
+<div class="spec"><strong>SPEC-198</strong><span>Contratos de salida por tarea</span></div>
+<div class="spec"><strong>SPEC-197</strong><span>Variabilidad de las mediciones</span></div>
+<div class="spec"><strong>SPEC-196</strong><span>Planificación anticipada ampliada</span></div>
+<div class="spec"><strong>SPEC-195</strong><span>Entregas concisas</span></div>
+<div class="spec"><strong>SPEC-194</strong><span>Prefijo estable del coordinador</span></div>
+<div class="spec"><strong>SPEC-193</strong><span>Banco de regresión de orquestación</span></div>
+<div class="spec"><strong>SPEC-192</strong><span>Evidencias por entrega</span></div>
+<div class="spec"><strong>SPEC-191</strong><span>Perfiles de ejecución</span></div>
+<div class="spec"><strong>SPEC-190</strong><span>Memoria de estrategias verificadas</span></div>
+<div class="spec"><strong>SPEC-189</strong><span>Exclusión de recursos del chat</span></div>
+<div class="spec"><strong>SPEC-188</strong><span>Dependencias dentro de la tanda</span></div>
+<div class="spec"><strong>SPEC-187</strong><span>El coordinador decide en chat</span></div>
+<div class="spec"><strong>SPEC-186</strong><span>Dictamen y evidencias en memoria</span></div>
+<div class="spec"><strong>SPEC-185</strong><span>Operaciones locales verificables</span></div>
+<div class="spec"><strong>SPEC-184</strong><span>Continuidad del coordinador</span></div>
+<div class="spec"><strong>SPEC-183</strong><span>Supervisión incremental por evidencia</span></div>
+<div class="spec"><strong>SPEC-182</strong><span>Escrituras independientes en un turno</span></div>
+<div class="spec"><strong>SPEC-181</strong><span>Comparación estadística de ejecuciones</span></div>
+<div class="spec"><strong>SPEC-180</strong><span>Contratos compactos sin pérdida</span></div>
+<div class="spec"><strong>SPEC-179</strong><span>Contraste local de contexto privado</span></div>
+<div class="spec"><strong>SPEC-178</strong><span>Contexto incremental de integración</span></div>
+<div class="spec"><strong>SPEC-177</strong><span>Verificación de tandas paralelas según riesgo</span></div>
+<div class="spec"><strong>SPEC-176</strong><span>Memoria de archivos verificados</span></div>
+<div class="spec"><strong>SPEC-175</strong><span>Reutilización de evidencias paginadas</span></div>
+<div class="spec"><strong>SPEC-174</strong><span>Lectura independiente de fuentes</span></div>
+<div class="spec"><strong>SPEC-173</strong><span>Supervisión adaptativa de entregas parciales</span></div>
+<div class="spec"><strong>SPEC-172</strong><span>Agregados verificables</span></div>
+<div class="spec"><strong>SPEC-171</strong><span>Decisiones independientes evitables</span></div>
+<div class="spec"><strong>SPEC-170</strong><span>Sesión acotada del coordinador</span></div>
+<div class="spec"><strong>SPEC-169</strong><span>Medición del coste base de Codex</span></div>
+<div class="spec"><strong>SPEC-168</strong><span>Comprobaciones deterministas de entregas</span></div>
+<div class="spec"><strong>SPEC-167</strong><span>Planificación anticipada</span></div>
+<div class="spec"><strong>SPEC-166</strong><span>Supervisión conjunta de entregas independientes</span></div>
+<div class="spec"><strong>SPEC-165</strong><span>Banco de regresión</span></div>
+<div class="spec"><strong>SPEC-164</strong><span>Coste efectivo</span></div>
+<div class="spec"><strong>SPEC-163</strong><span>Contexto progresivo</span></div>
+<div class="spec"><strong>SPEC-162</strong><span>Invalidación incremental</span></div>
+<div class="spec"><strong>SPEC-161</strong><span>Evidencias persistentes</span></div>
+<div class="spec"><strong>SPEC-160</strong><span>Cierre proporcional</span></div>
+<div class="spec"><strong>SPEC-159</strong><span>Riesgo dinámico</span></div>
+<div class="spec"><strong>SPEC-158</strong><span>Respuesta local</span></div>
+<div class="spec"><strong>SPEC-157</strong><span>Contratos estructurados verificables</span></div>
+<div class="spec"><strong>SPEC-156</strong><span>Contexto entre llamadas a herramientas</span></div>
+<div class="spec"><strong>SPEC-155</strong><span>Lecturas solapadas en Codex</span></div>
+<div class="spec"><strong>SPEC-154</strong><span>Contexto proporcional del coordinador</span></div>
+<div class="spec"><strong>SPEC-153</strong><span>Vigencia de recursos y resultados</span></div>
+<div class="spec"><strong>SPEC-152</strong><span>Recuperación vectorial local</span></div>
+<div class="spec"><strong>SPEC-151</strong><span>Supervisión proporcional</span></div>
+<div class="spec"><strong>SPEC-150</strong><span>Memoria de supervisión</span></div>
+<div class="spec"><strong>SPEC-149</strong><span>Memoria estructurada de entregas</span></div>
+<div class="spec"><strong>SPEC-148</strong><span>Progreso entre tandas</span></div>
+<div class="spec"><strong>SPEC-147</strong><span>Recuperación del equipo</span></div>
+<div class="spec"><strong>SPEC-146</strong><span>Supervisión según riesgo</span></div>
+<div class="spec"><strong>SPEC-145</strong><span>Estado compartido del equipo</span></div>
+<div class="spec"><strong>SPEC-144</strong><span>Recuperación por conceptos</span></div>
+<div class="spec"><strong>SPEC-143</strong><span>Memoria versionada del proyecto</span></div>
+<div class="spec"><strong>SPEC-142</strong><span>Progreso y recuperación de contexto</span></div>
+<div class="spec"><strong>SPEC-141</strong><span>Ponytail y cierre comprobado</span></div>
+<div class="spec"><strong>SPEC-140</strong><span>Contexto de equipo</span></div>
+<div class="spec"><strong>SPEC-139</strong><span>Confirmación dirigida y diagnóstico</span></div>
+<div class="spec"><strong>SPEC-138</strong><span>Prueba de web de reservas</span></div>
+<div class="spec"><strong>SPEC-137</strong><span>Consultas agrupadas y contexto compacto</span></div>
+<div class="spec"><strong>SPEC-136</strong><span>Eficiencia del equipo y de Codex</span></div>
+<div class="spec"><strong>SPEC-135</strong><span>Presupuesto opcional en el chat</span></div>
+<div class="spec"><strong>SPEC-134</strong><span>Supervisión adaptativa y continuidad de Codex</span></div>
+<div class="spec"><strong>SPEC-133</strong><span>Seguimiento visual e intervención desde el chat</span></div>
+<div class="spec"><strong>SPEC-132</strong><span>Delegación adaptativa en el chat</span></div>
+<div class="spec"><strong>SPEC-131</strong><span>Recuerdos automáticos de proyecto</span></div>
+<div class="spec"><strong>SPEC-130</strong><span>Consumo de cada encargo del chat</span></div>
+<div class="spec"><strong>SPEC-129</strong><span>Consumo de Codex y control de calidad</span></div>
+<div class="spec"><strong>SPEC-128</strong><span>Delegación por capacidades y especialistas temporales</span></div>
+<div class="spec"><strong>SPEC-127</strong><span>Entregas dirigidas entre agentes</span></div>
+<div class="spec"><strong>SPEC-126</strong><span>Proyecto activo e historial del chat</span></div>
+<div class="spec"><strong>SPEC-125</strong><span>Chat del orquestador por proyecto</span></div>
+<div class="spec"><strong>SPEC-124</strong><span>Agentes y entregas visuales en el chat</span></div>
+<div class="spec"><strong>SPEC-123</strong><span>Contexto dirigido desde el chat</span></div>
+<div class="spec"><strong>SPEC-122</strong><span>Mensajes del supervisor en diagramas y chat</span></div>
+<div class="spec"><strong>SPEC-121</strong><span>Pruebas MCP de proyectos y equipos</span></div>
+<div class="spec"><strong>SPEC-120</strong><span>Equipo en vivo y reutilización</span></div>
+<div class="spec"><strong>SPEC-119</strong><span>Delegación y comunicación</span></div>
+<div class="spec"><strong>SPEC-118</strong><span>Chat de orquestación</span></div>
+<div class="spec"><strong>SPEC-117</strong><span>Memoria selectiva</span></div>
+<div class="spec"><strong>SPEC-116</strong><span>Registros de ejecución</span></div>
+<div class="spec"><strong>SPEC-115</strong><span>Biblioteca y versiones</span></div>
+<div class="spec"><strong>SPEC-114</strong><span>Espacio global y proyectos</span></div>
+<div class="spec"><strong>SPEC-113</strong><span>Codex en el escritorio</span></div>
+<div class="spec"><strong>SPEC-110</strong><span>Supervisor preciso: marcar el diff incompleto (comandos y MCP), confirmar leyendo antes de dar un aviso grave, fuera de alcance solo con peso y el contexto de aislamiento y pasos anteriores</span></div>
+<div class="spec"><strong>SPEC-109</strong><span>Ahorro de tokens: medir la escritura en caché y los turnos, continuar la sesión en los reintentos que lo permiten, dar al paso siguiente lo que cambió, quitar herramientas duplicadas o de escritura que sobran, recortar salidas largas, ordenar el prompt y escalonar las ramas para compartir caché, y un solo agente por defecto en el asistente</span></div>
+<div class="spec"><strong>SPEC-108</strong><span>Calidad de las ejecuciones: la corrección llega a los pasos que dependen del corregido, las ramas en paralelo leen sus skills y la carpeta original, no se reanuda lo que llegó a la salida y el trabajo de las ramas de una ejecución cortada se rescata y se reutiliza al reanudar</span></div>
+<div class="spec"><strong>SPEC-106</strong><span>«Que decida un agente» en las preguntas del Supervisor: un agente Sonnet lee la memoria, el diagrama y lo que entregó el paso, decide y responde con su motivo, o devuelve la pregunta si no le toca</span></div>
+<div class="spec"><strong>SPEC-105</strong><span>Modo desarrollador: un Observador (Sonnet) que mira cada ejecución entera, apunta fallos y mejoras con pruebas en un documento del proyecto y opina sobre las preguntas pendientes, sin escribir ni decidir nada</span></div>
+<div class="spec"><strong>SPEC-104</strong><span>Ver por dentro un subdiagrama mientras se ejecuta: avance y pasos activos en el nodo, entrar en él con migas de pan, lista «Ahora mismo» con los pasos activos de todos los niveles, y copia de los subdiagramas usados en cada ejecución</span></div>
+<div class="spec"><strong>SPEC-107</strong><span>Ejecuciones grandes: ramas aisladas en proyectos de Unity, autoría con pasos a la vez, huecos, recortes y reintento del Supervisor, comandos largos en Windows y tokens nuevos frente a releídos</span></div>
+<div class="spec"><strong>SPEC-099</strong><span>Control de versiones, GitHub y GitLab: PR y MR con estado y comprobaciones en «Versiones», «Abrir PR» desde el visor y el asistente, conexión con `gh`/`glab` o con un token cifrado que solo viaja al servidor de origin</span></div>
+<div class="spec"><strong>SPEC-098</strong><span>Control de versiones: sección «Versiones» con ramas, grafo de commits y cambios sin guardar, qué trabajo creó cada rama y cada commit, acciones de git (rama, commit, subir, bajar, fusionar, apartar) con cerrojo mientras hay ejecuciones, y las mismas acciones para el asistente</span></div>
+<div class="spec"><strong>SPEC-097</strong><span>Guarda de rama al ejecutar: campo «Rama de git» en «Ejecutar» (seguir o rama nueva, con cambios sin commit llevados o apartados), ramas protegidas, bloqueo con operaciones a medias, regla de la rama para cada agente con aviso si se sale, y `run.git` con el punto de partida</span></div>
+<div class="spec"><strong>SPEC-096</strong><span>El proyecto es la carpeta en la que se trabaja: `.orquestador` dentro de ella, sin carpeta de trabajo aparte, «Unir» para los proyectos antiguos (sin borrar nada) y la opción «Orquestador y git» para añadirlo al `.gitignore`</span></div>
+<div class="spec"><strong>SPEC-095</strong><span>Los efectos de React no devuelven nada por accidente: el panel del Supervisor caía al cerrarse porque scrollIntoView devuelve una promesa en Chromium; efectos con cuerpo de bloque y un test que lo vigila</span></div>
+<div class="spec"><strong>SPEC-091</strong><span>Empaquetado y releases: instalador de Windows, AppImage de Linux y dmg de macOS con el binario de Claude dentro, datos migrados, avisos de terceros, prueba de humo y releases de GitHub con nombres fijos</span></div>
+<div class="spec"><strong>SPEC-094</strong><span>Seguridad del repositorio: solo el dueño aprueba los PR, a develop desde cualquier rama y a main solo desde develop, main y develop no se borran, y licencia MIT</span></div>
+<div class="spec"><strong>SPEC-093</strong><span>La paleta del Diseñador por carpetas: skills, contextos y MCP agrupados como en Conocimiento, con carpetas que se pliegan y se recuerdan</span></div>
+<div class="spec"><strong>SPEC-092</strong><span>Rutas completas y fin del paso: skills y contextos con su ruta absoluta (también pegados enteros), no buscar por todo el disco, y el paso termina con el resultado aunque quede algo en segundo plano</span></div>
+<div class="spec"><strong>SPEC-090</strong><span>Seguridad para la 1.0, tercera parte: «Solo lectura» sin rg --pre ni textconv de git, secretos conocidos ocultos en los registros y .gitignore de .orquestador, llavero de Linux, más protección contra cerrar el orquestador, IPC solo del marco principal, modo prueba sin terminales, blame con &lt;datos&gt; y skills sin enlaces que salen</span></div>
+<div class="spec"><strong>SPEC-089</strong><span>Seguridad para la 1.0, segunda parte: Bash con código en línea o subidas pregunta, nada toca los datos de la app, ajustes dañados vuelven a «Preguntar», secretos MCP sin pérdidas, CSP en las vistas previas y «Abrir fuera» sin ejecutables</span></div>
+<div class="spec"><strong>SPEC-088</strong><span>Confianza en el proyecto: la configuración de Claude Code de un repositorio con hooks, env o helpers solo se carga si se confía en ella (decisión con huella en los datos de la app), y las aprobaciones de comprobaciones salen del repositorio</span></div>
+<div class="spec"><strong>SPEC-087</strong><span>Confinamiento de los agentes: carpetas protegidas como las ve Windows, secretos nunca, lecturas de fuera según el nivel y web por dominio</span></div>
+<div class="spec"><strong>SPEC-086</strong><span>El asistente con pestañas: cada petición desde un botón abre su pestaña con su propio historial, los turnos siguen en segundo plano y las pestañas se guardan por proyecto en la carpeta de datos de la app</span></div>
+<div class="spec"><strong>SPEC-085</strong><span>Acciones del asistente fiables: quitar un paso reconecta la cadena, mensajes de «after» correctos y run_diagram valida y dice si arrancó</span></div>
+<div class="spec"><strong>SPEC-084</strong><span>El bucle conserva la petición y el criterio: cada agente del cuerpo recibe vuelta, criterio del evaluador, petición original y último motivo</span></div>
+<div class="spec"><strong>SPEC-083</strong><span>Los tokens de caché cuentan: la entrada incluye lo leído y escrito en caché, y el límite de tokens lo mide</span></div>
+<div class="spec"><strong>SPEC-082</strong><span>Modo prueba: la app arrancada con --test-mcp abre un MCP local (token, solo 127.0.0.1, datos aparte) con las acciones del asistente y herramientas para manejar la interfaz, abrir proyectos, responder diálogos, llamar a la API y esperar ejecuciones</span></div>
+<div class="spec"><strong>SPEC-081</strong><span>Decidir con contexto: el router con IA ve qué hay en cada opción y un criterio propio; quien revisa sin ser el destino del retorno escribe el VEREDICTO</span></div>
+<div class="spec"><strong>SPEC-080</strong><span>Su sitio en el flujo: cada paso sabe quién recibe su salida (agente, router, revisión, salida), si su tramo pasa por una revisión y en qué vuelta del bucle va, en el mensaje del usuario</span></div>
+<div class="spec"><strong>SPEC-079</strong><span>Un agente no puede cerrar el orquestador: matar por nombre electron, node, claude u orquestador se deniega con cualquier permiso</span></div>
+<div class="spec"><strong>SPEC-078</strong><span>Aprobaciones largas en un modal: confirmaciones y revisiones con quién pregunta siempre a la vista y «Aprobar» fijo abajo</span></div>
+<div class="spec"><strong>SPEC-077</strong><span>Gobierno de recursos: límite global de agentes, enfriamiento compartido ante límites de uso, presupuesto con aviso y freno, pausa en la siguiente herramienta, tokens agrupados y métricas</span></div>
+<div class="spec"><strong>SPEC-076</strong><span>Memoria del proyecto: convenciones, preferencias, lecciones y avisos falsos que propone la app y aprueba la persona, con índice en el prompt y herramienta de lectura; memoria propia de Claude Code apagada</span></div>
+<div class="spec"><strong>SPEC-075</strong><span>Supervisor con evidencia: comprobaciones deterministas, diff para la revisión, veredicto con gravedad, verificador con skill y calibración de avisos</span></div>
+<div class="spec"><strong>SPEC-074</strong><span>Ejecución duradera: reanudar reproduciendo los eventos por clave de paso (también bucles, decisiones y respuestas) y validar todo el árbol antes de empezar</span></div>
+<div class="spec"><strong>SPEC-073</strong><span>Ramas en paralelo aisladas (worktree o copia desde el estado real de la carpeta), git de solo lectura dentro y fusión por líneas con conflictos que decide la persona</span></div>
+<div class="spec"><strong>SPEC-072</strong><span>Memoria de la ejecución estructurada: bloques con procedencia y tope, relevancia por grafo, decisiones de la persona para todos y notas de los agentes</span></div>
+<div class="spec"><strong>SPEC-071</strong><span>Reintentos con contexto: errores por tipo, jitter y `retry-after`, lo que el siguiente intento sabe del anterior, volver al punto de partida y decisiones reintentables</span></div>
+<div class="spec"><strong>SPEC-070</strong><span>Tiempos límite y pasos parados: latido por inactividad, tiempo máximo por intento, bucle de herramientas y política para preguntas sin respuesta</span></div>
+<div class="spec"><strong>SPEC-069</strong><span>Mejoras visuales (4): conversación como chat con las herramientas agrupadas, memoria en tarjetas (también en la pestaña «Memoria») y Supervisor dentro del diagrama</span></div>
+<div class="spec"><strong>SPEC-068</strong><span>Mejoras visuales (3): panel del paso en ejecución con estado, pestañas Resumen · Conversación · Ficheros y plegado a una franja; barras de scroll finas en toda la app</span></div>
+<div class="spec"><strong>SPEC-067</strong><span>Mejoras visuales (2): Ajustes con índice «General / Este proyecto», una sección cada vez, estado de Claude arriba, opciones en tarjetas y reglas junto a los permisos</span></div>
+<div class="spec"><strong>SPEC-066</strong><span>Mejoras visuales (1): la ventana «Configurar» pasa a un índice con una sección cada vez, marcas de lo cambiado en el paso, «Editar el agente» dentro y pie con «Restablecer paso»; el lateral de cada nodo estrena cabecera con su tipo y secciones plegables</span></div>
+<div class="spec"><strong>SPEC-065</strong><span>Lo que solo puede comprobar una persona termina como aviso, «Dar por bueno» una ejecución fallida (también el asistente, siempre con permiso) y «Hablar con el asistente» desde el aviso del final</span></div>
+<div class="spec"><strong>SPEC-064</strong><span>Configurar un agente desde el diagrama: doble clic o «Configurar…» abre una ventana con «Este paso» (los ajustes del lateral, en ancho) y «El agente» (su ficha, que vale en todos los diagramas)</span></div>
+<div class="spec"><strong>SPEC-063</strong><span>Correcciones de la auditoría del 07/11: el Supervisor ve principio y final de cada paso, memoria sin duplicados, motor fijo por ejecución, coste de las decisiones y textos que dicen lo que hace el motor</span></div>
+<div class="spec"><strong>SPEC-062</strong><span>Control de lo pedido: un paso que no terminó lo suyo se detiene antes de cerrarse y pregunta, y el resultado final se compara con lo que pidió la persona</span></div>
+<div class="spec"><strong>SPEC-061</strong><span>Bandeja del sistema y avisos de escritorio: cerrar deja la app en la bandeja, una sola instancia, y avisos cuando un agente necesita respuesta o acaba una ejecución</span></div>
+<div class="spec"><strong>SPEC-060</strong><span>Supervisor de la ejecución: pieza interna que frena con reglas lo que se sale de los límites, revisa con un modelo barato y configurable si cada paso hizo lo pedido, y escribe la memoria que leen los agentes</span></div>
+<div class="spec"><strong>SPEC-059</strong><span>Repartir el trabajo entre ramas en paralelo: el paso de origen divide su trabajo con `## Común` y `## Para &lt;id&gt;`, y cada rama recibe solo lo suyo</span></div>
+<div class="spec"><strong>SPEC-058</strong><span>Ramas en el diagrama: los pasos de cada rama van rodeados con rayas amarillas, el nodo marca commit, push, PR y demás, y el resumen las destaca</span></div>
+<div class="spec"><strong>SPEC-057</strong><span>Crear un agente por pasos: bienvenida «¿Qué agente necesitas?» con ideas, el asistente redacta el primer borrador, cuatro pasos (qué hace, qué sabe, qué puede hacer, revisar) y una ficha por secciones para editar</span></div>
+<div class="spec"><strong>SPEC-055</strong><span>Archivos que cambian los comandos: un script o un build ejecutado con Bash también aparece en «Archivos» (con un comando, sin copia)</span></div>
+<div class="spec"><strong>SPEC-054</strong><span>Vista previa de lo que hace cada paso: fichas de archivos bajo cada nodo, tarjeta con la web, imagen o documento ya mostrados, ventana grande (escritorio/móvil, comparar, abrir fuera), copia por ejecución y miniaturas en la revisión humana</span></div>
+<div class="spec"><strong>SPEC-053</strong><span>Correcciones guiadas: revisión humana («Lo reviso yo») y «Pedir corrección» de una ejecución terminada; el asistente propone desde qué paso repetir</span></div>
+<div class="spec"><strong>SPEC-052</strong><span>Trabajos: catálogo de diagramas para lanzar con una banda de estado (en marcha, te necesitan, en cola, terminadas), lanzar el mismo diagrama varias veces (a la vez o en cola), copia de lo que usa cada ejecución y un Diseñador que solo diseña</span></div>
+<div class="spec"><strong>SPEC-051</strong><span>Sin preguntas por defecto: «Sin preguntar nunca» por defecto (con migración), MCP y asistente sin «Permitir», rutas de Git Bash</span></div>
+<div class="spec"><strong>SPEC-050</strong><span>Claude Code completo: prompt de Claude Code, subagentes, `.claude`, «Sin preguntar nunca» como bypass y asistente sin límites</span></div>
+<div class="spec"><strong>SPEC-021</strong><span>Interfaz visual: temas, iconos y diseño</span></div>
+<div class="spec"><strong>SPEC-025</strong><span>Instalar agentes y skills desde carpeta o Zip</span></div>
+<div class="spec"><strong>SPEC-028</strong><span>Pantalla de inicio y proyectos recientes</span></div>
+<div class="spec"><strong>SPEC-034</strong><span>Revisión con retorno (bucle condicional dibujado)</span></div>
+<div class="spec"><strong>SPEC-035</strong><span>Pantalla Ejecuciones: submenú, historial y vista de una ejecución</span></div>
+<div class="spec"><strong>SPEC-037</strong><span>Nodo «Transformar»: datos a JSON con esquema, Markdown o texto, por reglas o con Claude</span></div>
+<div class="spec"><strong>SPEC-045</strong><span>Ficheros de cada paso (también si se para), visor con cambios, cronograma con esperas y relato, y auditoría de la ejecución</span></div>
+<div class="spec"><strong>SPEC-048</strong><span>Diálogo «Ejecutar» en un modal con pestañas (Ejecución / Entregable) y adjuntos en la entrada</span></div>
+<div class="spec"><strong>SPEC-046</strong><span>Entregable de la ejecución: qué se recibe al final (enlaces, resumen .md, JSON, secciones propias), aviso a los pasos finales y composición en la Salida</span></div>
+<div class="spec"><strong>SPEC-047</strong><span>Permisos de los agentes: Preguntar, Automático (solo pregunta borrar, salir de la carpeta o publicar fuera) y Sin preguntar nunca, en el proyecto y por agente (con Solo lectura); comandos sencillos sin preguntar</span></div>
+<div class="spec"><strong>SPEC-043</strong><span>Resultados en Markdown y «Confirmar antes de terminar» por paso</span></div>
+<div class="spec"><strong>SPEC-042</strong><span>Inspector de conexiones: qué se envió por un hilo y con qué contexto arrancó el agente</span></div>
+<div class="spec"><strong>SPEC-039</strong><span>Agentes que preguntan antes de actuar (semáforo), mano levantada al preguntar e iconos de agente</span></div>
+<div class="spec"><strong>SPEC-038</strong><span>Rediseño del asistente, alta de MCP guiada, biblioteca con carpetas, Spec Kit preinstalado y vistas de ejecución</span></div>
+<div class="spec"><strong>SPEC-036</strong><span>Conocimiento obligatorio (skills, contextos, MCP) y registro de uso</span></div>
+<div class="spec"><strong>SPEC-027</strong><span>Adaptador de Claude (motor real)</span></div>
+<div class="spec"><strong>SPEC-026</strong><span>Redactar agentes, skills y contextos con Claude</span></div>
+<div class="spec"><strong>SPEC-020</strong><span>Servicio de ejecución</span></div>
+</div></article></main>
+<script>
+const $=id=>document.getElementById(id);
+const pages=[...document.querySelectorAll('article')], links=[], entries=[...document.querySelectorAll('.spec')];
+const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function add(parent,type,text){
+ const e=document.createElement(type);e.textContent=text;parent.append(e);return e;
+}
+function link(parent,page,label){
+ const a=add(parent,'a',label);a.href='#'+page.id;return a;
+}
+pages.forEach((page,i)=>{
+ if(page.dataset.group)add($('nav'),'h2',page.dataset.group);
+ const a=link($('nav'),page,page.dataset.name);
+ a.prepend(add(document.createDocumentFragment(),'small',String(i+1).padStart(2,'0')));
+ links.push(a);
+ page.dataset.key=clean(page.dataset.name+' '+(page.id==='indice'?'especificaciones':page.textContent));
+ const turn=add(page,'div','');turn.className='turn';
+ if(i)link(turn,pages[i-1],'← '+pages[i-1].dataset.name);
+ if(i+1<pages.length)link(turn,pages[i+1],pages[i+1].dataset.name+' →');
+});
+function menu(open){
+ document.body.classList.toggle('open',open);$('menu').setAttribute('aria-expanded',String(open));
+}
+function show(){
+ const index=Math.max(0,pages.findIndex(p=>p.id===location.hash.slice(1)));
+ pages.forEach((p,i)=>{
+   p.hidden=i!==index;
+   if(i===index)links[i].setAttribute('aria-current','page');
+   else links[i].removeAttribute('aria-current');
+ });
+ $('crumb').textContent=pages[index].dataset.name;
+ document.title=pages[index].dataset.name+' · Orquestador';
+ menu(false);window.scrollTo(0,0);
+}
+function filter(){
+ let n=0;
+ for(const e of entries){e.hidden=!clean(e.textContent).includes(clean($('filter').value.trim()));if(!e.hidden)n++}
+ $('count').textContent=n+' especificaciones';
+}
+function search(){
+ const term=clean($('q').value.trim()),r=$('results');
+ r.replaceChildren();r.hidden=!term;$('nav').hidden=!!term;
+ if(!term)return;
+ for(const p of pages)if(p.dataset.key.includes(term))link(r,p,p.dataset.name);
+ const hits=entries.filter(e=>clean(e.textContent).includes(term));
+ if(hits.length){
+ const a=link(r,$('indice'),'Índice técnico · '+hits.length+' coincidencias');
+ a.onclick=()=>{$('filter').value=$('q').value;filter()};
+ }
+ if(!r.childElementCount)add(r,'p','Sin coincidencias. Prueba otra palabra.');
+}
+$('q').oninput=search;$('filter').oninput=filter;
+$('menu').onclick=()=>menu(!document.body.classList.contains('open'));
+$('print').onclick=()=>window.print();
+$('rail').onclick=e=>{
+ const a=e.target.closest('a');if(!a)return;
+ $('q').value='';search();menu(false);
+ if(a.hash===location.hash)show();
+};
+document.addEventListener('keydown',e=>{
+ if(e.key==='/'&&e.target.tagName!=='INPUT'){e.preventDefault();menu(true);$('q').focus()}
+ if(e.key==='Escape'){$('q').value='';search();menu(false);$('q').blur()}
+ if(e.key==='Enter'&&e.target===$('q'))$('results').querySelector('a')?.click();
+});
+const caption=$('caption').textContent;
+for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>{
+ const graph=button.dataset.mode==='graph';
+ $('graphMap').hidden=!graph;$('chatMap').hidden=graph;
+ for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b===button));
+ $('caption').textContent=graph?'El diseñador fija el recorrido. La condición elige entre revisar y entregar.':caption;
+};
+window.addEventListener('hashchange',show);show();filter();
+</script></body></html>

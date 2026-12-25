@@ -16,6 +16,10 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [206](206-transferencia.md) | Transferencia a dominios nuevos | M23 | Implementada |
+| [205](205-revision-profesional.md) | Revisión profesional y wiki | M23 | Implementada |
+| [204](204-lectura-inicial.md) | Lectura inicial de entregas | M23 | Implementada |
+| [203](203-contexto-codex.md) | Contexto mínimo de Codex en chat | M23 | Implementada |
 | [202](202-calidad-adaptativa.md) | Evaluación adaptativa de calidad | M23 | Implementada |
 | [201](201-continuidad-especialistas.md) | Continuidad acotada de especialistas | M23 | Implementada |
 | [200](200-consulta-registro.md) | Consulta selectiva de registros | M23 | Implementada |

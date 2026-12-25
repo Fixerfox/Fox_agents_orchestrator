@@ -136,6 +136,12 @@ export class ProviderAdapter implements AgentAdapter {
       const missed = (request.missing ?? []).map((m) => plan.items.find((i) => i.kind === m.kind && i.id === m.id)).filter((i) => i !== undefined);
       const settings = this.env.settings();
       const level = effectivePermission(agent, settings);
+      const chat = request.chatDelivery && settings.engine === 'codex';
+      const dataOnly = chat && request.contextOnly && level === 'readonly' && !agent.askFirst &&
+        !assigned.length && !skills.length && contexts.every(c => c.kind === 'text') &&
+        !request.input.files.length && !request.projectMemory && !request.missing?.length && !request.verify;
+      const reads = chat && !dataOnly && !agent.askFirst && !assigned.length && !request.resume && !request.verify &&
+        !request.previousAttempt && request.attempt === 1 && request.initialReads;
       // La política corre en canUseTool y en el gancho, con una sola decisión por llamada [R50.4].
       const guard = guardedPolicy(
         withPause(request.whilePaused, withCommandLimit(withSelfProtection(note, watchCommands(
@@ -175,7 +181,7 @@ export class ProviderAdapter implements AgentAdapter {
           ...(request.maxCostUsd !== undefined ? { maxBudgetUsd: request.maxCostUsd } : {}),
           controller,
           // Quien no puede escribir no recibe las herramientas de escritura [R109.13].
-          toolList: level === 'readonly' || request.verify ? agentTools(loadsClaudeConfig(settings)).filter((t) => !(WRITE_TOOLS as readonly string[]).includes(t)) : agentTools(loadsClaudeConfig(settings)),
+          toolList: dataOnly ? ['AskUserQuestion'] : level === 'readonly' || request.verify ? agentTools(loadsClaudeConfig(settings)).filter((t) => !(WRITE_TOOLS as readonly string[]).includes(t)) : agentTools(loadsClaudeConfig(settings)),
           // Las de archivos de un MCP duplican las propias y escapan del registro: fuera, salvo que la ficha las pida [R109.12].
           ...(agent.keepFileMcp ? {} : { disallowedTools: fileMcpTools(Object.keys(mcpServers).filter((s) => s !== MEMORY_SERVER)) }),
           // La sesión se guarda para poder continuarla en un reintento [R109.4].
@@ -184,13 +190,15 @@ export class ProviderAdapter implements AgentAdapter {
           claudeCode: true,
           projectTrusted: (await this.env.projectConfigTrusted?.(folder ?? this.env.projectRoot)) ?? true,
         }),
+        ...(reads && reads.length ? { initialReads: reads } : {}),
         ...(settings.engine === 'codex' ? { reportTurns: true } : {}),
         ...(settings.engine === 'codex' && (level === 'readonly' || request.verify) ? { compactRead: true } : {}),
         ...(settings.engine === 'codex' && (request.reasoning ?? agent.reasoning) ? { reasoning: request.reasoning ?? agent.reasoning } : {}),
         ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
         // El prompt de Claude Code, con lo del agente al final [R50.1].
         systemPrompt: claudeCodePrompt(
-          buildSystemPrompt(agent, contexts, skills, summary ?? { text: '(carpeta del proyecto)' }, plan, {
+          buildSystemPrompt(agent, contexts, skills, dataOnly ? undefined : summary ?? { text: '(carpeta del proyecto)' }, plan, {
+            ...(chat ? { codexChat:true } : {}),
             ...(request.chatDelivery ? { chatDelivery: true } : {}),
             ...(request.confirm ? { confirm: true } : {}),
             ...(request.split ? { split: request.split } : {}),

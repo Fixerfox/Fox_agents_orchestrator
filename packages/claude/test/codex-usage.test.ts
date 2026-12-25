@@ -168,3 +168,27 @@ it.each([true,false])('[R141.2] cierre en un turno solo con escritura permitida 
     else await expect(access(join(cwd, 'x.txt'))).rejects.toThrow();
   } finally { await rm(cwd, { recursive: true }); }
 });
+
+it('[R204.1] la lectura previa usa la política por archivo y comunica denegaciones antes del primer turno', async () => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const cwd = await mkdtemp(join((await import('node:os')).tmpdir(),'orq-pre-'));
+  try {
+    await writeFile(join(cwd,'a.ts'),'texto autorizado');
+    await writeFile(join(cwd,'b.ts'),'texto restringido');
+    const canUseTool = vi.fn(async (_: string, args: Record<string,unknown>) => String(args['file_path']).endsWith('a.ts') ?
+      {behavior:'allow' as const,updatedInput:args} : {behavior:'deny' as const,message:'No'});
+    const query = createCodexQuery(async () => ({async run(input) {
+      expect(input).toContain('texto autorizado');
+      expect(input).not.toContain('texto restringido');
+      expect(input).toContain('denegada');
+      return {finalResponse:JSON.stringify({action:'finish',value:'Listo'}),usage:null};
+    }}));
+    const messages = [];
+    for await (const event of query({prompt:'Revisa',options:{cwd,tools:['Read'],reportTurns:true,compactRead:true,
+      initialReads:['a.ts','b.ts'],canUseTool}})) messages.push(event);
+    expect(canUseTool).toHaveBeenCalledTimes(2);
+    expect(messages.slice(0,2).map(m => m.type)).toEqual(['assistant','user']);
+    expect(JSON.stringify(messages[1])).toContain('"is_error":true');
+  } finally { await rm(cwd,{recursive:true,force:true}); }
+});
