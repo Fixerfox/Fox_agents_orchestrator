@@ -155,3 +155,14 @@ it('[R193.1] [R193.2] el banco separa metadatos ausentes de cero y no lanza prov
   expect(b.metrics.retries.median).toBe(0);
   expect(compare([full,report],[full])[0].metrics.retries).toBeUndefined();
 });
+
+it('[R197.1] conserva muestras fallidas, calcula medianas y evita dividir por cero', async () => {
+  const { compare } = await import(pathToFileURL(join(__dirname,'../../../scripts/compare-runs.mjs')).href);
+  const sample = (ms: number) => ({ ms, tokens: 10, usage: { supervisor: { inputTokens: 7, cachedTokens: 0, outputTokens: 3 } }, rounds: [{ agents: ['a'], reviews: [] }] });
+  const [,b] = compare([sample(100)],[sample(50),sample(80),sample(140)]);
+  expect(b.runs.map((r: {ok:boolean}) => r.ok)).toEqual([false,false,false]);
+  expect(b.changePercent.ms).toBe(-20);
+  expect(b.changePercent.cache).toBeNull();
+  const [,failure] = compare([sample(100)],[{ ...sample(80), browser: true, passed: false, error: 'Aviso' }]);
+  expect(failure.runs[0]).toMatchObject({ ok: false, browser: true, detail: 'Aviso' });
+});

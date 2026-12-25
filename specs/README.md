@@ -16,6 +16,10 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [197](197-variabilidad.md) | Variabilidad de las mediciones | M23 | Implementada |
+| [196](196-anticipacion-ampliada.md) | Planificación anticipada ampliada | M23 | Implementada |
+| [195](195-entregas-concisas.md) | Entregas concisas | M23 | Implementada |
+| [194](194-prefijo-estable.md) | Prefijo estable del coordinador | M23 | Implementada |
 | [193](193-banco-orquestacion.md) | Banco de regresión de orquestación | M23 | Implementada |
 | [192](192-evidencia-chat.md) | Evidencias por entrega | M23 | Implementada |
 | [191](191-perfiles-chat.md) | Perfiles de ejecución | M23 | Implementada |

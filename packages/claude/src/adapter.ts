@@ -187,6 +187,7 @@ export class ProviderAdapter implements AgentAdapter {
         // El prompt de Claude Code, con lo del agente al final [R50.1].
         systemPrompt: claudeCodePrompt(
           buildSystemPrompt(agent, contexts, skills, summary ?? { text: '(carpeta del proyecto)' }, plan, {
+            ...(request.chatDelivery ? { chatDelivery: true } : {}),
             ...(request.confirm ? { confirm: true } : {}),
             ...(request.split ? { split: request.split } : {}),
             ...(request.git ? { git: request.git } : {}),

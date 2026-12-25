@@ -422,3 +422,11 @@ it('[R142.4] [R141.1] Ponytail condicional de agentes y asistente con modo norma
     expect(prompt).toContain('modo normal');
   }
 });
+
+it('[R195.1] entrega concisa solo en chat y conserva los contratos y la evidencia', () => {
+  const agent = newAgent('a','A');
+  const prompt = buildSystemPrompt(agent, [], [], undefined, undefined, { chatDelivery: true });
+  expect(prompt).toContain('cada dato una vez en outputs');
+  expect(prompt).toContain('contratos, evidencias, incidencias y pendientes');
+  expect(buildSystemPrompt(agent, [], [])).not.toContain('cada dato una vez');
+});

@@ -261,7 +261,7 @@ export class TeamSession {
       throw error;
     }
     if (!repair && plan.action === 'work') {
-      this.queue = future(response.proposal);
+      this.queue = future(response.proposal, chat.limits.rounds - (chat.rounds.length - (chat.turnStart ?? 0)) - 1);
       this.signature = signature;
     }
     return this.applyPlan(plan, false);

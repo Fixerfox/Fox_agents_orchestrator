@@ -16,9 +16,9 @@ export function accepts(type: unknown, value: unknown) {
   }
 }
 
-export function future(proposal: unknown) {
+export function future(proposal: unknown, remaining: number) {
   const next = object(proposal) && proposal['next'];
-  return Array.isArray(next) && next.length <= 2 && !containsSecrets(JSON.stringify(next)) ? next : [];
+  return Array.isArray(next) && next.length <= Math.min(5, remaining) && !containsSecrets(JSON.stringify(next)) ? next : [];
 }
 
 export function anticipate(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {

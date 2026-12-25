@@ -251,6 +251,7 @@ export interface AnsweredQuestion {
 }
 
 export interface AgentRequest {
+  chatDelivery?: true;
   reasoning?: 'low' | 'medium' | 'high' | 'xhigh';
   nodeId: Id;
   agentId: Id;

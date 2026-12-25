@@ -446,10 +446,14 @@ it('[R168.1] comprueba tipos sin coerción', async () => {
   expect(accepts('object',[])).toBe(false);
 });
 
-it.each(['ok','context','field','warning','alert'])('[R167.1] [R167.2] anticipa con registros verificados y reevalúa el cierre (%s)', async mode => {
+it.each(['ok','chain','context','field','warning','alert'])('[R196.1] [R167.1] [R167.2] anticipa con registros verificados y reevalúa el cierre (%s)', async mode => {
   const next = { ...work, requires: { t1: { n: mode === 'field' ? 'string' : 'integer' } },
     tasks: [{ agentId: 'dev', task: 'Calcula', dependsOn: ['t1'], inputs: [{ taskId: 't1', outputs: ['n'] }] }] };
-  const { ports, inputs, startTeam } = fixture({ ...work, next: [next] }, finish);
+  const queue = mode === 'chain' ? [next, ...['t2','t3'].map(taskId => ({
+    ...work, requires: { [taskId]: { n: 'integer' } },
+    tasks: [{ agentId: 'dev', task: 'Contrasta ' + taskId, dependsOn: [taskId], inputs: [{ taskId, outputs: ['n'] }] }],
+  }))] : [next];
+  const { ports, inputs, startTeam } = fixture({ ...work, next: queue }, finish);
   if (mode === 'context') ports.context = async () => String(inputs.length);
   let count = 0;
   ports.runs.subscribe = async runId => {
@@ -463,12 +467,13 @@ it.each(['ok','context','field','warning','alert'])('[R167.1] [R167.2] anticipa 
       { type: 'run.finished', status: 'succeeded', runId, seq: 5 },
     ] as RunEvent[] };
   };
-  const session = new TeamSession(ports,'chat','Objetivo',{ ...limits, mode: 'auto', rounds: 2 });
+  const session = new TeamSession(ports,'chat','Objetivo',{ ...limits, mode: 'auto', rounds: queue.length + 1 });
   session.start();
   await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
   expect(inputs).toHaveLength(2);
   expect(session.chat.coordination).toEqual({ decisions: 2, resumed: 0 });
-  expect(startTeam).toHaveBeenCalledTimes(mode === 'ok' ? 2 : 1);
+  expect(startTeam).toHaveBeenCalledTimes(mode === 'chain' ? 4 : mode === 'ok' ? 2 : 1);
+  if (mode === 'chain') expect(session.chat.rounds.slice(1).every(r => r.anticipated && r.tasks[0]?.received?.includes('37'))).toBe(true);
   if (mode === 'ok') {
     expect(session.chat.rounds[1]?.anticipated).toBe(true);
     expect(session.chat.rounds[1]?.tasks[0]?.received).toContain('37');
@@ -508,4 +513,12 @@ it('[R185.1] aplica precedencia sin aproximaciones ni ejecución de texto', asyn
   expect(exactArithmetic('64/4/2')).toContain('= 8');
   for (const text of ['2+3/2','2+2/0','1+2+3 guarda','1+2**4','1+'.repeat(12)+'1','999999999999999*20+1'])
     expect(exactArithmetic(text)).toBeUndefined();
+});
+
+it('[R196.1] anticipa más de dos pasos solo dentro del presupuesto de tandas', async () => {
+  const { future } = await import('../src/anticipated');
+  const next = Array.from({length: 5}, () => ({ action: 'work' }));
+  expect(future({ next },5)).toEqual(next);
+  expect(future({ next },4)).toEqual([]);
+  expect(future({ next: [...next, next[0]] },6)).toEqual([]);
 });

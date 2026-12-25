@@ -349,3 +349,42 @@ it('[R187.2] evita duplicar una entrega pendiente del coordinador y excluye el c
   expect(dependent.received).not.toContain('privateMatch');
   expect(plannerInput(chat, agents, '')).toContain('privateMatch');
 });
+
+it('[R194.1] el prefijo permanece estable tras nuevas indicaciones y preserva el orden', () => {
+  const chat = conversation();
+  const first = plannerInput(chat, agents, 'Proyecto');
+  chat.messages.push({ by: 'user', text: 'Cambio' });
+  const next = plannerInput(chat, agents, 'Proyecto');
+  expect(next.startsWith(first.split('"messages"')[0]!)).toBe(true);
+  expect(Object.keys(JSON.parse(next)).slice(0,4)).toEqual(['agents','limits','goal','context']);
+  expect(JSON.parse(next).messages).toEqual(chat.messages);
+  expect(JSON.parse(next).agents).toEqual(agents);
+});
+
+it('[R195.2] recupera el contrato auditado sin borrar alertas ni alterar las entregas', () => {
+  const chat = conversation();
+  const source = reports('t1').at(-1)!;
+  const audit = reports('t2').at(-1)!;
+  audit.id = 'audit:1';
+  const data = 'A'.repeat(7100);
+  const verdict = 'B'.repeat(9000);
+  source.declared = { outputs: { data, keep: 42 }, issues: ['Aviso'] };
+  audit.declared = { outputs: { verdict } };
+  chat.rounds.push({ status: 'succeeded', tasks: plan(chat,a).tasks, records: [source] });
+  const task = { ...chat.rounds[0]!.tasks[0]!, id:'t2', reviewOf:'t1', inputs:[{taskId:'t1',outputs:['data']}],
+    received: JSON.stringify([source]) };
+  chat.rounds.push({ status:'succeeded', tasks:[task], records:[audit] });
+  const before = JSON.stringify(chat);
+  const project = () => JSON.parse(plannerInput(chat, agents, '')).records;
+  const view = project();
+  expect(view[0]).toMatchObject({ consumedOutputs:['data'], declared:{ outputs:{ keep:42 }, issues:['Aviso'] } });
+  expect(view[1].declared.outputs.verdict).toBe(verdict);
+  expect(JSON.stringify(view).length).toBeLessThanOrEqual(16000);
+  expect(JSON.stringify(chat)).toBe(before);
+  task.received = task.received.replace('AAAA', 'ZZZZ');
+  expect(project()[0].declared.outputs.data).toBe(data);
+  expect(project()[1].truncated).toBe(true);
+  task.received = '[]';
+  expect(project()[0].declared.outputs.data).toBe(data);
+  expect(project()[1].truncated).toBe(true);
+});

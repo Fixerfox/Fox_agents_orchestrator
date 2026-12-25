@@ -33,14 +33,17 @@ function sample(raw) {
       const review = order ? item[2] : item;
       return review?.status === (coordinated ? 'coordinated' : 'reviewed') && review.alerts?.length === 0;
     }));
-  return { order, ok, stats };
+  const external = order ? raw.find(x => typeof x.orderCheck === 'boolean') : run;
+  const control = order ? external?.orderCheck : run.browser;
+  const detail = !ok && typeof external?.error === 'string' ? external.error.slice(0, 500) : undefined;
+  return { order, ok, stats, control, detail };
 }
 
 export function compare(before, after) {
   const groups = [before.map(sample), after.map(sample)];
   if (groups.some(group => !group.length) || groups.flat().some(s => s.order !== groups[0][0].order))
     throw Error('Se requieren dos grupos del mismo escenario');
-  return groups.map(group => {
+  const reports = groups.map(group => {
     const metrics = {}, mad = {};
     const median = v => (v[Math.floor((v.length - 1) / 2)] + v[Math.floor(v.length / 2)]) / 2;
     for (const k of Object.keys(group[0].stats)) {
@@ -49,8 +52,17 @@ export function compare(before, after) {
       metrics[k] = { min: v[0], median: median(v), max: v.at(-1) };
       mad[k] = v.length === 1 ? null : median(v.map(x => Math.abs(x - metrics[k].median)).sort((a,b) => a-b));
     }
-    return { samples: group.length, mad, successRate: group.filter(s => s.ok).length / group.length, quality: group.every(s => s.ok), metrics };
+    return { runs: group.map(({ ok, stats, order, control, detail }) => ({
+      ok, ...stats, ...(order ? { orderCheck: control } : { browser: control }), ...(detail ? { detail } : {}),
+    })), samples: group.length, mad, successRate: group.filter(s => s.ok).length / group.length, quality: group.every(s => s.ok), metrics };
   });
+  const [base, current] = reports;
+  current.changePercent = {};
+  for (const [key, metric] of Object.entries(current.metrics)) {
+    const reference = base.metrics[key]?.median;
+    current.changePercent[key] = reference ? 100 * (metric.median - reference) / reference : null;
+  }
+  return reports;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

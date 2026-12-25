@@ -88,12 +88,13 @@ export const CHANGES_RULE =
  * compartan la caché [R109.16]: reglas comunes (iguales con el mismo nivel), memoria del proyecto, lo del agente y,
  * al final, lo de la ejecución y la carpeta.
  */
-export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefinition[], skills: SkillDefinition[], folder?: { text: string }, plan?: KnowledgePlan, opts: { confirm?: boolean; split?: string; git?: string; deliverable?: { role: 'final' | 'goal'; text: string }; level?: PermissionLevel; projectMemory?: string; /** Para decir dónde está todo y que no busque por el disco [R92.4]. */ projectRoot?: string } = {}): string {
+export function buildSystemPrompt(agent: AgentDefinition, contexts: ContextDefinition[], skills: SkillDefinition[], folder?: { text: string }, plan?: KnowledgePlan, opts: { chatDelivery?: boolean; confirm?: boolean; split?: string; git?: string; deliverable?: { role: 'final' | 'goal'; text: string }; level?: PermissionLevel; projectMemory?: string; /** Para decir dónde está todo y que no busque por el disco [R92.4]. */ projectRoot?: string } = {}): string {
   const must = (kind: KnowledgeItem['kind']) => (plan?.items ?? []).filter((i) => i.kind === kind && i.required);
   const isMust = (kind: KnowledgeItem['kind'], id: string) => must(kind).some((i) => i.id === id);
   const optionalContexts = contexts.filter((c) => !isMust('context', c.id));
   const optionalSkills = skills.filter((s) => !isMust('skill', s.id));
   const parts: string[] = ['Eres un agente de un diagrama de trabajo. Si recibes registros anteriores, considera las observaciones del supervisor como evidencia y distingue los elementos sin verificar.', HANDOFF_RULE];
+  if (opts.chatDelivery) parts.push('En el chat, salvo formato exigido, resume en una frase y entrega cada dato una vez en outputs. Referencia archivos por ruta sin transcribirlos. Conserva íntegros los entregables pedidos, contratos, evidencias, incidencias y pendientes. Evita repetir el encargo y las claves opcionales vacías.');
   if (!skills.some(s => s.id.toLowerCase() === 'ponytail' || s.name.toLowerCase() === 'ponytail')) parts.push(PONYTAIL);
   // 1 · Reglas comunes: las mismas para todos los pasos con el mismo nivel de permisos.
   if (folder) {
