@@ -1,4 +1,4 @@
-import { actionsOf, pushAction, type StepTrail } from './supervisor-trail';
+import { stepReview, pushAction, type StepTrail } from './supervisor-trail';
 import { ParallelProof, PartialProof, type PartialReview } from './adaptive';
 import { clipMiddle, redactString, stops, type AiReviewMode, type CheckResult, type Id, type Payload, type Severity, type StopAt } from '../../shared';
 import type { EvidenceSource } from '../checks-port';
@@ -19,8 +19,6 @@ const CHECK_MS = 60_000;
 const RESULT_CHARS = 3000;
 /** Lo que espera la pasada de confirmación, que lee archivos [R110.4]. */
 const CONFIRM_MS = 120_000;
-/** Notas de pasos anteriores que ve la revisión [R110.11]. */
-const PREVIOUS_NOTES = 12;
 const PREVIOUS_CHARS = 400;
 const ACTION_CHARS = 160;
 
@@ -254,11 +252,6 @@ export class Supervisor {
     };
   }
 
-  private request(trail: StepTrail, output: Payload): SupervisorReview {
-    const previous = this.notes.slice(-PREVIOUS_NOTES);
-    return { step: this.d.labelOf(trail.nodeId, trail.path), ...(previous.length > 0 ? { previous } : {}), order: this.d.order.text, ...(this.d.correction ? { correction: this.d.correction.text } : {}), input: trail.input, ...(trail.task ? { task: trail.task } : {}), actions: actionsOf(trail), output: { text: output.text, files: [...new Set([...output.files, ...trail.files])].filter((f) => !trail.uncertain.has(f)) } };
-  }
-
   /** Señal propia de una consulta, que se cancela con la ejecución o por su cuenta [R63.7]. */
   private child(): { signal: AbortSignal; abort(): void; dispose(): void } {
     const c = new AbortController();
@@ -322,7 +315,7 @@ export class Supervisor {
         } : undefined;
         const verifyPartial = !how.coordinator && !this.d.deliverable && !this.d.correction &&
           !falseAlarms.length && !this.told.size && (this.proof ?? this.paired.get(nodeId))?.canVerifyTogether(output.text);
-        return decider.supervise!({ ...(verifyPartial ? { verifyPartial: true } : {}), ...(batch ? { batch } : {}), ...this.request(trail, output), ...(how.coordinator ? { coordinator: true } : {}), ...(purpose ? { purpose } : {}), evidence: await this.evidenceOf(trail, how, s), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s);
+        return decider.supervise!({ ...(verifyPartial ? { verifyPartial: true } : {}), ...(batch ? { batch } : {}), ...stepReview(trail, output, this.notes, this.d), ...(how.coordinator ? { coordinator: true } : {}), ...(purpose ? { purpose } : {}), evidence: await this.evidenceOf(trail, how, s), ...(falseAlarms.length > 0 ? { falseAlarms } : {}) }, s);
       });
       const { verdict: final, confirmed } = await this.confirmed(trail, verdict, how.dir, output);
       const severity = this.reviewed(trail, final, confirmed);

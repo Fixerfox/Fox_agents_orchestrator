@@ -42,3 +42,21 @@ export function pushAction(trail: StepTrail, text: string): void {
 }
 
 export const actionsOf = (t: StepTrail): string[] => [...t.head, ...(t.omitted > 0 ? [`… (${t.omitted} acciones omitidas) …`] : []), ...t.tail];
+
+/** Solo se entrega al modelo el resultado positivo de la comprobación local. */
+export function stepReview(trail: StepTrail, output: Payload, notes: string[],
+  deps: Pick<import('./supervisor').SupervisorDeps, 'order' | 'partialReview' | 'labelOf' | 'correction'>): import('../adapter').SupervisorReview {
+  const previous = notes.slice(-12);
+  const privateMatch = trail.agentId && deps.partialReview?.matchesPrivate?.(trail.nodeId, trail.agentId, output.text);
+  return {
+    ...(privateMatch ? { privateMatch: true } : {}),
+    step: deps.labelOf(trail.nodeId, trail.path),
+    ...(previous.length ? { previous } : {}),
+    order: deps.order.text,
+    ...(deps.correction ? { correction: deps.correction.text } : {}),
+    input: trail.input,
+    ...(trail.task ? { task: trail.task } : {}),
+    actions: actionsOf(trail),
+    output: { text: output.text, files: [...new Set([...output.files, ...trail.files])].filter(f => !trail.uncertain.has(f)) },
+  };
+}

@@ -3,7 +3,7 @@ import type { RunEvent } from '../events';
 import type { TeamTask } from '../team';
 import { handoffOf } from '../records';
 
-export interface PartialReview { task: TeamTask; goal: string; parallelTasks?: TeamTask[]; contracted?: true }
+export interface PartialReview { task: TeamTask; goal: string; parallelTasks?: TeamTask[]; contracted?: true; matchesPrivate?: (node: string, agent: string, text: string) => boolean }
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 

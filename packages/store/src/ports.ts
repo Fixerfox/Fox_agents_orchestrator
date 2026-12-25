@@ -40,6 +40,11 @@ export function runRepositoryOf(store: ProjectStore): RunRepository {
 export function libraryReaderOf(store: ProjectStore): LibraryReader {
   return {
     agents: () => store.runtimeAgents(),
+    privateSource: (id, instructions) => {
+      const source = store.agentContexts.get(id);
+      if (!source || store.baseContext) return;
+      if (instructions === source || instructions.startsWith(source + '\n\n')) return source;
+    },
     contexts: () => store.listContexts(),
     skills: () => store.listSkills(),
     mcp: () => store.listMcp(),

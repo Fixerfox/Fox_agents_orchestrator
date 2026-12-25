@@ -1,4 +1,5 @@
 import type { Diagram, FindingState, StoredObservations, MemoryEntry, Orchestrator, PendingQuestion, RunAcceptance, RunEvent, RunMeta, RunOptions, TeamTask } from '@orquestador/core';
+import { privateComparison } from './private-comparison';
 import { RunControl } from './run-control';
 import { RunCorrections } from './run-corrections';
 import { RunFeedback } from './run-feedback';
@@ -23,6 +24,7 @@ export class RunService {
   private readonly corrections: RunCorrections;
   private readonly files: RunFiles;
   private readonly history: RunHistory;
+  private readonly source: RunPorts['library']['privateSource'];
   private readonly launcher: RunLauncher;
   private readonly queue: RunQueue;
 
@@ -34,6 +36,7 @@ export class RunService {
     /** Copias de lo que usa cada ejecución; las comparte con el motor [R52.1]. */
     snapshots?: RunSnapshots,
   ) {
+    this.source = ports.library.privateSource;
     const live = new LiveRuns();
     this.history = new RunHistory(live, ports.runs, ports.library);
     this.files = new RunFiles(live, ports.runs, ports.policy, ports.files, this.history, ports.stepDir ? (runId, key) => ports.stepDir!(runId, key) : undefined);
@@ -178,7 +181,13 @@ export class RunService {
       node.agentId = id;
     }
     if (takeGuidance) run.options.takeGuidance = takeGuidance;
-    if (partialReview) run.options.partialReview = partialReview;
+    if (partialReview) {
+      run.options.partialReview = partialReview;
+      if (this.source && run.snapshot && !temporary.length && !contexts.length) {
+        const compare = privateComparison(partialReview.parallelTasks ?? [partialReview.task], run.snapshot.agents, this.source);
+        run.options.partialReview = { ...partialReview, matchesPrivate: compare };
+      }
+    }
     this.teamRounds.add(run.diagram);
     return this.queue.launchPrepared(run).handle.runId;
   }

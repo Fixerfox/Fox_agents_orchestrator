@@ -316,3 +316,21 @@ it('[R148.1] [R148.2] detecta repetición no consecutiva y respeta cifras y ruta
   expect(() => plan(chat, { ...a, task: 'Por favor, revisa A/1' })).toThrow(/Ya se verificó/);
   for (const task of ['Revisa A/2', 'Revisa a/1', 'No revises A/1']) expect(plan(chat, { ...a, task }).tasks).toHaveLength(1);
 });
+
+it('[R180.1] [R180.2] conserva salidas, alertas y reservas en la proyección sin alterar el registro', () => {
+  const chat = conversation();
+  const records = reports('t1');
+  const result = records.at(-1)!;
+  result.attempt = 1;
+  result.summary = '';
+  result.declared = { outputs: { a: 0, b: false }, issues: ['Pendiente'] };
+  result.supervisor = { status: 'reviewed', messages: [], alerts: [] };
+  chat.rounds.push({ status: 'succeeded', tasks: plan(chat,a).tasks, records });
+  const raw = JSON.stringify(records);
+  const projected = () => JSON.parse(plannerInput(chat,agents,'')).records.find((r: { kind: string }) => r.kind === 'result');
+  expect(projected()).toMatchObject({ taskId: 't1', declared: result.declared, supervisor: { status: 'reviewed' } });
+  expect(projected().supervisor).not.toHaveProperty('messages');
+  expect(JSON.stringify(records)).toBe(raw);
+  result.supervisor.alerts.push({ seq: 4, level: 'high', detail: 'Riesgo', rule: 'review', evidence: ['prueba'] });
+  expect(projected().supervisor.alerts).toEqual(result.supervisor.alerts);
+});

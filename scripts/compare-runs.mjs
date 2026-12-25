@@ -16,6 +16,8 @@ function sample(raw) {
   const sum = fn => usage.reduce((n, u) => n + fn(u), 0);
   const stats = { ms: run.ms, tokens: run.tokens, input: sum(u => u.inputTokens - u.cachedTokens),
     cache: sum(u => u.cachedTokens), output: sum(u => u.outputTokens), supervisor: total(run.usage.supervisor),
+    uncachedAndOutput: sum(u => total(u) - u.cachedTokens),
+    planner: run.usage.planner ? total(run.usage.planner) : 0, agents: run.usage.agents ? total(run.usage.agents) : 0,
     interventions: run.interventions?.length ?? 0, rounds: run.rounds.length };
   if (Object.values(stats).some(n => !Number.isSafeInteger(n) || n < 0) || run.tokens !== sum(total))
     throw Error('Contabilidad incompleta');
@@ -36,12 +38,14 @@ export function compare(before, after) {
   if (groups.some(group => !group.length) || groups.flat().some(s => s.order !== groups[0][0].order))
     throw Error('Se requieren dos grupos del mismo escenario');
   return groups.map(group => {
-    const metrics = {};
+    const metrics = {}, mad = {};
+    const median = v => (v[Math.floor((v.length - 1) / 2)] + v[Math.floor(v.length / 2)]) / 2;
     for (const k of Object.keys(group[0].stats)) {
       const v = group.map(s => s.stats[k]).sort((a, b) => a - b);
-      metrics[k] = { min: v[0], median: (v[Math.floor((v.length - 1) / 2)] + v[Math.floor(v.length / 2)]) / 2, max: v.at(-1) };
+      metrics[k] = { min: v[0], median: median(v), max: v.at(-1) };
+      mad[k] = v.length === 1 ? null : median(v.map(x => Math.abs(x - metrics[k].median)).sort((a,b) => a-b));
     }
-    return { samples: group.length, successRate: group.filter(s => s.ok).length / group.length, quality: group.every(s => s.ok), metrics };
+    return { samples: group.length, mad, successRate: group.filter(s => s.ok).length / group.length, quality: group.every(s => s.ok), metrics };
   });
 }
 

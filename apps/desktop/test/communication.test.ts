@@ -126,7 +126,10 @@ it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesi
     // SPEC-140 conserva el registro íntegro en disco y compacta la vista del modelo.
     const { id: _id, runId: _run, schemaVersion: _version, path: _path, ...delivery } = sent[0]!;
     expect([_id, _run, _version, _path]).toEqual([source.id, round.runId, 1, []]);
-    expect(recipient.user.split(JSON.stringify([delivery]))).toHaveLength(2);
+    // SPEC-180 elimina los campos vacíos y el intento inicial únicamente de la vista del modelo.
+    expect(delivery.attempt).toBe(1);
+    const visible = { ...delivery, attempt: undefined, summary: undefined, supervisor: { status: 'reviewed' } };
+    expect(recipient.user.split(JSON.stringify([visible]))).toHaveLength(2);
     expect(recipient.user).not.toContain(source.runId);
     expect(recipient.user).toContain(laterGoal);
     expect(recipient.system).toContain('CONTEXTO-COMÚN');
@@ -136,7 +139,7 @@ it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesi
     expect(next.previousTasks).toMatchObject([{ id: 't1' }, { id: 't2' }]);
     const { id: _sourceId, runId: _sourceRun, schemaVersion: _schema, path: _sourcePath, summary: _summary, ...compact } = source;
     expect([_sourceId, _sourceRun, _schema, _sourcePath]).toEqual([_id, _run, _version, _path]);
-    expect(next.records).toContainEqual(compact);
+    expect(next.records).toContainEqual(JSON.parse(JSON.stringify({ ...compact, attempt: undefined })));
     expect(compact.declared?.['summary']).toBe(_summary);
     expect(JSON.parse(planners[3]!).tasks[0].delivered).toEqual([{ taskId: 't1', outputs: ['attack'] }]);
     expect(next.tasks).toEqual([]);
@@ -216,6 +219,69 @@ it('[R131.1][R131.2][R131.4][R131.5] un chat nuevo recupera la memoria tras rein
     expect(workers[1]).toContain('Prefiero tonos cálidos');
     expect(workers[1]).not.toMatch(/PRIVADO-36|Atlas de cobre publicado/);
     await expect(invoke(CHANNELS.studio, { action: 'recall', clear: true, enabled: true })).rejects.toThrow();
+  } finally {
+    desktop.dispose();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+}, 30000);
+
+it('[R179.1][R179.2] solo acredita al supervisor la copia exacta de las condiciones privadas', async () => {
+  const dir = await fs.mkdtemp(join(tmpdir(), 'orq-recall-'));
+  const reviews: string[] = [];
+  const data = { shipping: 895, taxBps: 2100 };
+  const create = () => new DesktopHandlers({
+    studio: new Studio(join(dir, 'studio')),
+    settings: new SettingsStore(join(dir, 'settings')),
+    pickFolder: async () => join(dir, 'proyecto'),
+    push: () => undefined,
+    codexQuery: async function* ({ prompt }) {
+      const { tasks } = JSON.parse(String(prompt));
+      const plan = tasks.length ? { action: 'finish', message: 'Listo' }
+        : { action: 'work', message: 'Reparto', tasks: [{ agentId: 'tarifas', task: 'Entrega las tarifas' }] };
+      yield { type: 'result', subtype: 'success', result: JSON.stringify(plan) };
+    },
+    createOrchestrator: ctx => composeOrchestrator(ctx,
+      async function* () { yield { type: 'result', subtype: 'error', result: 'Motor equivocado' }; },
+      async function* ({ prompt }) {
+        const user = String(prompt);
+        let result: string;
+        if (user.includes('Responde {"ok":')) {
+          reviews.push(user);
+          result = JSON.stringify({ ok: true, severity: 'none', summary: 'Conforme' });
+        }
+        else if (user.includes('Responde {"met":')) result = JSON.stringify({ met: true, missing: '' });
+        else {
+          result = '<handoff>' + JSON.stringify({ summary: 'Condiciones', outputs: data }) + '</handoff>';
+        }
+        yield { type: 'result', subtype: 'success', result };
+      }),
+  });
+  const desktop = create();
+  const invoke = async (channel: string, value?: unknown) => {
+    const reply = await desktop.invoke(channel, value) as { ok: boolean; value: StudioView; error: unknown };
+    if (!reply.ok) throw new Error(JSON.stringify(reply.error));
+    return reply.value;
+  };
+  const chat = async (goal: string) => {
+    await invoke(CHANNELS.studio, { action: 'start', goal, limits: {
+      allowed: ['tarifas'], parallel: 1, depth: 1, rounds: 1, tokens: 20000, mode: 'auto',
+    } });
+    await vi.waitFor(async () => {
+      const current = (await invoke(CHANNELS.studio, { action: 'team' })).chat;
+      expect(current?.status, JSON.stringify(current?.messages)).toBe('completed');
+    }, { timeout: 10000 });
+  };
+  try {
+    await invoke(CHANNELS.createProject);
+    await invoke(CHANNELS.saveAgent, { ...newAgent('tarifas', 'Tarifas'), instructions: 'Transcribir condiciones', permissions: 'readonly' });
+    await invoke(CHANNELS.saveSettings, { ...defaultSettings(), engine: 'codex', supervisorReview: true });
+    await invoke(CHANNELS.studio, { action: 'context', scope: 'project', agentId: 'tarifas', text: JSON.stringify(data) });
+    await chat('Consulta las tarifas');
+    data.shipping++;
+    await chat('Revisa las tarifas');
+    expect(reviews).toHaveLength(2);
+    expect(reviews[0]).toContain('Cotejo local del motor');
+    expect(reviews[1]).not.toContain('Cotejo local del motor');
   } finally {
     desktop.dispose();
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });

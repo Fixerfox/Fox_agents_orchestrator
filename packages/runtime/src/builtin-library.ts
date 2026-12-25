@@ -10,6 +10,7 @@ export function withBuiltinAgents(library: LibraryReader): LibraryReader {
       const own = (await library.agents(runId)).filter((a) => a.id !== COORDINATOR_ID);
       return [...own, coordinatorAgent(), ...(own.some((a) => a.id === VERIFIER_AGENT_ID) ? [] : [verifierAgent()])];
     },
+    ...(library.privateSource ? { privateSource: library.privateSource } : {}),
     contexts: (runId) => library.contexts(runId),
     skills: async (runId) => {
       const own = await library.skills(runId);

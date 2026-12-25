@@ -184,6 +184,7 @@ export class ProviderDecider implements Decider {
       !!request.order && request.order.length <= 12000 && !!request.task && request.task.length <= 12000 &&
       request.input.text.length <= REVIEW_INPUT_CHARS && request.output.text.length <= 3000;
     const data = [
+      ...(request.privateMatch ? ['Cotejo local del motor: todas las claves y valores de outputs coinciden exactamente con el objeto privado del titular. Esto acredita la transcripción, no la validez de la fuente ni cálculos adicionales.'] : []),
       ...(request.order ? [`Lo que pidió la persona:\n${request.order.slice(0, combined ? 12000 : 3000)}`] : []),
       ...(request.correction ? [`Corrección que pidió después (es lo que le toca ahora):\n${request.correction.slice(0, 2000)}`] : []),
       `Paso: ${request.step}${request.coordinator ? ' (Coordinador: su trabajo es repartir el encargo entre las ramas, por escrito y en su respuesta)' : ''}`,

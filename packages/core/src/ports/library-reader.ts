@@ -8,6 +8,8 @@ import type { Id } from '../shared';
  * una lectura sin copias ignora el `runId`.
  */
 export interface LibraryReader {
+  /** Solo contexto estructurado del titular presente en las instrucciones de la instantánea. */
+  privateSource?(agentId: Id, instructions: string): string | undefined;
   recollections?(runId?: Id): Promise<Recollection[]>;
   agents(runId?: Id): Promise<AgentDefinition[]>;
   contexts(runId?: Id): Promise<ContextDefinition[]>;

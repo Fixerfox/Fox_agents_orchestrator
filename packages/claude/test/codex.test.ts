@@ -97,3 +97,37 @@ it('[R134.7] comprueba permisos y tamaño por archivo dentro del lote de lectura
     await expect(runLocal(options, 'Read', { files: [{ ...file, files }] }, 'nested')).rejects.toThrow();
   } finally { await rm(cwd, { force: true, recursive: true }); }
 });
+
+it.each(['ok','deny','invalid','cancel'])('[R182.1] [R182.2] lote de escritura con autorización y eventos por archivo (%s)', async mode => {
+  const cwd = await mkdtemp(join(tmpdir(),'orq-many-'));
+  const files = ['a.txt','b.txt','c.txt'].map(file_path => ({ file_path, content: file_path }));
+  if (mode === 'invalid') files[2]!.file_path = '../outside';
+  const open = fake(JSON.stringify({ action: 'Write', value: JSON.stringify({ files, finish: 'Lote completo' }) }), finish('Revisar'));
+  const query = createCodexQuery(open);
+  const calls: unknown[] = [];
+  const abortController = new AbortController();
+  const run = async () => {
+    const messages = [];
+    for await (const m of query({ prompt: 'Escribe', options: { cwd, tools: ['Write'], abortController, reportTurns: true,
+      canUseTool: async (_name,input) => {
+        calls.push(input);
+        if (calls.length === 2 && mode === 'cancel') abortController.abort();
+        if (calls.length === 2 && mode === 'deny') return { behavior: 'deny', message: 'No' };
+        return { behavior: 'allow', updatedInput: input };
+      } } })) messages.push(m);
+    return messages;
+  };
+  try {
+    if (mode === 'cancel') await expect(run()).rejects.toThrow();
+    else {
+      const messages = await run();
+      expect(messages.at(-1)?.result).toBe(mode === 'ok' ? 'Lote completo' : 'Revisar');
+      expect(messages.filter(m => m.type === 'user')).toHaveLength(calls.length);
+      expect(messages.filter(m => m.type === 'assistant' && JSON.stringify(m).includes('tool_use'))).toHaveLength(calls.length);
+    }
+    expect(calls).toHaveLength(mode === 'ok' ? 3 : mode === 'invalid' ? 0 : 2);
+    if (mode !== 'invalid') expect(await readFile(join(cwd,'a.txt'),'utf8')).toBe('a.txt');
+    if (mode === 'ok') expect(await readFile(join(cwd,'c.txt'),'utf8')).toBe('c.txt');
+    else await expect(readFile(join(cwd,'c.txt'))).rejects.toThrow();
+  } finally { await rm(cwd,{ recursive: true, force: true }); }
+});

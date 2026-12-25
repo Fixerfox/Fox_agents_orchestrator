@@ -9,7 +9,7 @@ import type { ClaudeQueryOptions, QueryFn } from './sdk-types';
 import { scrub, kindOfText } from './errors';
 import { toolCatalog, describeTools } from './codex-context';
 import { INSPECT, inspect, toolPayload } from './codex-inspect';
-import { localTools, runLocal } from './codex-files';
+import { localTools, plannedWrites, runLocal } from './codex-files';
 import { CodexMcp } from './codex-mcp';
 
 // Electron empaqueta el proceso principal en CommonJS y el SDK es ESM.
@@ -166,6 +166,38 @@ export function createCodexQuery(open: Start = start, executable?: string): Quer
       }
       if (!args || typeof args !== 'object' || Array.isArray(args) || !tools.some(t => t.name === action)) throw new AgentError('Acción de Codex no válida.', false);
       const finish = action === 'Write' && local.some(t => t.name === action) && typeof args['finish'] === 'string' ? args['finish'] : '';
+      if (action === 'Write' && args['files'] !== undefined && local.some(t => t.name === action)) {
+        const completed: string[] = [];
+        try {
+          const files = await plannedWrites(options, args);
+          for (const file of files) {
+            signal?.throwIfAborted();
+            const toolId = randomUUID();
+            yield { type: 'assistant', message: { content: [{ type: 'tool_use', id: toolId, name: action, input: file }] } };
+            try {
+              const content = await runLocal(options, action, file, toolId, pages, true);
+              completed.push(file.file_path);
+              yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: toolId, content }] } };
+            } catch (error) {
+              signal?.throwIfAborted();
+              yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: toolId, content: 'Escritura no confirmada. Comprueba el estado antes de reintentar.', is_error: true }] } };
+              throw error;
+            }
+          }
+        } catch {
+          signal?.throwIfAborted();
+          input = toolPayload(action, true, JSON.stringify({ completed, error: 'Lote detenido. Comprueba efectos parciales antes de continuar. No repitas archivos confirmados.' }));
+          continue;
+        }
+        signal?.throwIfAborted();
+        if (finish.trim()) {
+          yield { type: 'assistant', message: { content: [{ type: 'text', text: finish }] } };
+          yield { type: 'result', result: finish };
+          return;
+        }
+        input = toolPayload(action, false, JSON.stringify({ completed, detail: 'Guardados y cotejados con el texto enviado. Sin prueba funcional.' }));
+        continue;
+      }
       if (action === 'Write') delete args['finish'];
       yield { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: action, input: args }] } };
       let failed = false;

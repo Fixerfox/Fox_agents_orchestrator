@@ -103,3 +103,15 @@ it('[R171.2] exige índice vacío habilitado y una alternativa explícita', asyn
   expect(exactPreference(goal.replace(' o DESCONOCIDO',''),index)).toBeUndefined();
   expect(exactPreference(goal + ' Y crea un PDF.',index)).toBeUndefined();
 });
+
+it('[R181.1] [R181.2] mide dispersión robusta y marca muestras individuales y fallos', async () => {
+  const { compare } = await import(pathToFileURL(join(__dirname, '../../../scripts/compare-runs.mjs')).href);
+  const sample = (ms: number) => ({ ms, tokens: 10, usage: { supervisor: { inputTokens: 7, cachedTokens: 3, outputTokens: 3 } },
+    status: 'completed', passed: true, browser: true, rounds: [['calculo','diseno'],['integracion'],['auditoria']].map(agents =>
+      ({ agents, status: 'succeeded', verification: { status: 'met' }, reviews: agents.map(() => ({ status: 'reviewed', alerts: [] })) })) });
+  const result = compare([sample(90),sample(30),sample(50)], [{ ...sample(1), browser: false }]);
+  expect(result[0].mad.ms).toBe(20);
+  expect(result[0].metrics.uncachedAndOutput.median).toBe(7);
+  expect(result[1].mad.ms).toBeNull();
+  expect(result[1].quality).toBe(false);
+});

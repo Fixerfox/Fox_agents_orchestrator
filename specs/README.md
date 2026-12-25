@@ -16,6 +16,10 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [182](182-escritura-agrupada.md) | Escrituras independientes en un turno | M23 | Implementada |
+| [181](181-dispersion.md) | Comparación estadística de ejecuciones | M23 | Implementada |
+| [180](180-contratos-compactos.md) | Contratos compactos sin pérdida | M23 | Implementada |
+| [179](179-contraste-privado.md) | Contraste local de contexto privado | M23 | Implementada |
 | [178](178-integracion-incremental.md) | Contexto incremental de integración | M23 | Implementada |
 | [177](177-verificacion-paralela.md) | Verificación de tandas paralelas según riesgo | M23 | Implementada |
 | [176](176-memoria-artefactos.md) | Memoria de archivos verificados | M23 | Implementada |

@@ -17,7 +17,9 @@ function integration(options: ClaudeQueryOptions) {
 export function localTools(options: ClaudeQueryOptions) {
   const enabled = Array.isArray(options.tools) ? options.tools : ['Read', 'Glob'];
   return Object.entries(descriptions).filter(([name]) => enabled.includes(name)).map(([name, description]) => ({
-    name, description: name === 'Read' && integration(options)
+    name, description: name === 'Write' && integration(options)
+      ? description + ' Para 2–4 archivos independientes ya preparados, usa una sola acción Write con {files:[{file_path,content},...],finish?}. Cada archivo se autoriza y coteja por separado. Sin reversión automática. Incluye finish solo si no faltan comprobaciones.'
+      : name === 'Read' && integration(options)
       ? description + 'Para integrar, agrupa las fuentes necesarias en files sin limit. Aprovecha los contratos y cambios ya cotejados. Las relecturas pueden indicar tramos idénticos y el reemplazo exacto.'
       : name === 'Read' && options.compactRead
       ? description + 'Para auditar, pide las fuentes independientes juntas con files sin limit. Se reparte el espacio disponible. Contrasta los archivos reales, no solo el resumen previo.'
@@ -40,6 +42,26 @@ async function checkedPath(root: string, file: string) {
     if (stat && (stat.isSymbolicLink() || (!stat.isDirectory() && (!stat.isFile() || stat.nlink > 1)))) throw new Error('Enlace o archivo especial no permitido.');
   }
   return current;
+}
+
+export async function plannedWrites(options: ClaudeQueryOptions, args: Record<string,unknown>) {
+  const files = args['files'];
+  if (!integration(options) || !options.cwd || !Array.isArray(files) || files.length < 2 || files.length > 4 ||
+      Object.keys(args).some(k => k !== 'files' && k !== 'finish') ||
+      (args['finish'] !== undefined && typeof args['finish'] !== 'string')) throw Error('Lote de escritura inválido.');
+  const root = await realpath(options.cwd);
+  const unique = new Set<string>();
+  for (const f of files) {
+    if (!f || typeof f.file_path !== 'string' || typeof f.content !== 'string' ||
+        Object.keys(f).some(k => k !== 'file_path' && k !== 'content') || !f.file_path.trim() ||
+        path.isAbsolute(f.file_path) || f.file_path.length > 512 || f.file_path.split(/[\\/]/).some((p: string) => !p || p === '..' || /[. ]$/.test(p)))
+      throw Error('Archivo del lote inválido.');
+    const target = (await checkedPath(root, f.file_path)).toLowerCase();
+    if ([...unique].some(p => target === p || target.startsWith(p + path.sep) || p.startsWith(target + path.sep)))
+      throw Error('Archivos del lote solapados.');
+    unique.add(target);
+  }
+  return files as { file_path: string; content: string }[];
 }
 
 function pageParts(text: string, args: Record<string, unknown>) {
