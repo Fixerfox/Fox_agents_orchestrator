@@ -1,4 +1,4 @@
-// Integración con Electron. Solo --incident, --schedule, --telemetry, --codex, --handoff, --inventory, --strategy, --recall, --order, --web y --complex usan el proveedor real.
+// Integración con Electron. Solo --paired, --incident, --schedule, --telemetry, --codex, --handoff, --inventory, --strategy, --recall, --order, --web y --complex usan el proveedor real.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -248,14 +248,16 @@ async function checkHandoff() {
 }
 
 async function codexCheck(complex = false) {
+  const paired = process.argv.includes('--paired');
   const domain = ['schedule','telemetry','incident'].find(name => process.argv.includes('--' + name));
   const web = process.argv.includes('--web');
   await project(domain ?? (web ? 'Talleres' : 'Calculo'));
   const settings = await call('call_api', { method: 'saveSettings', payload: {
-    schemaVersion: 2, engine: 'codex', authMode: 'claude-code', defaultModel: 'codex-default',
+    schemaVersion: 2, engine: 'codex', authMode: 'claude-code', defaultModel: paired ? 'gpt-6.3-astra' : 'codex-default',
     permissions: 'ask', maxParallel: 2, supervisorReview: true,
   } });
   assert.equal(settings.ok, true, JSON.stringify(settings.error));
+  if (paired) return (await import('./paired.mjs')).runPair(call, join(root, 'Calculo'), process.argv.slice(-4));
   if (domain) return (await import('./studio-transfer.mjs')).testTransfer(call, join(root, domain), domain);
   if (web) return (await import('./studio-web.mjs')).testWeb(call, join(root, 'Talleres'));
   if (process.argv.includes('--strategy')) {
@@ -375,7 +377,7 @@ try {
   const { tools } = await rpc('tools/list');
   assert.equal(new Set(tools.map(t => t.name)).size, tools.length);
   assert.equal((await call('app_state')).screen, 'start');
-  if (['--codex','--complex','--handoff','--inventory','--strategy','--recall','--order','--web','--schedule','--telemetry','--incident'].some(flag => process.argv.includes(flag))) {
+  if (['--codex','--complex','--handoff','--inventory','--strategy','--recall','--order','--web','--schedule','--telemetry','--incident','--paired'].some(flag => process.argv.includes(flag))) {
     await codexCheck(process.argv.includes('--complex'));
   } else {
   await call('studio_global');
