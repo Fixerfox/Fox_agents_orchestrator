@@ -16,6 +16,7 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [215](215-capacidades-distribuidas.md) | Capacidades distribuidas en chat | M23 | Implementada |
 | [214](214-valor-contraste.md) | Valor de una segunda opinión en chat | M23 | Implementada |
 | [213](213-revision-adaptativa.md) | Revisión adaptativa del chat | M23 | Implementada |
 | [212](212-anticipacion-contratos.md) | Anticipación con contratos de origen | M23 | Implementada |

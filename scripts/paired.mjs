@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-const model = 'gpt-6.3-astra';
+export const model = 'gpt-6.3-astra';
 export function totals(usage) {
   const values = Object.values(usage);
   assert.ok(values.length);
@@ -27,7 +27,7 @@ export function pairs(relocation = false) {
     modes: iteration % 2 ? ['solo','chat'] : ['chat','solo'] })));
 }
 
-async function solo(cwd, prompt) {
+export async function solo(cwd, prompt) {
   const outfile = resolve('out', randomUUID() + '.cjs');
   await build({ stdin: { resolveDir: process.cwd(), contents: `
     import { askOnce, codexQuery } from '@orquestador/claude';
@@ -92,6 +92,7 @@ async function team(call, goal) {
 }
 
 export async function runPair(call, cwd, [dir, id, iteration, mode]) {
+  if (id === 'distributed') return (await import('./distributed.mjs')).runDistributed(call,cwd,dir,Number(iteration),mode);
   assert.ok(pairs(id === 'move').some(p => p.id === id && p.iteration === Number(iteration) && p.modes.includes(mode)));
   const prompt = await readFile(join(dir, id+'.txt'), 'utf8');
   const hash = createHash('sha256').update(prompt).digest('hex');
