@@ -153,7 +153,7 @@ function DecisionLog({ chat, names, open, query, search }: {
       } else if (['decision','review','issue'].includes(r.kind)) add(r.kind === 'decision' ? 'Respuesta' : r.kind === 'review' ? 'Supervisor' : 'Problema', r.summary, r.taskId, r.seq);
     }
     const v = round.verification;
-    if (v) add('Verificación', [v.status === 'met' ? 'Cumplida' : v.status === 'unmet' ? 'Rechazada' : 'Sin verificar', v.detail, v.forPerson].filter(Boolean).join(' · '), undefined, Number.MAX_SAFE_INTEGER);
+    if (v) add(v.by === 'planner' ? 'Coordinador' : 'Verificación', [v.status === 'met' ? (v.by === 'planner' ? 'Aceptada' : 'Cumplida') : v.status === 'unmet' ? 'Rechazada' : 'Sin verificar', v.detail, v.forPerson].filter(Boolean).join(' · '), undefined, Number.MAX_SAFE_INTEGER);
     return list.sort((a,b) => a.seq - b.seq).map(e => ({ ...e, number: i + 1, name: e.task ? names.get(e.task) : '' }));
   }).filter(e => [e.name,e.tag,e.text,e.task].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="tw-history"><input type="search" value={query} onChange={e => search(e.target.value)} aria-label="Buscar decisiones" placeholder="Buscar por agente, decisión o resultado"/>

@@ -334,3 +334,18 @@ it('[R180.1] [R180.2] conserva salidas, alertas y reservas en la proyección sin
   result.supervisor.alerts.push({ seq: 4, level: 'high', detail: 'Riesgo', rule: 'review', evidence: ['prueba'] });
   expect(projected().supervisor.alerts).toEqual(result.supervisor.alerts);
 });
+
+it('[R187.2] evita duplicar una entrega pendiente del coordinador y excluye el cotejo privado del traspaso', () => {
+  const chat = conversation();
+  const result = reports('t1').at(-1)!;
+  delete result.supervisor;
+  result.data = { coordinated: true, privateMatch: true };
+  result.declared = { outputs: { units: 7 } };
+  chat.rounds.push({ status: 'succeeded', tasks: plan(chat, a).tasks, records: [result],
+    verification: { by: 'planner', status: 'unverified', detail: '' } });
+  chat.messages.push({ by: 'planner', text: 'Plan', round: 0 });
+  expect(() => plan(chat, a)).toThrow(/Ya se entregó t1/);
+  const dependent = plan(chat, { ...a, dependsOn: ['t1'] }).tasks[0]!;
+  expect(dependent.received).not.toContain('privateMatch');
+  expect(plannerInput(chat, agents, '')).toContain('privateMatch');
+});

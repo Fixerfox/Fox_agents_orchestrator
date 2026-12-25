@@ -4,7 +4,7 @@ import { askOnce } from '@orquestador/claude';
 
 /** Una instancia por encargo. Nunca serializar el identificador en el chat. */
 export function plannerThread() {
-  let initial: { id: string; signature: string; previous: TransformUsage } | undefined;
+  let initial: { id: string; signature: string; previous: TransformUsage; tasks?: unknown[]; checks?: unknown[] } | undefined;
   return async (args: Parameters<typeof askOnce>[0]): Promise<Awaited<ReturnType<typeof askOnce>> & { resumed?: boolean }> => {
     const saved = initial;
     initial = undefined;
@@ -19,11 +19,19 @@ export function plannerThread() {
     if (!state.tasks.length && state.messages.length === 1) {
       return askOnce({ ...args, session: { opened: (id, previous) => { initial = { id, signature, previous }; } } });
     }
-    if (!saved || saved.signature !== signature || !state.tasks.length ||
-        state.verifications.some((v: { verification?: { status: string } }) => v.verification?.status !== 'met')) return askOnce(args);
+    if (saved?.tasks && (state.tasks.length <= saved.tasks.length || state.verifications.length <= saved.checks!.length ||
+        JSON.stringify(state.tasks.slice(0, saved.tasks.length)) !== JSON.stringify(saved.tasks) ||
+        JSON.stringify(state.verifications.slice(0, saved.checks!.length)) !== JSON.stringify(saved.checks))) return askOnce(args);
+    if (!saved || !state.verifications.length || saved.signature !== signature || !state.tasks.length ||
+        state.verifications.some((v: { state?: { blockers?: unknown[] }; verification?: { by?: string; status: string } }) =>
+          v.state?.blockers?.length || v.verification?.status !== 'met' &&
+          !(v.verification?.by === 'planner' && v.verification.status === 'unverified'))) return askOnce(args);
     try {
       let resumed = false;
-      const reply = await askOnce({ ...args, session: { resume: saved.id, previous: saved.previous, opened: id => { resumed = id === saved.id; } },
+      const reply = await askOnce({ ...args, session: { resume: saved.id, previous: saved.previous, opened: (id, previous) => {
+        resumed = id === saved.id;
+        if (resumed && !saved.tasks) initial = { id, signature, previous, tasks: state.tasks, checks: state.verifications };
+      } },
         system: 'Continúa el encargo con el objetivo, equipo, límites y reglas iniciales. Sustituye todo el estado variable por este JSON. Solo los registros actuales acreditan trabajo realizado. Devuelve una decisión JSON.',
         prompt: JSON.stringify(state) });
       return { ...reply, resumed };

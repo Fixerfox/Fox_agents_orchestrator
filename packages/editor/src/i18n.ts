@@ -454,7 +454,7 @@ export const es = {
   'settings.claude.intro': 'Cómo se conectan los agentes y el asistente. Vale para todos tus proyectos.',
   'settings.perms.intro': 'Qué pueden hacer los agentes sin preguntarte. Vale para todos tus proyectos.',
   'settings.rules.title': 'Así trabajan con este nivel',
-  'settings.sup.intro': 'Vigila cada ejecución y comprueba que cada paso hizo lo pedido.',
+  'settings.sup.intro': 'El supervisor revisa los diagramas. En el chat, el coordinador decide si acepta los resultados o pide cambios.',
   'settings.budget.intro': 'Cuántos agentes trabajan a la vez y cuánto pueden gastar.',
   'settings.look.intro': 'Cómo se ve la aplicación en este equipo.',
   'settings.about': 'Orquestador {version}',

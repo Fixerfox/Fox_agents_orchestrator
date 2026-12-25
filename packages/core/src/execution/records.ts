@@ -106,7 +106,9 @@ export function recordsOf(events: readonly RunEvent[]): WorkRecord[] {
         if (report.status === 'reviewing') report.status = 'unavailable';
         const text = e.output?.text ?? '';
         const declared = handoffOf(text);
-        add(e.status === 'failed' ? 'issue' : 'result', String(declared?.['summary'] ?? text.split('<handoff>')[0] ?? ''), { status: e.status, supervisor: report, ...(declared ? { declared } : {}) });
+        add(e.status === 'failed' ? 'issue' : 'result', String(declared?.['summary'] ?? text.split('<handoff>')[0] ?? ''), { status: e.status,
+          ...(e.coordinated ? { data: { coordinated: true, ...(e.privateMatch ? { privateMatch: true } : {}) } } : {}),
+          ...(!e.coordinated || report.alerts.length ? { supervisor: report } : {}), ...(declared ? { declared } : {}) });
         break;
       }
     }

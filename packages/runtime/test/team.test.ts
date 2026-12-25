@@ -500,3 +500,12 @@ it('[R172.1] resuelve agregados exactos y rechaza decimales, límites y órdenes
   for (const goal of ['media 1, 2','mediana 1, 2','suma 1,2','mínimo 2, 4 y guarda','suma '+Array(51).fill('1').join(', ')])
     expect(exactArithmetic(goal)).toBeUndefined();
 });
+
+it('[R185.1] aplica precedencia sin aproximaciones ni ejecución de texto', async () => {
+  const { exactArithmetic } = await import('../src/team-session');
+  expect(exactArithmetic('Calcula 3 + 4 × 5 - 8 / 2')).toContain('= 19');
+  expect(exactArithmetic('-10+6*2')).toContain('= 2');
+  expect(exactArithmetic('64/4/2')).toContain('= 8');
+  for (const text of ['2+3/2','2+2/0','1+2+3 guarda','1+2**4','1+'.repeat(12)+'1','999999999999999*20+1'])
+    expect(exactArithmetic(text)).toBeUndefined();
+});

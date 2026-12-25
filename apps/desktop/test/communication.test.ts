@@ -96,12 +96,12 @@ it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesi
     expect(alpha.user + alpha.system).not.toMatch(/TAREA-BETA|NOTA-BETA|DATO-INTERNO-B/);
     expect(beta.user + beta.system).not.toMatch(/TAREA-ALFA|NOTA-ALFA|DATO-INTERNO-A/);
     const round = first.rounds[0]!;
-    expect(round.verification?.status).toBe('met');
+    expect(round.verification).toMatchObject({ status: 'met', by: 'planner' });
+    expect(first.usage?.supervisor).toBeUndefined();
     const source = round.records.find(r => r.taskId === 't1' && r.kind === 'result')!;
     expect(round.records.find(r => r.taskId === 't2' && r.kind === 'result')?.declared).toEqual(deliveries.fortaleza);
-    expect(source).toMatchObject({ agentId: 'arsenal', declared: deliveries.arsenal, supervisor: {
-      status: 'reviewed', messages: [{ text: 'Revisión conforme', decisions: ['Usó la escala común'] }],
-    } });
+    expect(source).toMatchObject({ agentId: 'arsenal', declared: deliveries.arsenal });
+    expect(source.supervisor).toBeUndefined();
 
     // Reabrir con otro servicio de aplicación obliga a reconstruir todo desde disco.
     desktop.dispose();
@@ -121,14 +121,14 @@ it('[R129.8] [R127.5] [R130.1] Codex recibe solo la entrega elegida de otra sesi
     expect(task).toMatchObject({ agentId: 'balance', dependsOn: ['t1'], inputs: [{ taskId: 't1', outputs: ['attack'] }] });
     const sent: WorkRecord[] = JSON.parse(task.received!);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ id: source.id, taskId: 't1', agentId: 'arsenal', supervisor: { status: 'reviewed', messages: [], alerts: [] }, summary: '' });
+    expect(sent[0]).toMatchObject({ id: source.id, taskId: 't1', agentId: 'arsenal', summary: '' });
     expect(sent[0]?.declared).toEqual({ outputs: { attack: 90 } });
     // SPEC-140 conserva el registro íntegro en disco y compacta la vista del modelo.
     const { id: _id, runId: _run, schemaVersion: _version, path: _path, ...delivery } = sent[0]!;
     expect([_id, _run, _version, _path]).toEqual([source.id, round.runId, 1, []]);
     // SPEC-180 elimina los campos vacíos y el intento inicial únicamente de la vista del modelo.
     expect(delivery.attempt).toBe(1);
-    const visible = { ...delivery, attempt: undefined, summary: undefined, supervisor: { status: 'reviewed' } };
+    const visible = { ...delivery, attempt: undefined, summary: undefined };
     expect(recipient.user.split(JSON.stringify([visible]))).toHaveLength(2);
     expect(recipient.user).not.toContain(source.runId);
     expect(recipient.user).toContain(laterGoal);
@@ -225,9 +225,10 @@ it('[R131.1][R131.2][R131.4][R131.5] un chat nuevo recupera la memoria tras rein
   }
 }, 30000);
 
-it('[R179.1][R179.2] solo acredita al supervisor la copia exacta de las condiciones privadas', async () => {
+it('[R187.1][R187.2][R187.3][R179.1][R179.2] solo acredita al coordinador la copia exacta de las condiciones privadas', async () => {
   const dir = await fs.mkdtemp(join(tmpdir(), 'orq-recall-'));
   const reviews: string[] = [];
+  const plans: string[] = [];
   const data = { shipping: 895, taxBps: 2100 };
   const create = () => new DesktopHandlers({
     studio: new Studio(join(dir, 'studio')),
@@ -236,6 +237,7 @@ it('[R179.1][R179.2] solo acredita al supervisor la copia exacta de las condicio
     push: () => undefined,
     codexQuery: async function* ({ prompt }) {
       const { tasks } = JSON.parse(String(prompt));
+      if (tasks.length) plans.push(String(prompt));
       const plan = tasks.length ? { action: 'finish', message: 'Listo' }
         : { action: 'work', message: 'Reparto', tasks: [{ agentId: 'tarifas', task: 'Entrega las tarifas' }] };
       yield { type: 'result', subtype: 'success', result: JSON.stringify(plan) };
@@ -279,11 +281,65 @@ it('[R179.1][R179.2] solo acredita al supervisor la copia exacta de las condicio
     await chat('Consulta las tarifas');
     data.shipping++;
     await chat('Revisa las tarifas');
-    expect(reviews).toHaveLength(2);
-    expect(reviews[0]).toContain('Cotejo local del motor');
-    expect(reviews[1]).not.toContain('Cotejo local del motor');
+    expect(reviews).toHaveLength(0);
+    expect(plans).toHaveLength(2);
+    expect(plans[0]).toContain('"privateMatch":true');
+    expect(plans[1]).not.toContain('privateMatch');
   } finally {
     desktop.dispose();
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
   }
 }, 30000);
+
+it('[R187.4] dos instancias del mismo perfil reciben tareas distintas en paralelo y conservan sus resultados', async () => {
+  const dir = await fs.mkdtemp(join(tmpdir(), 'orq-same-team-'));
+  const started: string[] = [];
+  let release!: () => void;
+  const both = new Promise<void>(resolve => { release = resolve; });
+  const desktop = new DesktopHandlers({
+    studio: new Studio(join(dir, 'studio')),
+    settings: new SettingsStore(join(dir, 'settings')),
+    pickFolder: async () => join(dir, 'proyecto'),
+    push: () => undefined,
+    codexQuery: async function* ({ prompt }) {
+      const { tasks } = JSON.parse(String(prompt));
+      const plan = tasks.length ? { action: 'finish', message: 'Integrado' } :
+        { action: 'work', message: 'Reparto', tasks: ['CLIENTE','SERVIDOR'].map(task => ({ agentId: 'dev', task })) };
+      yield { type: 'result', subtype: 'success', result: JSON.stringify(plan) };
+    },
+    createOrchestrator: ctx => composeOrchestrator(ctx,
+      async function* () { yield { type: 'result', subtype: 'error', result: 'Motor equivocado' }; },
+      async function* ({ prompt }) {
+        const part = ['CLIENTE','SERVIDOR'].filter(s => String(prompt).includes(s));
+        if (part.length !== 1) throw Error('Tareas mezcladas');
+        started.push(part[0]!);
+        if (started.length === 2) release();
+        await both;
+        yield { type: 'result', subtype: 'success', result: part[0]! };
+      }),
+  });
+  const invoke = async (channel: string, value?: unknown) => {
+    const reply = await desktop.invoke(channel, value) as { ok: boolean; value: StudioView; error: unknown };
+    if (!reply.ok) throw new Error(JSON.stringify(reply.error));
+    return reply.value;
+  };
+  try {
+    await invoke(CHANNELS.createProject);
+    await invoke(CHANNELS.saveAgent, { ...newAgent('dev','Implementador'), instructions: 'Implementar módulos' });
+    await invoke(CHANNELS.saveSettings, { ...defaultSettings(), engine: 'codex', maxParallel: 2 });
+    await invoke(CHANNELS.studio, { action: 'start', goal: 'Desarrolla dos módulos independientes', limits: {
+      allowed: ['dev'], parallel: 2, depth: 1, rounds: 1, mode: 'auto',
+    } });
+    await vi.waitFor(async () => {
+      const chat = (await invoke(CHANNELS.studio, { action: 'team' })).chat;
+      expect(chat?.status, JSON.stringify(chat?.messages)).toBe('completed');
+      const round = chat!.rounds[0]!;
+      expect(round.records.filter(r => r.kind === 'result').map(r => [r.taskId,r.agentId,r.summary]).sort())
+        .toEqual([['t1','dev','CLIENTE'],['t2','dev','SERVIDOR']]);
+    }, { timeout: 8000 });
+  } finally {
+    release();
+    desktop.dispose();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+}, 20000);

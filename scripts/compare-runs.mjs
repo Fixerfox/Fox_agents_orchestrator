@@ -6,7 +6,8 @@ function sample(raw) {
   const order = Array.isArray(raw);
   const run = order ? raw.find(x => x.label === 'pedido') : raw;
   const passed = order ? raw.some(x => x.orderCheck === true) : run?.passed === true && run.browser === true;
-  if (!run?.rounds?.length || !run.usage?.supervisor) throw Error('Informe sin rondas o uso del supervisor');
+  const coordinated = run?.rounds?.length && run.rounds.every(r => r.verification?.by === 'planner');
+  if (!run?.rounds?.length || (coordinated ? !run.usage?.planner || !run.usage.agents || run.usage.supervisor : !run.usage?.supervisor)) throw Error('Informe sin rondas o uso del supervisor');
   const usage = Object.values(run.usage);
   for (const role of usage) {
     if (![role.inputTokens, role.outputTokens, role.cachedTokens].every(n => Number.isSafeInteger(n) && n >= 0) ||
@@ -15,7 +16,7 @@ function sample(raw) {
   const total = u => u.inputTokens + u.outputTokens;
   const sum = fn => usage.reduce((n, u) => n + fn(u), 0);
   const stats = { ms: run.ms, tokens: run.tokens, input: sum(u => u.inputTokens - u.cachedTokens),
-    cache: sum(u => u.cachedTokens), output: sum(u => u.outputTokens), supervisor: total(run.usage.supervisor),
+    cache: sum(u => u.cachedTokens), output: sum(u => u.outputTokens), supervisor: coordinated ? 0 : total(run.usage.supervisor),
     uncachedAndOutput: sum(u => total(u) - u.cachedTokens),
     planner: run.usage.planner ? total(run.usage.planner) : 0, agents: run.usage.agents ? total(run.usage.agents) : 0,
     interventions: run.interventions?.length ?? 0, rounds: run.rounds.length };
@@ -28,7 +29,7 @@ function sample(raw) {
     (!order || new Set(r.reviews.map(item => item[0])).size === r.agents.length) &&
     r.reviews.every(item => {
       const review = order ? item[2] : item;
-      return review?.status === 'reviewed' && review.alerts?.length === 0;
+      return review?.status === (coordinated ? 'coordinated' : 'reviewed') && review.alerts?.length === 0;
     }));
   return { order, ok, stats };
 }

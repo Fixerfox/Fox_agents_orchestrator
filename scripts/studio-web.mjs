@@ -23,8 +23,15 @@ export function checkTeam(chat) {
     assert.equal(round.verification?.status, 'met');
     for (const task of round.tasks) {
       const result = round.records.find(r => r.kind === 'result' && r.taskId === task.id);
-      assert.equal(result?.supervisor?.status, 'reviewed');
-      assert.ok(!result.supervisor.alerts.some(a => a.confirmed || a.level === 'high'));
+      if (round.verification.by === 'planner') {
+        assert.equal(chat.usage?.supervisor, undefined);
+        assert.equal(result.data?.coordinated, true);
+        assert.equal(result.status, 'succeeded');
+        assert.equal(result.supervisor, undefined);
+      } else {
+        assert.equal(result?.supervisor?.status, 'reviewed');
+        assert.ok(!result.supervisor.alerts.some(a => a.confirmed || a.level === 'high'));
+      }
       assert.ok(!result.declared?.issues?.length);
       assert.ok(!ids.has(task.agentId));
       ids.set(task.agentId, { round, task, outputs: result.declared?.outputs });
@@ -48,7 +55,7 @@ export function reportOf(chat, ms) {
   const cached = Object.values(chat.usage ?? {}).reduce((s,v) => s + (v.cachedTokens ?? 0), 0);
   return { ms, status: chat.status, tokens: chat.tokens, cached, uncachedAndOutput: chat.tokens - cached,
     usage: chat.usage, rounds: chat.rounds.map(r => ({ agents: r.tasks.map(t => t.agentId), verification: r.verification, status: r.status,
-      reviews: r.records.filter(x => x.kind === 'result').map(x => x.supervisor) })) };
+      reviews: r.records.filter(x => x.kind === 'result').map(x => x.supervisor ?? (x.data?.coordinated && x.status === 'succeeded' ? { status: 'coordinated', alerts: [] } : null)) })) };
 }
 
 export function retryOf(state, count) {

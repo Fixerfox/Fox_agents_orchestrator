@@ -180,6 +180,7 @@ export class RunService {
         instructions: base.instructions + '\n\nEspecialización aprobada para esta tarea:\n' + task.temporary.instructions });
       node.agentId = id;
     }
+    run.options.coordinatedChat = true;
     if (takeGuidance) run.options.takeGuidance = takeGuidance;
     if (partialReview) {
       run.options.partialReview = partialReview;

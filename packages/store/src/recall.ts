@@ -69,7 +69,7 @@ function register(active: Map<string, Entry>, item: Entry, adding = false) {
   const scope = JSON.stringify([item.kind, item.agentId, key]);
   const old = active.get(scope);
   if (adding && old?.text === item.text && JSON.stringify(old.stamps) === JSON.stringify(item.stamps) &&
-      JSON.stringify(old.facts) === JSON.stringify(item.facts) && JSON.stringify(old.dependencies) === JSON.stringify(item.dependencies)) return false;
+      old.inventoryComplete === item.inventoryComplete && JSON.stringify(old.facts) === JSON.stringify(item.facts) && JSON.stringify(old.dependencies) === JSON.stringify(item.dependencies)) return false;
   if (old) {
     old.supersededBy = item.id;
     old.replacementReason = item.file ? 'Nueva entrega de la misma ruta' : 'Nueva declaración del mismo atributo';
@@ -125,7 +125,7 @@ export async function projectRecall(paths: ProjectPaths, change?: Change): Promi
       if (!index.enabled || !change.add.length) return index;
       for (const r of change.add.filter(safeRecollection)) {
         const { kind, text, file: resource, source, taskId, agentId } = r;
-        const entry: Entry = { kind, text, source, file: resource, taskId, agentId, facts: r.facts, dependencies: r.dependencies,
+        const entry: Entry = { kind, text, source, file: resource, taskId, agentId, facts: r.facts, dependencies: r.dependencies, ...(r.inventoryComplete ? { inventoryComplete: true } : {}),
           id: randomUUID(), at: new Date().toISOString() };
         const stamps = await check(entry);
         if (stamps.length) entry.stamps = stamps;

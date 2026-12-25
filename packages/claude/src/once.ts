@@ -32,6 +32,7 @@ export async function askOnce(a: OnceArgs): Promise<{ text: string; ms: number; 
     let id: string | undefined;
     let text: string | undefined;
     let usage: TransformUsage | undefined;
+    let cumulative: TransformUsage | undefined;
     for await (const msg of a.query({ prompt: a.prompt, options })) {
       for (const ev of mapper.map(msg)) {
         if (ev.type === 'session') {
@@ -43,11 +44,14 @@ export async function askOnce(a: OnceArgs): Promise<{ text: string; ms: number; 
         }
         if (ev.type === 'result') text = ev.text;
         // Tokens del turno, para el presupuesto de quien lo pida [R46.9].
-        if (ev.type === 'usage') usage = usageFields(ev);
+        if (ev.type === 'usage') {
+          usage = usageFields(ev);
+          cumulative = ev.reported;
+        }
       }
     }
     if (text === undefined) throw new AgentError('Claude no devolvió ninguna respuesta.', false);
-    if (id && usage && options.persistSession) a.session?.opened(id, usage);
+    if (id && usage && options.persistSession) a.session?.opened(id, cumulative ?? usage);
     return { text, ms: Date.now() - start, ...(usage ? { usage } : {}) };
   } catch (e) {
     throw explainThrown(e, a.apiKey);

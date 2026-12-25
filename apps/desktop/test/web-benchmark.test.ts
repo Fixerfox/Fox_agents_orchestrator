@@ -115,3 +115,28 @@ it('[R181.1] [R181.2] mide dispersión robusta y marca muestras individuales y f
   expect(result[1].mad.ms).toBeNull();
   expect(result[1].quality).toBe(false);
 });
+
+it('[R185.2] lista solo operaciones verificadas de una conversación inequívoca', async () => {
+  const { exactPreference } = await import('../src/main/team-capabilities');
+  const item = { kind: 'conversation' as const, id: 'x', at: '', source: 's', text: 'Hecho', inventoryComplete: true as const,
+    facts: { evidence: ['Creados: a.ts, b.ts','Modificados: c.ts'] }, dependencies: ['a.ts','b.ts','c.ts'] };
+  const goal = '¿Qué archivos creó el equipo?';
+  expect(exactPreference(goal, { enabled: true, items: [item] })).toBe('Creados: a.ts, b.ts');
+  for (const items of [[item,item],[{ ...item, stale: true }],[{ ...item, inventoryComplete: undefined }],
+    [{ ...item, dependencies: ['a.ts'] }],[{ ...item, facts: { ...item.facts, pending: ['Revisar'] } }]])
+    expect(exactPreference(goal, { enabled: true, items })).toBeUndefined();
+  expect(exactPreference(goal+' Y ejecuta', { enabled: true, items: [item] })).toBeUndefined();
+});
+
+it('[R187.1] [R187.3] distingue un cierre del coordinador de una revisión independiente', async () => {
+  const { compare } = await import(pathToFileURL(join(__dirname, '../../../scripts/compare-runs.mjs')).href);
+  const c = scenario();
+  const usage = { inputTokens: 7, cachedTokens: 2, outputTokens: 3 };
+  const chat = { ...c, tokens: 20, usage: { planner: usage, agents: usage },
+    rounds: c.rounds.map(r => ({ ...r, verification: { by: 'planner', status: 'met' }, records: r.records.map(e =>
+      ({ ...e, status: 'succeeded', supervisor: undefined, data: { coordinated: true } })) })) };
+  checkTeam(chat);
+  const report = { ...reportOf(chat, 1000), passed: true, browser: true };
+  expect(compare([report], [report])[1]).toMatchObject({ quality: true, metrics: { supervisor: { median: 0 } } });
+  expect(() => checkTeam({ ...chat, usage: c.usage })).toThrow();
+});

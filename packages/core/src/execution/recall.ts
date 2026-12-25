@@ -14,8 +14,9 @@ export interface Recollection {
   agentId?: string;
   taskId?: string;
   file?: string;
-  facts?: Partial<Record<'outcomes' | 'decisions' | 'risks' | 'evidence' | 'pending' | 'review', string[]>>;
+  facts?: Partial<Record<'outcomes' | 'decisions' | 'risks' | 'evidence' | 'pending' | 'review' | 'verdict', string[]>>;
   dependencies?: string[];
+  inventoryComplete?: true;
   stale?: boolean;
   version?: number;
   supersededBy?: string;
@@ -28,8 +29,9 @@ export interface RecallIndex {
 
 export function safeRecollection(r: Recollection): boolean {
   return !!r && Object.hasOwn(recallLabels, r.kind) && typeof r.text === 'string' && !!r.text.trim() &&
+    (r.inventoryComplete === undefined || r.inventoryComplete === true) &&
     (!r.facts || (typeof r.facts === 'object' && Object.entries(r.facts).every(([key, values]) =>
-      ['outcomes','decisions','risks','evidence','pending','review'].includes(key) && Array.isArray(values) && values.length <= 4 &&
+      ['outcomes','decisions','risks','evidence','pending','review','verdict'].includes(key) && Array.isArray(values) && values.length <= 4 &&
       values.every(text => typeof text === 'string')))) &&
     (!r.dependencies || (Array.isArray(r.dependencies) && r.dependencies.length <= 16 && r.dependencies.every(v => typeof v === 'string'))) &&
     typeof r.source === 'string' && [r.source, r.agentId, r.taskId, r.file, r.text, ...(r.dependencies ?? []), ...Object.values(r.facts ?? {}).flat()].every(v =>
@@ -62,6 +64,7 @@ function filesOf(records: WorkRecord[]) {
 
 /** Solo hechos del motor, nunca el texto del especialista. Se invalidan con las dependencias del chat. */
 function sharedFiles(rounds: TeamChat['rounds'], dependencies: string[]) {
+  let confirmed = 0;
   const paths = { created: new Set<string>(), modified: new Set<string>() };
   for (const round of rounds) {
     if (round.excludedFromReuse || (round.hadAlerts && !(round.onlyHumanChecks && round.verification?.forPerson))) continue;
@@ -77,8 +80,11 @@ function sharedFiles(rounds: TeamChat['rounds'], dependencies: string[]) {
       const result = round.records.find(e => e.kind === 'result' && e.runId === r.runId &&
         e.taskId === r.taskId && e.agentId === r.agentId && e.attempt === r.attempt &&
         !e.path.length && e.seq > r.seq);
-      if (result?.status === 'succeeded' && result.supervisor?.status === 'reviewed' &&
-          !result.supervisor.alerts.length) paths[change].add(file);
+      if (result?.status === 'succeeded' && ((result.supervisor?.status === 'reviewed' &&
+          !result.supervisor.alerts.length) || (round.verification?.by === 'planner' && result.data?.['coordinated'] === true && !result.supervisor))) {
+        paths[change].add(file);
+        confirmed++;
+      }
     }
   }
   const lines: string[] = [];
@@ -90,7 +96,9 @@ function sharedFiles(rounds: TeamChat['rounds'], dependencies: string[]) {
     }
     if (files.size) lines.push(line);
   }
-  return lines.length <= 4 ? lines : [];
+  return { lines: lines.length <= 4 ? lines : [], complete: confirmed > 0 &&
+    confirmed === rounds.flatMap(r => r.records).filter(r => r.kind === 'artifact').length &&
+    rounds.every(r => !r.excludedFromReuse && !r.hadAlerts) };
 }
 
 export function chatRecollections(chat: TeamChat): Recollection[] {
@@ -111,7 +119,7 @@ export function chatRecollections(chat: TeamChat): Recollection[] {
       if (!incomplete) inputs.set(task.id, [...new Set([...own, ...sources.flatMap(id => inputs.get(id)!)])].slice(0, 17));
     }
   }
-  const items = rounds.flatMap(r => recordRecollections(r.records, r.verification?.forPerson, inputs));
+  const items = rounds.flatMap(r => recordRecollections(r.records, r.verification?.forPerson, inputs, r.verification?.by === 'planner' && !r.hadAlerts));
   for (const m of messages) {
     if (m.by !== 'user') continue;
     for (const line of m.text.split(/[\n]+|(?<=[.!?])\s+/)) {
@@ -132,12 +140,18 @@ export function chatRecollections(chat: TeamChat): Recollection[] {
       pending: [...lines.filter(pendingLine), ...rounds.map(r => r.verification?.forPerson)],
       risks: lines.filter(s => /\b(riesgos?|limitaci[oó]n|advertencia)\b/i.test(s)),
       decisions: lines.filter(s => /\b(decidimos|elegimos|se acordó)\b/i.test(s)),
+      verdict: last.text.split(/\n+/).map(s => s.replace(/^[\s#*>-]+|[*\s]+$/g,''))
+        .filter(s => s.length <= 360 && !s.includes('?') && (
+          /^(?:dictamen|veredicto)(?: (?:final|de (?:la )?auditoría))?\s*[:—-]\s*\S/iu.test(s) ||
+          /\b(?:aprobad[ao]|rechazad[ao]) (?:en|por) la (?:auditoría|revisión)\b/iu.test(s) ||
+          /\b(?:emitió|emite|dio) (?:un |el )?(?:dictamen|veredicto) \S/iu.test(s) ||
+          /\b(?:revisión|auditoría|veredicto|dictamen)(?: \p{L}+){0,3} (?:es|fue|resultó|ha sido|ha resultado) (?:des)?favorable\b/iu.test(s))),
       review: rounds.map(r => r.verification?.detail || 'Tanda aprobada'),
     });
     const dependencies = filesOf(rounds.flatMap(r => r.records));
-    const files = sharedFiles(rounds, dependencies);
+    const { lines: files, complete } = sharedFiles(rounds, dependencies);
     if (files.length) facts.evidence = files;
-    items.push({ kind: 'conversation', text: brief(last.text), source: chat.id, facts, dependencies });
+    items.push({ kind: 'conversation', text: brief(last.text), source: chat.id, facts, dependencies, ...(files.length && complete ? { inventoryComplete: true } : {}) });
   }
   return items.filter(safeRecollection).slice(-100);
 }
@@ -150,7 +164,7 @@ export function runRecollections(events: RunEvent[]): Recollection[] {
   return recordRecollections(recordsOf(events), checks.at(-1)?.forPerson);
 }
 
-function recordRecollections(records: WorkRecord[], pending?: string, inputs?: Map<string, string[]>): Recollection[] {
+function recordRecollections(records: WorkRecord[], pending?: string, inputs?: Map<string, string[]>, accepted = false): Recollection[] {
   const items: Recollection[] = [];
   const groups = new Map<string, WorkRecord[]>();
   for (const r of records) {
@@ -159,11 +173,11 @@ function recordRecollections(records: WorkRecord[], pending?: string, inputs?: M
     if (!groups.has(key)) groups.set(key, related);
     if (r.kind === 'artifact' || r.kind === 'validation') related.push(r);
     if (r.kind === 'result') groups.delete(key);
-    if (r.kind !== 'result' || r.status !== 'succeeded' || r.supervisor?.status !== 'reviewed' ||
-        r.supervisor.alerts.some(a => a.confirmed || a.level === 'high') || r.agentId.startsWith('temp-')) continue;
+    if (r.kind !== 'result' || r.status !== 'succeeded' || (r.supervisor ? r.supervisor.status !== 'reviewed' ||
+        r.supervisor.alerts.some(a => a.confirmed || a.level === 'high') : !accepted || r.data?.['coordinated'] !== true) || r.agentId.startsWith('temp-')) continue;
     const origin = { source: r.runId, agentId: r.agentId, taskId: r.taskId };
     const text = looksLikeSecret(r.summary) ? '' : brief(r.summary);
-    const notes = r.supervisor.messages.map(m => m.text);
+    const notes = r.supervisor?.messages.map(m => m.text) ?? [];
     const list = (key: string) => Array.isArray(r.declared?.[key]) ? r.declared[key] : [];
     const dependencies = inputs ? inputs.get(r.taskId) ?? [] : filesOf(related);
     const checksById = new Map<string, WorkRecord>();
@@ -268,13 +282,14 @@ function memoryLine(r: Recollection, room: number, detailed: boolean, query: str
   const details = {
     archivosVerificados: r.kind === 'conversation' && r.dependencies?.length &&
       /archivo|fichero|cread|modific|generad|recurso|ruta|entregab|artefact/.test(query) ? f?.evidence : undefined,
+    dictamen: /supervis|audit|revisi|veredicto|dictamen/.test(query) ? f?.verdict : undefined,
     pendientes: f?.pending, riesgos: f?.risks, resultados: f?.outcomes,
     ...(detailed ? { revision: f?.review, decisiones: f?.decisions, pruebasAnteriores: evidence?.length ? evidence : undefined } : {}),
   };
   const labels = [recallLabels[r.kind], ...(r.version ? ['vigente v' + r.version] : []), ...(r.file ? [r.file] : [])];
   for (const limit of [360, 140, 70]) {
     const facts = Object.fromEntries(Object.entries(details).filter(([, v]) => v?.length)
-      .map(([k, v]) => [k, k === 'archivosVerificados' ? v : v!.map(s => s.length > limit ? s.slice(0, limit) + '…' : s)]));
+      .map(([k, v]) => [k, k === 'archivosVerificados' || k === 'dictamen' || (details.dictamen?.length && ['pendientes','riesgos'].includes(k)) ? v : v!.map(s => s.length > limit ? s.slice(0, limit) + '…' : s)]));
     const text = limit === 360 || !Object.keys(facts).length ? r.text : r.text.slice(0, limit);
     const line = '\n' + JSON.stringify([...labels, text, ...(Object.keys(facts).length ? [facts] : [])]).replaceAll('<', '\\u003c');
     if (line.length <= room) return line;
@@ -290,7 +305,7 @@ export function recallFor(items: Recollection[], query: string, agentId?: string
   const relatedTasks = new Set<string>();
   const scored = items.filter(r => !r.stale && !r.supersededBy && safeRecollection(r) && (r.agentId ? r.agentId === agentId : !agentId || r.kind !== 'conversation'))
     .map(r => {
-      const words = terms([r.text, r.file, recallLabels[r.kind], ...(r.kind === 'conversation' && r.facts?.evidence?.length ? ['archivos creados modificados'] : []), ...(r.facts?.evidence ?? []), ...(r.facts?.pending?.length ? ['pendientes supervisor', ...r.facts.pending] : []), ...(r.facts?.risks ?? []), ...(r.facts?.outcomes ?? []), ...(r.facts?.review?.length ? ['supervisor auditoria veredicto'] : [])].join(' '));
+      const words = terms([r.text, r.file, recallLabels[r.kind], ...(r.kind === 'conversation' && r.facts?.evidence?.length ? ['archivos creados modificados'] : []), ...(r.facts?.evidence ?? []), ...(r.facts?.pending?.length ? ['pendientes supervisor', ...r.facts.pending] : []), ...(r.facts?.verdict ?? []), ...(r.facts?.risks ?? []), ...(r.facts?.outcomes ?? []), ...(r.facts?.review?.length ? ['supervisor auditoria veredicto'] : [])].join(' '));
       const related = new Set([...words].map(w => concepts.get(w)).filter(Boolean));
       const matches = [...keys].reduce((n, w) => n + (words.has(w) ? 4 : related.has(concepts.get(w)) ? 2 : 0), 0);
       const general = !r.agentId && (r.kind === 'preference' || r.kind === 'decision');
@@ -299,7 +314,7 @@ export function recallFor(items: Recollection[], query: string, agentId?: string
       return { r, words, task, score: matches + (general ? 2 : recent ? 1 : 0) };
     });
   const semantic = similarities(scored, keys);
-  const detailed = /supervis|audit|revisi|prueba|evidencia|pendiente|riesgo|decisi/.test(normalMemoryText(query));
+  const detailed = /supervis|audit|revisi|prueba|evidencia|pendiente|riesgo|decisi|veredicto|dictamen/.test(normalMemoryText(query));
   const ranked = scored.map(x => {
     const linked = x.task && relatedTasks.has(x.task) && ['decision', 'solution', 'resource'].includes(x.r.kind);
     return { ...x, score: x.score || (linked ? 1 : Math.max(0, ...[...x.words].map(w => semantic.get(w) ?? 0))) };

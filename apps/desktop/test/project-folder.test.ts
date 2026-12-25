@@ -40,7 +40,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   h.dispose();
-  await fs.rm(dir, { recursive: true, force: true });
+  // En Windows el último escritor puede cerrar el registro tras publicar el estado final.
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 const flow: Diagram = {

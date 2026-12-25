@@ -2,10 +2,32 @@ import { anticipate, future } from './anticipated';
 import { exactAggregate, containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
+function arithmeticChain(text: string) {
+  if (text.length > 300) return;
+  const expression = text.trim().replace(/^(?:calcula|¿?cuánto es)\s+/iu, '').replace(/\?$/, '');
+  if (!/^-?\d{1,15}(?:\s*[+×x*/÷-]\s*\d{1,15}){2,11}$/iu.test(expression)) return;
+  const parts = expression.match(/^-?\d+|[+×x*/÷-]|\d+/giu)!;
+  let total = 0n;
+  let term = BigInt(parts.shift()!);
+  while (parts.length) {
+    const op = parts.shift()!;
+    const n = BigInt(parts.shift()!);
+    if (op === '+' || op === '-') {
+      total += term;
+      term = op === '-' ? -n : n;
+    } else if (op === '/' || op === '÷') {
+      if (!n || term % n) return;
+      term /= n;
+    } else term *= n;
+    if (![total,term].every(v => Number.isSafeInteger(Number(v)))) return;
+  }
+  if (Number.isSafeInteger(Number(total + term))) return expression + ' = ' + (total + term);
+}
+
 /** Gramática cerrada. La aritmética ambigua se deja al coordinador. */
 export function exactArithmetic(text: string): string | undefined {
   const match = /^(?:(?:calcula|cuánto es|¿cuánto es)\s+)?(-?\d{1,15})\s*([+\-×*x/÷])\s*(-?\d{1,15})[?]?$/iu.exec(text.trim());
-  if (!match) return exactAggregate(text)?.detail;
+  if (!match) return exactAggregate(text)?.detail ?? arithmeticChain(text);
   const a = BigInt(match[1]!);
   const b = BigInt(match[3]!);
   const op = match[2]!.toLowerCase();
@@ -117,7 +139,8 @@ function projectRound(chat: TeamChat, round: TeamRound, events: RunEvent[]) {
     };
   } else if (events.some(e => e.type === 'run.finished')) {
     const skipped = events.find(e => e.type === 'supervisor.alert' && !e.nodeId && e.rule === 'unchecked');
-    round.verification = { status: 'unverified', detail: skipped?.type === 'supervisor.alert' ? redactString(skipped.detail) : '' };
+    round.verification = { ...(events.some(e => e.type === 'node.finished' && e.coordinated) ? { by: 'planner' as const } : {}),
+      status: 'unverified', detail: skipped?.type === 'supervisor.alert' ? redactString(skipped.detail) : '' };
   }
 }
 
@@ -231,7 +254,7 @@ export class TeamSession {
     try {
       plan = teamPlan(response.proposal, chat, agents);
     } catch (error) {
-      if (!repair && error instanceof Error && /^(La entrega de t\d+ excede el presupuesto|La recuperación amplía una entrega restringida|Tarea duplicada en la misma tanda|Ya se verificó t\d+\.)/.test(error.message)) {
+      if (!repair && error instanceof Error && /^(La entrega de t\d+ excede el presupuesto|La recuperación amplía una entrega restringida|Tarea duplicada en la misma tanda|Ya se (?:verificó|entregó) t\d+\.)/.test(error.message)) {
         return this.plan(error.message + ' Corrige la propuesta sin repetir tareas ni ampliar campos. Para retryOf hereda inputs.');
       }
       throw error;
@@ -250,7 +273,17 @@ export class TeamSession {
       chat.rounds.push({ ...(anticipated ? { anticipated: true } : {}), status: 'approval', tasks: plan.tasks, records: [] });
       chat.status = 'approval';
       if (!plan.approval) return this.execute();
-    } else chat.status = plan.action === 'ask' ? 'question' : 'completed';
+    } else {
+      if (plan.action === 'finish') {
+        for (const round of chat.rounds.slice(chat.turnStart ?? 0)) {
+          if (round.verification?.by === 'planner' && round.verification.status === 'unverified' &&
+              round.status === 'succeeded' && !round.excludedFromReuse) {
+            round.verification = { by: 'planner', status: 'met', detail: 'Aceptada por el coordinador al cerrar el encargo.' };
+          }
+        }
+      }
+      chat.status = plan.action === 'ask' ? 'question' : 'completed';
+    }
     await this.persist();
   }
 

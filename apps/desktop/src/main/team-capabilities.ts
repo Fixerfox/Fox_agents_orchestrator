@@ -11,12 +11,27 @@ export function teamInstructions(engine: string, input?: string) {
   return TEAM_PLANNER + '\nCapacidades reales del adaptador Codex: lectura, búsqueda y según permisos escritura. Sin shell, intérprete de código ni navegador nativos. Solo delega ejecución de código, builds o pruebas dinámicas si hay un MCP específico para ello y lo asignas. En otro caso encarga verificaciones estáticas y cálculos manuales explícitos, sin exigir ejecutar pruebas, y señala por separado lo pendiente de verificación externa. Si la persona exige ejecución y falta capacidad, informa del bloqueo. No presentes una simulación como prueba ejecutada.';
 }
 
+function exactFiles(goal: string, index: import('@orquestador/core').RecallIndex) {
+  const operation = /^¿?qué archivos (creó|modificó) el equipo(?: en este proyecto)?\?$/iu.exec(goal)?.[1];
+  if (!operation || !index.enabled) return;
+  const chats = index.items.filter(i => i.kind === 'conversation' && !i.agentId && !i.supersededBy);
+  const c = chats[0];
+  if (chats.length !== 1 || c?.stale || !c?.inventoryComplete || !c.dependencies?.length || c.facts?.pending?.length ||
+      c.facts?.risks?.length || !c.facts?.evidence?.length) return;
+  const lines = c.facts.evidence;
+  if (!lines.every(s => /^(Creados|Modificados): .+/.test(s))) return;
+  const files = new Set(lines.flatMap(s => s.split(': ')[1]!.split(', ')));
+  if (files.size !== c.dependencies.length || !c.dependencies.every(f => files.has(f))) return;
+  const prefix = operation.toLowerCase() === 'creó' ? 'Creados:' : 'Modificados:';
+  return lines.filter(s => s.startsWith(prefix)).join('\n') || undefined;
+}
+
 /** Solo atributos explícitos. Las equivalencias semánticas requieren interpretación. */
 export function exactPreference(goal: string, index: import('@orquestador/core').RecallIndex) {
   if (index.enabled && /^prefiero (?:el|la) [\p{L}]+(?: de [\p{L}]+)* (?:#[0-9a-f]{6}|[\w-]{1,64}) para este proyecto\.(?: sustituye la preferencia anterior\.)? responde solo entendido\.?$/iu.test(goal)) return 'entendido';
   const match = /^¿?qué ([\p{L} ]{2,80}) (?:está vigente en este proyecto|tengo configurado)\?\s*(?:devuelve|responde) solo el (?:valor|código)(?: o DESCONOCIDO(?: si no consta)?)?\.?$/iu.exec(goal) ??
     /^¿?cuál es mi ([\p{L} ]{2,80}) (?:vigente|preferido|preferida) en este proyecto\?$/iu.exec(goal);
-  if (!index.enabled || !match) return;
+  if (!index.enabled || !match) return exactFiles(goal, index);
   if (!index.items.length && / o DESCONOCIDO(?: si no consta)?\.?$/i.test(goal)) return 'DESCONOCIDO';
   const key = match[1]!.toLowerCase();
   const values: string[] = [];

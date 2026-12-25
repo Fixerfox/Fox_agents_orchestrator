@@ -39,8 +39,15 @@ export function checkOrder(chat) {
         for (const [key, value] of Object.entries(fields)) assert.equal(received.declared.outputs[key], value, key);
       }
       const record = round.records.find(r => r.taskId === task.id && r.kind === 'result');
-      assert.equal(record.supervisor?.status, 'reviewed');
-      assert.ok(!record.supervisor.alerts.some(a => a.confirmed || a.level === 'high'));
+      if (round.verification.by === 'planner') {
+        assert.equal(chat.usage?.supervisor, undefined);
+        assert.equal(record.data?.coordinated, true);
+        assert.equal(record.status, 'succeeded');
+        assert.equal(record.supervisor, undefined);
+      } else {
+        assert.equal(record.supervisor?.status, 'reviewed');
+        assert.ok(!record.supervisor.alerts.some(a => a.confirmed || a.level === 'high'));
+      }
       for (const [key, value] of Object.entries(expected[task.agentId])) {
         assert.equal(record.declared?.outputs?.[key], value, task.agentId + '.' + key);
       }

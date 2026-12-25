@@ -75,7 +75,7 @@ export class Orchestrator {
     let failReason: string | undefined;
     const watch = this.deps.supervisor;
     const supervisor = watch
-      ? new Supervisor({ ...(options.partialReview ? { partialReview: options.partialReview } : {}), sanitize: text => redact(text) as string, ...supervisorExtras(watch, this.deps.checks, diagram, { emitter, questions, signal: stop.signal, final: () => finalOutput }), ...(this.deps.falseAlarms ? { falseAlarms: (agentId?: Id) => this.deps.falseAlarms!(runId, { diagramId: diagram.id, ...(agentId ? { agentId } : {}) }).catch(() => []) } : {}), order: typeof order === 'string' ? { text: order, files: [] } : order, ...(options.correction ? { correction: { text: options.correction.text, ...(options.correction.before ? { before: options.correction.before } : {}) } } : {}), ...(deliverable ? { deliverable: JSON.stringify(deliverable) } : {}), ...(watch.checkMs !== undefined ? { checkMs: watch.checkMs } : {}), emitter, decider: engine.decider, budget, limits: options.budget, signal: stop.signal, review: () => watch.review() && (engine.review?.() ?? true), ...(watch.model ? { model: () => watch.model!() } : {}), ...(watch.humanChecks ? { humanChecks: () => watch.humanChecks!() } : {}), ...(watch.burnRate ? { burnRate: () => watch.burnRate!() } : {}), labelOf, ...(outputId !== undefined ? { outputId } : {}), ...(watch.settleMs !== undefined ? { settleMs: watch.settleMs } : {}) })
+      ? new Supervisor({ ...(options.partialReview ? { partialReview: options.partialReview } : {}), sanitize: text => redact(text) as string, ...supervisorExtras(watch, this.deps.checks, diagram, { emitter, questions, signal: stop.signal, final: () => finalOutput }), ...(this.deps.falseAlarms ? { falseAlarms: (agentId?: Id) => this.deps.falseAlarms!(runId, { diagramId: diagram.id, ...(agentId ? { agentId } : {}) }).catch(() => []) } : {}), order: typeof order === 'string' ? { text: order, files: [] } : order, ...(options.correction ? { correction: { text: options.correction.text, ...(options.correction.before ? { before: options.correction.before } : {}) } } : {}), ...(deliverable ? { deliverable: JSON.stringify(deliverable) } : {}), ...(watch.checkMs !== undefined ? { checkMs: watch.checkMs } : {}), emitter, decider: engine.decider, budget, limits: options.budget, signal: stop.signal, review: () => !options.coordinatedChat && watch.review() && (engine.review?.() ?? true), ...(watch.model ? { model: () => watch.model!() } : {}), ...(watch.humanChecks ? { humanChecks: () => watch.humanChecks!() } : {}), ...(watch.burnRate ? { burnRate: () => watch.burnRate!() } : {}), labelOf, ...(outputId !== undefined ? { outputId } : {}), ...(watch.settleMs !== undefined ? { settleMs: watch.settleMs } : {}) })
       : undefined;
     if (supervisor) bus.subscribe((e) => supervisor.observe(e));
     const templates = new Map<string, Diagram>();
@@ -86,6 +86,7 @@ export class Orchestrator {
     const spaces = this.deps.spaces?.(runId);
     const passes = new Map<string, number>();
     const services: RunServices = {
+      ...(options.coordinatedChat ? { chatCheck: options.partialReview?.matchesPrivate ?? (() => false) } : {}),
       ...(options.takeGuidance ? { takeGuidance: options.takeGuidance } : {}),
       signal: stop.signal,
       emitter,
@@ -302,7 +303,10 @@ async function executeDiagram(run: RunServices, nodes: NodeRegistry, diagram: Di
 
   const apply = (node: DiagramNode, outcome: Outcome) => {
     status.set(node.id, outcome.status);
-    emitter.emit({ type: 'node.finished', nodeId: node.id, status: outcome.status, ...(outcome.output ? { output: outcome.output } : {}) }, path);
+    const chat = run.chatCheck && node.agentId && !path.length ? { coordinated: true as const,
+      ...(outcome.status === 'succeeded' && outcome.output && run.chatCheck(node.id, node.agentId, outcome.output.text)
+        ? { privateMatch: true as const } : {}) } : {};
+    emitter.emit({ type: 'node.finished', nodeId: node.id, ...chat, status: outcome.status, ...(outcome.output ? { output: outcome.output } : {}) }, path);
     if (outcome.status !== 'succeeded' || !outcome.output) {
       if (outcome.status === 'failed') anyFailed = true;
       killOutgoing(node.id);

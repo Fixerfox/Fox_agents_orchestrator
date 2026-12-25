@@ -16,6 +16,11 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [187](187-coordinacion-chat.md) | El coordinador decide en chat | M23 | Implementada |
+| [186](186-dictamen-memoria.md) | Dictamen y evidencias en memoria | M23 | Implementada |
+| [185](185-operaciones-locales.md) | Operaciones locales verificables | M23 | Implementada |
+| [184](184-hilo-coordinador.md) | Continuidad del coordinador | M23 | Implementada |
+| [183](183-supervision-incremental.md) | Supervisión incremental por evidencia | M23 | Implementada |
 | [182](182-escritura-agrupada.md) | Escrituras independientes en un turno | M23 | Implementada |
 | [181](181-dispersion.md) | Comparación estadística de ejecuciones | M23 | Implementada |
 | [180](180-contratos-compactos.md) | Contratos compactos sin pérdida | M23 | Implementada |

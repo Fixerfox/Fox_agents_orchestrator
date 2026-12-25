@@ -183,14 +183,20 @@ export class ProviderDecider implements Decider {
     const combined = request.verifyPartial && !request.falseAlarms?.length && !request.previous?.length &&
       !!request.order && request.order.length <= 12000 && !!request.task && request.task.length <= 12000 &&
       request.input.text.length <= REVIEW_INPUT_CHARS && request.output.text.length <= 3000;
+    const order = request.order?.slice(0, combined ? 12000 : 3000);
+    const task = request.task?.slice(0, combined ? 12000 : 1500);
+    const sameOrder = (text?: string) => text && text.length >= 100 && text === order && order === request.order;
+    const orderRef = '[idéntico al pedido completo]';
+    const input = sameOrder(request.input.text) ? orderRef :
+      task && task.length >= 100 && task === request.task && task === request.input.text ? '[idéntico a la tarea completa]' : undefined;
     const data = [
       ...(request.privateMatch ? ['Cotejo local del motor: todas las claves y valores de outputs coinciden exactamente con el objeto privado del titular. Esto acredita la transcripción, no la validez de la fuente ni cálculos adicionales.'] : []),
-      ...(request.order ? [`Lo que pidió la persona:\n${request.order.slice(0, combined ? 12000 : 3000)}`] : []),
+      ...(request.order ? [`Lo que pidió la persona:\n${order}`] : []),
       ...(request.correction ? [`Corrección que pidió después (es lo que le toca ahora):\n${request.correction.slice(0, 2000)}`] : []),
       `Paso: ${request.step}${request.coordinator ? ' (Coordinador: su trabajo es repartir el encargo entre las ramas, por escrito y en su respuesta)' : ''}`,
       ...(request.purpose ? [`Para qué sirve este agente: ${request.purpose.slice(0, 1000)}`] : []),
-      ...(request.task ? [`Tarea: ${request.task.slice(0, combined ? 12000 : 1500)}`] : []),
-      `Lo que recibió:\n${clip(request.input, REVIEW_INPUT_CHARS)}`,
+      ...(request.task ? [`Tarea: ${sameOrder(request.task) ? orderRef : task}`] : []),
+      `Lo que recibió:\n${clip(input ? { ...request.input, text: input } : request.input, REVIEW_INPUT_CHARS)}`,
       `Lo que hizo:\n${clipMiddle(request.actions.join('\n'), 6000) || '(sin acciones)'}`,
       `Lo que entregó:\n${clip(request.output, REVIEW_OUTPUT_CHARS)}`,
       ...(request.evidence ? evidenceText(request.evidence) : []),
@@ -266,7 +272,11 @@ export class ProviderDecider implements Decider {
     const list = (items: RunVerification['steps']) => items.map((s) => `### ${s.step}\n${s.text}${s.files.length > 0 ? `\nArchivos: ${s.files.slice(0, 40).join(', ')}` : ''}`).join('\n\n');
     const steps = list(request.steps);
     // Los problemas conservan su propio presupuesto aunque haya notas o diffs largos [R129.7].
-    const notes = request.reviews?.filter(r => r.summary).map(r => `${r.step}: ${r.summary}`).join('\n');
+    const notes = request.reviews?.filter(r => r.summary).map(r => {
+      const same = request.steps.filter(s => s.step === r.step);
+      const repeated = steps.length <= 24000 && same.length === 1 && same[0]!.text === r.summary && r.summary!.length >= 100;
+      return r.step + ': ' + (repeated ? '[resumen idéntico a la entrega de este paso]' : r.summary);
+    }).join('\n');
     const data = [
       `Lo que pidió la persona:\n${clip(request.order)}`,
       ...(request.deliverable ? [`Entregable acordado:\n${request.deliverable.slice(0, 1500)}`] : []),

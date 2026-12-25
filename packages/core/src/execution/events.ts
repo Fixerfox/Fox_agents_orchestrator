@@ -89,7 +89,7 @@ export type EventBody =
       /** Se tomó de la ejecución que se reanuda, sin consultar al motor [R74.4]. */
       reused?: boolean;
     }
-  | { type: 'node.finished'; nodeId: Id; status: NodeStatus; output?: Payload }
+  | { type: 'node.finished'; coordinated?: true; privateMatch?: true; nodeId: Id; status: NodeStatus; output?: Payload }
   /** El paso no se ejecuta: se reutiliza la salida que dio en la ejecución reanudada [R41.1]. */
   | { type: 'node.reused'; nodeId: Id; fromRunId: string; /** Lo que costó en la anterior: lo que se ahorra [R74.13]. */ costUsd?: number }
   | {

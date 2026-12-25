@@ -223,8 +223,8 @@ async function checkHandoff() {
     const record = round.records.find(r => r.kind === 'result');
     console.log('Revisión', record.agentId, round.verification, record.supervisor);
     assert.equal(round.verification?.status, 'met');
-    assert.equal(record.supervisor.status, 'reviewed');
-    assert.ok(!record.supervisor.alerts.some(a => a.confirmed || a.level === 'high'));
+    assert.equal(record.supervisor, undefined);
+    assert.equal(record.data.coordinated, true);
   }
   const [one, two] = chat.rounds;
   assert.equal(one.tasks[0].requiredMcp, 'inventario');
@@ -244,7 +244,7 @@ async function checkHandoff() {
   assert.equal(request.task.split(recipient.received).length, 2);
   assert.ok(!JSON.stringify(request).includes(lot), "El agente de facturación recibió el lote excluido.");
   assert.match(state.message.text, inventory ? /\b259\b/ : /\b111\b/);
-  console.log('Entrega verificada', sent[0].declared.outputs, 'supervisor', sent[0].supervisor.status);
+  console.log('Entrega verificada', sent[0].declared.outputs, 'coordinador', two.verification.by);
 }
 
 async function codexCheck(complex = false) {
@@ -297,7 +297,8 @@ async function codexCheck(complex = false) {
       assert.equal(round.verification?.status, 'met');
       const result = (await call('run_records', { runId: round.runId })).records.find(r => r.kind === 'result');
       assert.equal(result.declared?.outputs?.cajas, Math.ceil((317 - 9) / 12));
-      assert.equal(result.supervisor.status, 'reviewed');
+      assert.equal(result.data.coordinated, true);
+      assert.equal(result.supervisor, undefined);
     }
     assert.match(review.message.text, /\b26\b/);
     return;
@@ -357,7 +358,8 @@ async function codexCheck(complex = false) {
     const output = records.find(r => r.kind === 'result');
     console.log('Entrega y revisión', output?.summary, output?.supervisor);
     assert.equal(output?.summary.trim(), String(127 * 43));
-    assert.equal(output.supervisor.status, 'reviewed');
+    assert.equal(output.supervisor, undefined);
+    assert.equal(output.data.coordinated, true);
     assert.equal(round.verification?.status, 'met');
     assert.equal(records.some(r => r.kind === 'artifact'), false);
   }
@@ -428,7 +430,7 @@ try {
   await call('team_control', { action: 'approve' });
   const done = await call('team_wait', { timeoutMs: 20000 });
   assert.equal(done.status, 'completed', JSON.stringify(done));
-  assert.equal(done.rounds[0].verification.status, 'unverified');
+  assert.equal(done.rounds[0].verification.status, 'met');
   const runId = done.rounds[0].runId;
   await assert.rejects(call('team_guide', { chatId: done.id, runId, taskId: done.rounds[0].tasks[0].id, text: 'Indicación tardía' }), /ya no acepta/);
   const page = await call('run_records', { runId, limit: 1 });
@@ -437,7 +439,8 @@ try {
     const { records } = await call('run_records', { runId, taskId: task.id });
     const output = records.find(r => r.kind === 'result' && r.agentId === task.agentId);
     assert.equal(output.status, 'succeeded');
-    assert.equal(output.supervisor.status, 'unreviewed');
+    assert.equal(output.supervisor, undefined);
+    assert.equal(output.data.coordinated, true);
     assert.match(output.summary, /Analiza dos opciones/);
     assert.match(output.summary, /Comprueba también los límites/);
     assert.ok(records.every(r => r.taskId === task.id));

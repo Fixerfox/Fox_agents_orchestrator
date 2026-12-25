@@ -13,7 +13,8 @@ function fixture(missing = false) {
     calls.push(call);
     if (missing && call.options.resume) throw Error('thread not found');
     yield { type: 'system', subtype: 'init', session_id: 'thread-1' };
-    yield { type: 'result', result: '{}', usage: call.options.resume ? { input_tokens: 5902, cache_read_input_tokens: 10630, output_tokens: 1551 }
+    yield { type: 'result', result: '{}', usage: call.options.resume && calls.length === 3 ? { input_tokens: 6102, cache_read_input_tokens: 11030, output_tokens: 1601 }
+      : call.options.resume ? { input_tokens: 5902, cache_read_input_tokens: 10630, output_tokens: 1551 }
       : { input_tokens: 2953, cache_read_input_tokens: 3840, output_tokens: 1313 } };
   };
   const settings = normalizeSettings({ ...defaultSettings(), engine: 'codex' });
@@ -48,4 +49,28 @@ it('[R170.2] descarta el hilo ante cambios o pérdida de sesión', async () => {
   await run(next);
   expect(calls.map(c => c.options.resume)).toEqual([undefined, 'thread-1', undefined]);
   expect(JSON.parse(calls[2]!.prompt)).toEqual(next);
+});
+
+it('[R184.1] [R184.2] conserva dos avances y descuenta el acumulado real sin reutilizar tareas cambiadas', async () => {
+  for (const changed of [false,true]) {
+    const { run, calls } = fixture();
+    await run(base);
+    await run(next);
+    const third = { ...next, tasks: [{ id: changed ? 'otro' : 't1' }, { id: 't2' }],
+      verifications: [...next.verifications, ...next.verifications] };
+    const reply = await run(third);
+    expect(calls[2]!.options.resume).toBe(changed ? undefined : 'thread-1');
+    if (!changed) {
+      expect(reply.usage).toMatchObject({ inputTokens: 600, cachedTokens: 400, outputTokens: 50 });
+      await run({ ...third, tasks: [...third.tasks, { id: 't3' }], verifications: [...third.verifications,...next.verifications] });
+      expect(calls[3]!.options.resume).toBeUndefined();
+    }
+  }
+});
+
+it('[R187.2] no reanuda el hilo ante una incidencia de la entrega pendiente', async () => {
+  const { run, calls } = fixture();
+  await run(base);
+  await run({ ...next, verifications: [{ verification: { by: 'planner', status: 'unverified' }, state: { blockers: [['t1','Error']] } }] });
+  expect(calls[1]!.options.resume).toBeUndefined();
 });

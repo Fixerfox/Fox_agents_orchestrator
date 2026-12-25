@@ -146,3 +146,26 @@ it('[R176.1] [R176.2] comparte archivos acreditados sin el texto privado, respet
   expect(recallFor(chatRecollections(chat),query)).toContain('Creados: a.ts');
   expect(recallFor(chatRecollections(chat),query)).toContain('Probar a mano');
 });
+
+it('[R186.1] [R186.2] recupera el dictamen público fuera del extracto con reservas, sin filtrar al agente', () => {
+  const verdict = 'Veredicto: favorable por inspección estática, sin defectos identificados.';
+  const chat = { goal: 'Informe', id: 'hist', status: 'completed', messages: [
+    { by: 'user', text: 'Informe' }, { by: 'planner', text: 'Informe '.repeat(60) + '\n**' + verdict + '**' },
+  ], rounds: [{ status: 'succeeded', verification: { status: 'met', forPerson: 'Probar en equipo' }, records: [] }] } as unknown as TeamChat;
+  const items = chatRecollections(chat);
+  const answer = recallFor(items, '¿Cuál fue el veredicto?');
+  expect(answer).toContain(verdict);
+  expect(answer).toContain('Probar en equipo');
+  expect(recallFor(items, 'veredicto', 'otro')).toBe('');
+  expect(recallFor(items, 'veredicto', undefined, 230)).not.toContain('favorable');
+  expect(recallFor(items, 'Informe')).not.toContain('favorable');
+});
+
+it('[R186.1] guarda conclusiones expresas redactadas en prosa sin convertir una mención en dictamen', () => {
+  const lines = ['Se encargó una auditoría.', 'La revisión estática es desfavorable, faltan datos.',
+    'La auditoría emitió un veredicto condicionado a otra prueba.', 'La auditoría independiente ha sido favorable, solo por inspección.', 'Entrega aprobada en la auditoría de código.'];
+  const chat = { goal: 'Informe', id: 'hist', status: 'completed', messages: [
+    { by: 'user', text: 'Informe' }, { by: 'planner', text: lines.join('\n') },
+  ], rounds: [{ status: 'succeeded', verification: { status: 'met' }, records: [] }] } as unknown as TeamChat;
+  expect(chatRecollections(chat)[0]?.facts?.verdict).toEqual(lines.slice(1));
+});

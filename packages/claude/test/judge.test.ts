@@ -184,3 +184,27 @@ it.each(['clean','missing','reservation'])('[R177.1] [R177.2] exige evidencia de
   expect(seen[0]?.prompt).toContain('"tanda"');
   for (const answer of answers) expect(answer.partialEvidence).toBe(mode === 'clean' ? 'a: Coincide · b: Suma correcta' : undefined);
 });
+
+it('[R183.1] referencia solo contenido íntegro y conserva el cambio, los archivos y los avisos', async () => {
+  const { d, seen } = decider('{"ok":true,"severity":"none","summary":"ok"}');
+  const order = 'Revisa la entrega. '.repeat(20);
+  await d.supervise({ step: 'A', order, task: order, input: { text: order, files: ['a.ts'] },
+    actions: [], output: { text: order + 'Cambio', files: [] }, previous: ['Pendiente validar'] }, sig);
+  expect(seen[0]!.prompt.split(order)).toHaveLength(3);
+  expect(seen[0]!.prompt).toContain('Cambio');
+  expect(seen[0]!.prompt).toContain('a.ts');
+  expect(seen[0]!.prompt).toContain('Pendiente validar');
+});
+
+it('[R183.2] solo sustituye notas idénticas a una entrega completa e inequívoca', async () => {
+  const { d, seen } = decider('{"met":true}');
+  const text = 'Informe completo. '.repeat(15);
+  const step = { step: 'A', text, files: [] };
+  for (const steps of [[step],[step,step]]) {
+    await d.verifyRun({ order: { text: 'Revisa', files: [] }, steps,
+      reviews: [{ step: 'A', summary: text, problems: ['Falta validar'], severity: 'low' }] }, sig);
+  }
+  expect(seen[0]!.prompt.split(text)).toHaveLength(2);
+  expect(seen[0]!.prompt).toContain('Falta validar');
+  expect(seen[1]!.prompt.split(text)).toHaveLength(4);
+});

@@ -28,13 +28,15 @@ export function anticipate(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
   const rounds = chat.rounds.slice(chat.turnStart ?? 0);
   const verified = new Map<string, unknown>();
   for (const r of rounds) {
-    if (r.status !== 'succeeded' || r.verification?.status !== 'met' || r.verification.forPerson ||
+    const pending = r.verification?.by === 'planner' && r.verification.status === 'unverified';
+    if (r.status !== 'succeeded' || (!pending && r.verification?.status !== 'met') || r.verification?.forPerson ||
         r.hadAlerts || r.excludedFromReuse || r.guidance?.length || r.records.some(e => e.kind === 'issue' || e.kind === 'question')) return;
     for (const t of r.tasks) {
       const results = r.records.filter(e => e.taskId === t.id && e.kind === 'result');
       const result = results[0];
-      if (results.length !== 1 || result?.status !== 'succeeded' || result.supervisor?.status !== 'reviewed' ||
-          result.supervisor.alerts.length || !result.supervisor.messages.length ||
+      if (results.length !== 1 || result?.status !== 'succeeded' || (pending ? result.data?.['coordinated'] !== true || !!result.supervisor :
+            result.supervisor?.status !== 'reviewed' || result.supervisor.alerts.length || !result.supervisor.messages.length) ||
+          r.records.some(e => e.status === 'failed' || e.data?.['uncertain']) ||
           ['issues', 'questions', 'requests'].some(k => {
             const values = result.declared?.[k];
             return Array.isArray(values) && values.length;

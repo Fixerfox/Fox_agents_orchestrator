@@ -429,7 +429,8 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
       })}
     </div>
     {verification && <div className="orq-team-review" data-state={verification.status}>
-      <strong>Supervisor · {verification.status === 'met' ? 'Tanda verificada' : verification.status === 'unmet' ? 'Requisitos pendientes' : 'Tanda sin verificar'}</strong>
+      <strong>{verification.by === 'planner' ? 'Coordinador · ' + (verification.status === 'met' ? 'Tanda aceptada' : 'Pendiente de decisión') :
+        'Supervisor · ' + (verification.status === 'met' ? 'Tanda verificada' : verification.status === 'unmet' ? 'Requisitos pendientes' : 'Tanda sin verificar')}</strong>
       {verification.detail && <p>{verification.detail}</p>}
       {verification.forPerson && <p><b>Requiere tu intervención</b><br/>{verification.forPerson}</p>}
     </div>}
