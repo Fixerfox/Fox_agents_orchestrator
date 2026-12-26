@@ -16,10 +16,10 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
-| [223](223-consumo-decisiones.md) | Consumo por decisión del chat | M24 | Borrador |
-| [222](222-validacion-diagrama.md) | Validación del diagrama con corrección directa | M24 | Borrador |
-| [221](221-borradores-chat.md) | Borradores por proyecto y conversación | M24 | Borrador |
-| [220](220-avisos-chat.md) | Avisos del chat al navegar | M24 | Borrador |
+| [223](223-consumo-decisiones.md) | Consumo por decisión del chat | M24 | Implementada |
+| [222](222-validacion-diagrama.md) | Validación del diagrama con corrección directa | M24 | Implementada |
+| [221](221-borradores-chat.md) | Borradores por proyecto y conversación | M24 | Implementada |
+| [220](220-avisos-chat.md) | Avisos del chat al navegar | M24 | Implementada |
 | [219](219-wiki-tecnica.md) | Wiki de uso e ingeniería | M23 | Implementada |
 | [218](218-aritmetica-local.md) | Cálculo local exacto en chat | M23 | Implementada |
 | [217](217-especialistas-con-datos.md) | Especialistas con datos completos en chat | M23 | Implementada |

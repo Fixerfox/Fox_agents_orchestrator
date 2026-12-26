@@ -130,7 +130,7 @@ nav h2{margin-top:17px}nav a{padding:6px 10px}aside{scrollbar-width:thin;scrollb
 <a class="card" href="#mediciones"><span class="tiny">03 / Evaluar</span><h3>Coste y calidad</h3><p>Explora las nueve ejecuciones reales y compara los tres modos.</p></a></div>
 <h2>Quién decide en cada momento</h2>
 <p>El <strong>asistente</strong> te ayuda a configurar la aplicación. El <strong>coordinador</strong> dirige el chat. Un <strong>especialista</strong> hace una tarea y otro puede auditarla. El <strong>supervisor</strong> interviene en diagramas cuando está habilitado.</p>
-<p class="muted">Edición SPEC-219 · Busca con la tecla <kbd>/</kbd>, consulta el <a href="#indice">índice técnico</a> o revisa las <a href="#experiencia">propuestas de UX</a>. Los esquemas no se conectan a tus proyectos.</p>
+<p class="muted">Edición SPEC-223 · Busca con la tecla <kbd>/</kbd>, consulta el <a href="#indice">índice técnico</a> o revisa las <a href="#experiencia">mejoras de experiencia</a>. Los esquemas no se conectan a tus proyectos.</p>
 </article>
 
 <article id="primeros" data-name="Primer encargo">
@@ -153,7 +153,7 @@ nav h2{margin-top:17px}nav a{padding:6px 10px}aside{scrollbar-width:thin;scrollb
 <ol class="steps"><li>En Inicio abre <strong>Mi biblioteca global</strong> para preparar recursos reutilizables.</li><li>En <strong>Espacio de trabajo</strong> crea o abre un proyecto en su carpeta. Desde el diseñador puedes regresar al selector con Inicio.</li><li>En <strong>Biblioteca y roles</strong> escribe las reglas comunes, asigna responsables y revisa qué variante se resolverá.</li><li>Guarda el flujo o abre un chat. Usa una carpeta de prueba para comprobar permisos antes de trabajar sobre datos reales.</li></ol>
 <figure><div class="board"><div class="flow"><div class="node primary">Biblioteca<small>Rol de revisión</small></div><span class="arrow">→</span><div class="fork"><div class="node">Proyecto A<small>Agente global</small></div><div class="node green">Proyecto B<small>Variante local</small></div></div></div></div><figcaption>Una variante con el mismo identificador prevalece en su proyecto. También puedes cambiar el agente asociado a un rol.</figcaption></figure>
 <h2>Versiones y sesiones</h2><p>Publica una versión global para fijarla en el proyecto o elige <strong>Últimos cambios</strong> para seguir la biblioteca editable. Al copiar a global comprueba las dependencias. Una conversación agrupa mensajes de un proyecto y puede contener varias ejecuciones. En Conversaciones puedes recuperar un hilo anterior.</p>
-<p class="callout warn">Guarda los borradores antes de cambiar de proyecto. El cambio cierra las terminales, pero permite que continúe el trabajo. Cerrar el proyecto explícitamente lo cancela.</p>
+<p class="callout warn">El chat recupera los borradores en esta ventana. Revisa el aviso antes de cambiar de proyecto porque una recarga descarta los mensajes sin enviar. El cambio cierra las terminales, pero permite que continúe el trabajo. Cerrar el proyecto explícitamente lo cancela.</p>
 <h2>Abrir y cambiar de proyecto</h2><p>En Espacio de trabajo → Proyectos puedes usar <strong>Abrir carpeta</strong> o <strong>Cambiar</strong>. En Biblioteca y roles revisa <strong>Contexto del proyecto</strong> y <strong>Roles del proyecto</strong> y pulsa Guardar configuración. Usa Crear variante local para ajustar una copia. Para reutilizar un cambio, elige Copiar a global y revisa qué vas a publicar.</p><p>Si necesitas trasladar una conversación, consulta <a href="#datos">dónde se guardan los datos</a> antes de mover la carpeta.</p>
 </article>
 <article id="chat" data-name="Chat y delegación" data-group="Organizar el trabajo">
@@ -161,6 +161,7 @@ nav h2{margin-top:17px}nav a{padding:6px 10px}aside{scrollbar-width:thin;scrollb
 <h2>Ejemplo de encargo</h2><p class="callout">«Contrasta existencias y tarifas de forma independiente. Calcula el pedido en céntimos. Pide una segunda comprobación del saldo y detente si falta una tarifa. No modifiques los originales».</p>
 <h2>Cómo se reparte</h2><ol class="steps"><li>El coordinador consulta las capacidades disponibles. Declara qué MCP necesita cada agente. Si falta un perfil puede sugerir un especialista temporal.</li><li>Revisa el plan, sus permisos y archivos. Corrige el alcance antes de aprobar. El grado de autonomía regula las consultas. Un permiso de herramienta puede requerir confirmación aparte.</li><li>Las tareas independientes pueden usar instancias del mismo perfil. Separa destinos de escritura y declara las dependencias. Una tarea bloqueada espera su entrada.</li><li>Abre las tarjetas para ver llamadas, resultados y registros. Un encargo puede necesitar varias tandas. Un auditor es un especialista encargado de verificar un resultado.</li><li>El coordinador decide si entrega, corrige o solicita ayuda. El chat no añade un supervisor independiente.</li></ol>
 <p>Usa <strong>Nuevo chat</strong> para separar objetivos. Termina o detén el trabajo antes de cambiar de hilo en el mismo proyecto. Consulta <a href="#memoria">qué conserva el proyecto</a> aunque cambies de conversación.</p>
+<p>Al cerrar Chat, el botón de la barra muestra si queda una aprobación o una pregunta pendiente. El texto sin enviar se conserva en esta ventana. Consulta <a href="#experiencia">avisos y borradores</a>.</p>
 <h2>Intervenir sin perder el hilo</h2><p>Desde Conversaciones puedes retomar un hilo. Usa Mapa de agentes para ver el reparto, Archivos para inspeccionar entregas y Decisiones para seguir el criterio del coordinador. Si la tanda espera autorización, revisa las tareas y pulsa <strong>Aprobar tanda</strong>. Una pregunta se contesta con <strong>Responder al agente</strong>.</p><p>Para corregir una tarea activa, selecciónala, escribe en «Indicación para …» y pulsa «Enviar a …». La indicación se aplica al terminar el turno, antes de la revisión, y puede consumir tokens. Para controlar el encargo completo usa Pausar, Reanudar o Cancelar.</p><p><a href="#traza">Sigue un reparto entre dos especialistas →</a></p>
 </article>
 
@@ -183,6 +184,7 @@ nav h2{margin-top:17px}nav a{padding:6px 10px}aside{scrollbar-width:thin;scrollb
 <article id="diagramas" data-name="Diseñador y diagramas">
 <h1>Traza una ruta repetible</h1><p class="lead">Abre o crea un diagrama, selecciona su ámbito, conecta la entrada con la salida y configura cada nodo. Verifica el proyecto de destino al pulsar Ejecutar.</p>
 <figure><div class="board"><div class="flow"><div class="node primary">Entrada</div><span class="arrow">→</span><div class="node">Agente</div><span class="arrow">→</span><div class="node">Bucle<small>↺ Evaluar y corregir</small></div><span class="arrow">→</span><div class="node green">Salida</div></div></div><figcaption>Fija un máximo de iteraciones incluso cuando un evaluador decide si ya es suficiente.</figcaption></figure>
+<p>En Trabajos, usa «Revisar lanzamiento» si el diagrama tiene errores. En el diálogo, pulsa «Ir al primer bloqueo» o «Ir al problema», corrige el elemento señalado y elige «Volver al lanzamiento». Revisa la orden y los adjuntos antes de ejecutar. <a href="#ux-222">Ver los criterios de validación</a>.</p>
 <h2>Decisiones dentro del flujo</h2><ul><li><strong>Entrada y salida</strong> delimitan el encargo y el resultado. Una arista determina el paso al siguiente nodo.</li><li><strong>Agente</strong> ejecuta las instrucciones con su perfil. Las ramas paralelas pueden trabajar en espacios aislados. Revisa conflictos al fusionar.</li><li><strong>Enrutador</strong> selecciona una ruta por reglas o por evaluación de IA. Prueba también el caso sin coincidencia.</li><li><strong>Bucle</strong> repite por contador o por evaluación. Compara las instantáneas de cada iteración.</li><li><strong>Subdiagrama</strong> reutiliza una plantilla por referencia. Fija su versión si necesitas reproducibilidad.</li><li><strong>Revisión</strong> evalúa mediante un veredicto, IA o intervención humana. Configura cómo continuar según el resultado.</li><li><strong>Transformación</strong> adapta la salida mediante reglas o IA. Elige JSON, Markdown o texto según el receptor.</li></ul>
 <p class="note">Tipos en <code>packages/core/src/diagrams/model.ts</code> · entry, output, agent, router, loop, subdiagram, review y transform.</p>
 <p class="callout">Para convertir un encargo en punto de partida usa <strong>Guardar flujo</strong> en chat. Revisa las conexiones, las instrucciones y los datos privados del último encargo antes de compartirlo.</p>
@@ -242,6 +244,7 @@ nav h2{margin-top:17px}nav a{padding:6px 10px}aside{scrollbar-width:thin;scrollb
 <p>Comprueba las capacidades del adaptador de Codex o Claude antes de delegar. En particular, una herramienta de lectura de archivos no garantiza acceso a terminal o navegación. El presupuesto de tokens es opcional. Una llamada en curso puede rebasar un límite antes de informar de su consumo.</p>
 <h2>Lee el contador</h2><pre>Brutos = entrada nueva + caché leída + salida
 Nueva + salida = brutos − caché leída</pre><p>Pulsa el contador para separar coordinación y especialistas. Cada vuelta al modelo puede volver a contar el contexto. Una tanda con dos agentes puede implicar más de dos llamadas. La cifra descontada es contable, no representa una tarifa ni una prueba con caché desactivada.</p>
+<p>En el panel de consumo despliega <strong>Decisiones de coordinación</strong>. La gráfica compara las consultas en tokens brutos cuando el desglose cuadra. «Tamaño de la solicitud» mide longitudes en unidades UTF-16. Si la conversación solo guardó el agregado, verás «Sin desglose por decisión».</p>
 <h2>Conectar el proveedor</h2><p>En Ajustes → Motor de IA → Motor de los agentes elige Simulado, Codex (OpenAI) o Claude (real). Para Codex abre Conexión, selecciona Sesión de Codex o Clave API y pulsa Probar conexión. Comprueba el mensaje «Codex responde» antes de delegar.</p><h2>Definir los límites</h2><p>En Chat → Equipo y permisos revisa el Perfil de ejecución y Modelos por dificultad. En Límites por encargo puedes dejar vacío «Máximo de tokens (opcional)». Un encargo sin tope puede seguir consumiendo cuota.</p><p>Para diagramas, en Ajustes → Supervisor revisa «Revisar con IA que cada paso hizo lo pedido», el modelo del supervisor y el de comprobación final. En el chat el coordinador decide cómo cerrar. <a href="#mediciones">Compara las estrategias de delegación</a>.</p>
 </article>
 
@@ -454,26 +457,26 @@ node scripts/distributed.mjs out/nueva-serie</pre>
 <p><code>npm run dist</code> prepara la distribución de escritorio y vuelve a generar <code>release/</code>. Guarda antes cualquier artefacto que necesites conservar. La wiki es un archivo autónomo del repositorio. Puedes copiarlo y abrirlo por separado.</p>
 </article>
 
-<article id="experiencia" data-name="Propuestas de UX" data-group="Evolución">
-<p class="over">Borradores · Hito M24</p><h1>Cuatro mejoras de experiencia</h1>
-<p class="lead">Estas propuestas están pendientes de implementación. Las dos primeras protegen el trabajo en curso. Las siguientes ayudan a resolver errores y entender el consumo.</p>
-<h2>P1 · Mantener el trabajo en curso</h2>
+<article id="experiencia" data-name="Mejoras de experiencia" data-group="Evolución">
+<p class="over">Chat y diagramas · Hito M24</p><h1>Cuatro mejoras de experiencia</h1>
+<p class="lead">Puedes salir del chat, volver al trabajo pendiente, corregir un diagrama sin reescribir la orden y ver cuánto ha consumido cada consulta del coordinador.</p>
+<h2>Mantener el trabajo en curso</h2>
 <div class="grid">
 <div class="card"><span class="tiny">SPEC-220 · Chat</span><h3>Ver qué espera respuesta</h3>
-<p>Al volver al diseñador, el botón Chat indicaría si falta aprobar una tanda o responder a alguien. Una pulsación llevaría a la primera solicitud pendiente sin responder por ti.</p>
-<p><strong>Prueba clave.</strong> Actualizar el aviso en tres segundos con la ventana activa, sin duplicar preguntas ni mostrar las de otro proyecto.</p><a class="read" href="#ux-220">Leer requisitos →</a><small>specs/220-avisos-chat.md</small></div>
+<p>Al volver al diseñador, el botón Chat indica si falta aprobar una tanda o responder a alguien. Una pulsación te lleva a la primera solicitud pendiente sin responder por ti.</p>
+<p>La barra indica el estado del proyecto activo. Si aparece un bloqueo, ábrelo para revisar su causa. Consultarlo no relanza la tarea.</p><a class="read" href="#ux-220">Leer requisitos →</a><small>specs/220-avisos-chat.md</small></div>
 <div class="card"><span class="tiny">SPEC-221 · Conversación</span><h3>Proteger los borradores</h3>
-<p>Si cierras Chat para consultar un dato, al volver recuperarías el texto y el cursor en la misma conversación. El borrador quedaría en memoria mientras siga abierta la ventana.</p>
-<p><strong>Prueba clave.</strong> Un envío fallido o tardío debe respetar las ediciones posteriores. Antes de recargar se avisaría de los mensajes que se perderían.</p><a class="read" href="#ux-221">Leer requisitos →</a><small>specs/221-borradores-chat.md</small></div></div>
-<h2>P2 · Corregir y entender</h2>
+<p>Si cierras Chat para consultar un dato, al volver recuperas el texto y el cursor en la misma conversación. El borrador queda en memoria mientras siga abierta la ventana.</p>
+<p>Antes de una recarga por cambio de proyecto se indica cuántos borradores se perderán. Usa «Volver» para revisarlos. Al cerrar la aplicación se pierden.</p><a class="read" href="#ux-221">Leer requisitos →</a><small>specs/221-borradores-chat.md</small></div></div>
+<h2>Corregir y entender</h2>
 <div class="grid">
 <div class="card"><span class="tiny">SPEC-222 · Diseñador</span><h3>Ir al problema y volver</h3>
-<p>Si un error impide ejecutar, «Ir al problema» abriría el elemento afectado. Al volver, el diálogo recuperaría la orden y los adjuntos y repetiría la validación.</p>
-<p><strong>Prueba clave.</strong> Resolver un error con teclado sin lanzar el diagrama hasta confirmarlo.</p><a class="read" href="#ux-222">Leer requisitos →</a><small>specs/222-validacion-diagrama.md</small></div>
+<p>Si un error impide ejecutar, usa «Revisar lanzamiento» desde Trabajos. «Ir al primer bloqueo» abre el elemento afectado. Al volver, el diálogo recupera la orden y vuelve a comprobar los adjuntos y las opciones de lanzamiento.</p>
+<p>Si una selección ya no está disponible, revísala antes de confirmar. La ejecución solo empieza cuando la solicitas.</p><a class="read" href="#ux-222">Leer requisitos →</a><small>specs/222-validacion-diagrama.md</small></div>
 <div class="card"><span class="tiny">SPEC-223 · Consumo</span><h3>Entender cada decisión</h3>
-<p>El contador permitiría comparar el tiempo, la entrada nueva, la caché y la salida de cada consulta del coordinador.</p>
-<p><strong>Prueba clave.</strong> Si el historial es incompleto, identificarlo sin inventar cifras ni volver a consultar el modelo.</p><a class="read" href="#ux-223">Leer requisitos →</a><small>specs/223-consumo-decisiones.md</small></div></div>
-<h2>Requisitos de los borradores</h2>
+<p>Pulsa el contador y abre «Decisiones de coordinación» para comparar el tiempo, la entrada nueva, la caché y la salida de cada consulta del coordinador.</p>
+<p>«Desglose parcial» señala que faltan datos o que no cuadran con el total. La consulta del detalle no consume cuota del modelo.</p><a class="read" href="#ux-223">Leer requisitos →</a><small>specs/223-consumo-decisiones.md</small></div></div>
+<h2>Requisitos y criterios de aceptación</h2>
 <!-- proposals:start -->
 <details id="ux-220"><summary>SPEC-220 · Avisos del chat al navegar (4)</summary>
 <p><strong>R220.1</strong> Indicar en el botón Chat el estado del encargo del proyecto activo. Distinguir trabajo en curso, aprobación, pregunta, pausa y bloqueo con texto accesible e icono. Reservar la marca de atención para aprobaciones, preguntas y bloqueos pendientes de consultar. Un bloqueo ya consultado conserva su estado sin volver a generar el aviso.</p>
@@ -489,19 +492,19 @@ node scripts/distributed.mjs out/nueva-serie</pre>
 </details>
 <details id="ux-222"><summary>SPEC-222 · Validación del diagrama con corrección directa (4)</summary>
 <p><strong>R222.1</strong> Reutilizar la validación del motor y el modelo de problemas del editor sobre el diagrama elegido para lanzar. Desglosar bloqueos y advertencias con causa y ubicación. Mostrar el nombre del nodo y el recorrido de subdiagramas cuando existan. Un aviso por sí solo no bloquea la ejecución.</p>
-<p><strong>R222.2</strong> Permitir ir directamente al primer bloqueo y elegir cualquiera de los demás. Cuando exista una ubicación válida, abrir el diagrama correcto, centrar el nodo y enfocar su editor. Para un problema general, mostrar la causa y abrir el nivel correspondiente sin inventar un nodo. Mantener las protecciones existentes ante cambios sin guardar, versiones fijadas o recursos de solo lectura.</p>
+<p><strong>R222.2</strong> Permitir ir directamente al primer bloqueo y elegir cualquiera de los demás. En Trabajos, ofrecer «Revisar lanzamiento» también en los diagramas bloqueados, junto a la reparación directa en el Diseñador. Cuando exista una ubicación válida, abrir el diagrama correcto, centrar el nodo en el espacio visible junto al inspector y enfocar su editor. Cuando falten posiciones guardadas, separar visualmente estos pasos sin modificar el documento ni mover los pasos ya colocados. Para un problema general, mostrar la causa y abrir el nivel correspondiente sin inventar un nodo. Mantener las protecciones existentes ante cambios sin guardar, versiones fijadas o recursos de solo lectura.</p>
 <p><strong>R222.3</strong> Al volver, restaurar la orden y las opciones de lanzamiento compatibles del mismo proyecto y diagrama. Volver a validar el diagrama, la disponibilidad de los adjuntos, el destino y las restricciones de la rama. Si una selección ya no existe, identificarla y pedir que se revise antes de ejecutar. No recuperar adjuntos de otro proyecto ni iniciar una ejecución automáticamente.</p>
 <p><strong>R222.4</strong> Ofrecer navegación completa con Tab e Intro y anunciar la cantidad de bloqueos y avisos sin depender del color. Al volver, enfocar el siguiente bloqueo o la acción de lanzamiento. Cuando haya un bloqueo, ni el botón ni el atajo de teclado podrán invocar el arranque.</p>
 </details>
 <details id="ux-223"><summary>SPEC-223 · Consumo por decisión del chat (5)</summary>
-<p><strong>R223.1</strong> Añadir al panel actual una sección desplegable ordenada por decisión. Mostrar número de orden, tiempo de consulta, reanudación confirmada, entrada total, parte leída de caché, salida y total bruto. Los datos no identifican una fase funcional. Evitar etiquetar una consulta como planificación, reparación o cierre sin evidencia explícita.</p>
+<p><strong>R223.1</strong> Añadir al panel actual una sección desplegable ordenada por decisión. Mostrar número de orden, tiempo de consulta, reanudación confirmada, entrada total, parte leída de caché, salida y total bruto. Los datos no identifican una fase funcional. Evitar etiquetar una consulta como planificación, reparación o cierre sin evidencia explícita. Si hay varias mediciones y el desglose cuadra, mostrar los tokens brutos en una escala común junto a cada cifra para comparar las decisiones de un vistazo.</p>
 <p><strong>R223.2</strong> Explicar y calcular bruto como entrada más salida, y entrada nueva más salida como bruto menos caché leída. Mostrar la caché como parte de la entrada. Los importes de las filas ya están incluidos en Coordinación. Distinguir la reanudación del hilo del uso de caché. La suma de tiempos de consulta no se presenta como duración del encargo.</p>
 <p><strong>R223.3</strong> Si faltan decisiones o las cifras no concuerdan con el agregado de Coordinación, conservar el total informado y mostrar «Desglose parcial». Omitir cálculos derivados de datos inválidos. En un historial sin mediciones por decisión, indicar «Sin desglose por decisión» sin fabricar filas ni asignar ceros. Al cambiar de encargo, nunca mostrar las mediciones del siguiente en el anterior.</p>
 <p><strong>R223.4</strong> En el detalle opcional identificar por separado la longitud de las instrucciones y de los datos enviados en unidades UTF-16. No convertirlas a tokens. Evitar exponer prompts, identificadores de sesión, rutas, referencias privadas o claves. No añadir consultas al proveedor ni persistir un segundo historial.</p>
 <p><strong>R223.5</strong> Permitir abrir y cerrar el detalle con teclado, conservar el foco al actualizar cifras y proporcionar encabezados y unidades accesibles. A 1024 × 720 y con zoom al 150 %, todas las cifras y acciones deben ser alcanzables sin desplazamiento horizontal de la ventana.</p>
 </details>
 <!-- proposals:end -->
-<p class="note">Cada propuesta incluye un recorrido de uso, requisitos numerados, límites y pruebas de aceptación con motor simulado. Comprueba el estado de implementación en el <a href="#indice">índice técnico</a>.</p>
+<p class="note">Cada especificación describe los límites y pruebas de la función. Consulta todas las versiones en el <a href="#indice">índice técnico</a>.</p>
 </article>
 <article id="revision" data-name="Evaluación y métricas">
 <h1>Revisión profesional · SPEC-205</h1><p class="lead">Valoración histórica para un equipo que opera desde un escritorio. Media de cinco criterios con el mismo peso. Es un juicio de ingeniería, no una certificación ni una clasificación frente a otros productos.</p>
@@ -534,6 +537,10 @@ node scripts/distributed.mjs out/nueva-serie</pre>
 <h1>Índice técnico</h1><p class="lead">Catálogo histórico con el estado de cada especificación según el índice del repositorio. Filtra por número, asunto o estado. Algunas solo se han implementado en parte. Las decisiones más recientes pueden sustituir a las anteriores.</p>
 <div id="catalog"><input type="search" id="filter" aria-label="Filtrar especificaciones" placeholder="Ej. 204, permisos, MCP…"><p id="count" aria-live="polite"></p>
 <!-- catalog:start -->
+<div class="spec" id="spec-223"><a href="#spec-223">SPEC-223</a><div>Consumo por decisión del chat<small>Implementada · M24 · 5 req. · specs/223-consumo-decisiones.md</small></div></div>
+<div class="spec" id="spec-222"><a href="#spec-222">SPEC-222</a><div>Validación del diagrama con corrección directa<small>Implementada · M24 · 4 req. · specs/222-validacion-diagrama.md</small></div></div>
+<div class="spec" id="spec-221"><a href="#spec-221">SPEC-221</a><div>Borradores por proyecto y conversación<small>Implementada · M24 · 4 req. · specs/221-borradores-chat.md</small></div></div>
+<div class="spec" id="spec-220"><a href="#spec-220">SPEC-220</a><div>Avisos del chat al navegar<small>Implementada · M24 · 4 req. · specs/220-avisos-chat.md</small></div></div>
 <div class="spec" id="spec-219"><a href="#spec-219">SPEC-219</a><div>Wiki de uso e ingeniería<small>Implementada · M23 · 4 req. · specs/219-wiki-tecnica.md</small></div></div>
 <div class="spec" id="spec-218"><a href="#spec-218">SPEC-218</a><div>Cálculo local exacto en chat<small>Implementada · M23 · 2 req. · specs/218-aritmetica-local.md</small></div></div>
 <div class="spec" id="spec-217"><a href="#spec-217">SPEC-217</a><div>Especialistas con datos completos en chat<small>Implementada · M23 · 2 req. · specs/217-especialistas-con-datos.md</small></div></div>

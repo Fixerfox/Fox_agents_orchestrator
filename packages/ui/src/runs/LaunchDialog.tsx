@@ -1,5 +1,7 @@
-import { finalSteps, validateDiagram, type UnansweredPolicy } from '@orquestador/core';
-import type { ProjectApi } from '@orquestador/editor';
+import { useEffect, useState } from 'react';
+import { finalSteps, type Diagram, type UnansweredPolicy } from '@orquestador/core';
+import { t, type ProjectApi } from '@orquestador/editor';
+import { launchProblems, type LaunchProblem } from './launchProblems';
 import { RunDialog } from './RunDialog';
 import type { RunLauncher } from './useRunLauncher';
 import type { RunsIndex } from './useRunsIndex';
@@ -21,13 +23,34 @@ interface Props {
 /** Diálogo de lanzar el diagrama elegido [R52.7]. */
 export function LaunchDialog({ api, launcher, runsIndex, engine, currentDiagramId, defaultMaxTokens, defaultUnanswered, developerMode, onEngine }: Props) {
   const { launch, lastInput, lastInputs, maxTokens } = launcher;
+  const { sharedFans } = launcher;
+  const [checked, setChecked] = useState<{ diagram: Diagram; issues: LaunchProblem[]; failed?: boolean }>();
+  useEffect(() => {
+    if (!launch) {
+      setChecked(undefined);
+      return;
+    }
+    let active = true;
+    void launchProblems(launch, api, sharedFans).then(issues => {
+      if (active) setChecked({ diagram: launch, issues });
+    }).catch(() => {
+      if (active) setChecked({ diagram: launch, issues: [], failed: true });
+    });
+    return () => { active = false; };
+  }, [launch, api, sharedFans]);
   if (!launch) return null;
+  const issues = checked?.diagram === launch ? checked.issues : undefined;
   return (
     <RunDialog
+      key={launch.id}
       diagramName={launch.name}
       diagramId={launch.id}
       engine={engine}
-      runnable={validateDiagram(launch).length === 0}
+      runnable={issues !== undefined && !checked?.failed && !issues.some(p => p.severity === 'error')}
+      review={{
+        issues, checking: launcher.checking || !issues, error: checked?.failed ? t('rundlg.failed') : launcher.error, visit: launcher.visit,
+        draft: launcher.dialog?.repair?.draft, missing: launcher.dialog?.missing ?? [],
+      }}
       lastInput={lastInputs.current.get(launch.id) ?? (launch.id === currentDiagramId ? lastInput : '')}
       defaultLimit={maxTokens ?? defaultMaxTokens}
       unanswered={launcher.lastUnanswered.current.get(launch.id) ?? defaultUnanswered}

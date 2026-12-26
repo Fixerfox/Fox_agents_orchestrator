@@ -173,6 +173,11 @@ function JobCard({ row, onLaunch, onHistory, onEdit }: { row: JobRow; onLaunch: 
             {t('jobs.fix')}
           </button>
         )}
+        {!row.runnable && !project?.global && (
+          <button type="button" className="orq-btn orq-btn--small orq-btn--ghost" onClick={onLaunch}>
+            {t('rundlg.review')}
+          </button>
+        )}
         {row.total > 0 && (
           <button type="button" className="orq-btn orq-btn--small" onClick={onHistory}>
             <History size={13} aria-hidden="true" />

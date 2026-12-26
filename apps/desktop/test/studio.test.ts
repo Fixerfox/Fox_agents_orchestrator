@@ -68,14 +68,18 @@ it('[R114.1] abre la biblioteca sin proyecto, crea dos proyectos y cambia por id
   expect(JSON.stringify(v)).not.toContain('orq-studio-');
 });
 
-it('[R114.2] [R118.2] [R118.3] mantiene la aprobación en segundo plano y lanza una tanda transitoria', async () => {
+it('[R114.2] [R118.2] [R118.3] [R220.4] mantiene la aprobación en segundo plano y lanza una tanda transitoria', async () => {
   await call({ action: 'global' });
   await invoke(CHANNELS.saveAgent, { ...newAgent('arte','Arte'), instructions: 'Diseña' });
   await invoke(CHANNELS.createProject);
   await start();
   const team = async () => (await call({ action: 'team' })).chat;
   await vi.waitFor(async () => expect((await team())?.status).toBe('approval'));
+  expect(await call({ action: 'chatStatus' })).toEqual({
+    projects: [], global: false, chatStatus: { id: expect.any(String), status: 'approval', revision: expect.any(Number), pending: 0 },
+  });
   await invoke(CHANNELS.createProject);
+  expect((await call({ action: 'chatStatus' })).chatStatus).toBeNull();
   expect(await team()).toBeFalsy();
   const other = (await call({ action: 'overview' })).projects.find(p => p.running)!;
   await call({ action: 'switch', id: other.id });

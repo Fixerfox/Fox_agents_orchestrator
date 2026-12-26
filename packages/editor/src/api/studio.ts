@@ -4,6 +4,10 @@ import { CHANNELS } from './contract';
 
 type Resource = 'agents' | 'diagrams' | 'skills' | 'contexts' | 'templates';
 export interface StudioConfig { context: string; version: number; roles: [string, string][] }
+/** Proyección para la navegación, sin textos, rutas ni transcripción [R220.4]. */
+export function chatStatusOf(chat: TeamChat | null | undefined, pending = 0) {
+  return chat ? { id: chat.id, status: chat.status, revision: chat.messages.length, pending } : null;
+}
 export interface StudioView {
   engine?: Engine;
   global: boolean;
@@ -13,6 +17,7 @@ export interface StudioView {
   versions?: number[];
   resources?: { kind: Resource; id: string; name: string; local: boolean }[];
   chat?: TeamChat | null;
+  chatStatus?: ReturnType<typeof chatStatusOf>;
   pending?: PendingQuestion[];
   records?: WorkRecord[];
   contextText?: string;
@@ -22,7 +27,7 @@ export interface StudioView {
 export type StudioRequest =
   | { action: 'guide'; chatId: string; runId: string; taskId: string; text: string }
   | { action: 'recall'; enabled?: boolean; forget?: string; clear?: true }
-  | { action: 'overview' | 'global' | 'publish' | 'team' | 'approve' | 'pause' | 'resume' | 'cancel' | 'history' }
+  | { action: 'overview' | 'global' | 'publish' | 'team' | 'chatStatus' | 'approve' | 'pause' | 'resume' | 'cancel' | 'history' }
   | { action: 'switch' | 'records'; id: string }
   | { action: 'selectChat'; id: string }
   | { action: 'configure'; config: StudioConfig }
@@ -42,7 +47,7 @@ export function parseStudioRequest(channel: string, value: unknown, { bad, exact
     if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw bad('Límite no válido');
   };
   switch (op) {
-    case 'overview': case 'global': case 'publish': case 'team': case 'approve': case 'pause': case 'resume': case 'cancel': case 'history': keys(); break;
+    case 'overview': case 'global': case 'publish': case 'team': case 'chatStatus': case 'approve': case 'pause': case 'resume': case 'cancel': case 'history': keys(); break;
     case 'switch': case 'records': case 'selectChat': keys('id'); checkId(value.id); break;
     case 'guide':
       keys('chatId','runId','taskId','text');

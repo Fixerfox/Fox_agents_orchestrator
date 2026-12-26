@@ -17,6 +17,7 @@ import type { DiagramDocument } from './useDiagramDocument';
 import type { ProjectCatalog } from './useProjectCatalog';
 
 interface Props {
+  launchReminder?: ReactNode;
   api: ProjectApi;
   session: EditorSession;
   snap: EditorSnapshot;
@@ -96,6 +97,7 @@ export function DesignerScreen(p: Props) {
         onNewAgent={() => p.openLibrary('agents', { tab: 'agents', id: 'new' })}
       />
       <main className="orq-main">
+        {p.launchReminder}
         <Breadcrumbs
           crumbs={snap.crumbs}
           onGo={(path) => session.goTo(path)}

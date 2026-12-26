@@ -25,14 +25,15 @@ it('[R205.1] muestra esquemas, búsqueda, evaluación, métricas y referencia t�
   expect(html.match(/<article /g)?.length).toBeGreaterThanOrEqual(10);
 });
 
-it('[R219.1] preserva las rutas y separa los borradores de las funciones publicadas',()=>{
+it('[R219.1] preserva las rutas e incorpora las mejoras de experiencia publicadas',()=>{
   for (const id of ['inicio','proyectos','chat','equipo','diagramas','registros','memoria','ejecucion','archivos','ajustes',
     'diagnostico','revision','indice','traza','arquitectura','eventos','datos','integraciones','pruebas','experiencia'])
     expect(html).toContain('<article id="'+id+'"');
   expect(html).toContain('SPEC-219');
   for(const n of [220,221,222,223]) {
     expect(html).toContain('SPEC-'+n);
-    expect(html).not.toContain('id="spec-'+n+'"');
+    expect(html).toContain('id="spec-'+n+'"');
+    expect(html).toContain('id="ux-'+n+'"');
   }
 });
 

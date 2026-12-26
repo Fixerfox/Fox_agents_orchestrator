@@ -6,6 +6,12 @@ import type { MemoryApi, MemoryApiOptions, MemoryState } from './types';
 /** Proyecto: abrir y cerrar, recientes, carpeta de trabajo y terminal simulada. */
 export function memoryProject(s: MemoryState, options: MemoryApiOptions) {
   const { agents, skills } = s;
+  let projectName = 'Proyecto de prueba';
+  const openProject = () => {
+    s.open = true;
+    projectName = 'Proyecto de prueba';
+    return res({ name: projectName });
+  };
   const workFolder: { name: string; files: number; separate?: boolean } = { ...(options.workFolder ?? { name: 'proyecto', files: 0 }) };
   let gitIgnore = { ...(options.gitIgnore ?? { available: false, exists: false, mode: 'shared' as const }) };
   let recent: RecentView[] = (options.recent ?? []).map((r) => ({ ...r }));
@@ -47,7 +53,7 @@ export function memoryProject(s: MemoryState, options: MemoryApiOptions) {
       return ok(true);
     },
     studio: async () => ok({ global: false, projects: [] }),
-    currentProject: async () => ok(null),
+    currentProject: async () => ok(s.open ? { name: projectName } : null),
     projectTrust: async () => ok({ items: s.open ? structuredClone(options.trustItems ?? []) : [], decision: (options.trustItems ?? []).length > 0 ? trust : null }),
     async setProjectTrust(decision) {
       if (!s.open) return fail('not-found', 'No hay un proyecto abierto');
@@ -58,8 +64,8 @@ export function memoryProject(s: MemoryState, options: MemoryApiOptions) {
       terminalListeners.add(listener);
       return () => void terminalListeners.delete(listener);
     },
-    createProject: () => ((s.open = true), res({ name: 'Proyecto de prueba' })),
-    openProject: () => ((s.open = true), res({ name: 'Proyecto de prueba' })),
+    createProject: openProject,
+    openProject,
     async listRecent() {
       return ok(recent.map((r) => ({ ...r })));
     },
@@ -68,6 +74,7 @@ export function memoryProject(s: MemoryState, options: MemoryApiOptions) {
       if (!r) return fail('not-found', 'Ese proyecto ya no está en la lista');
       if (r.missing) return fail('not-found', 'La carpeta del proyecto ya no existe o no es un proyecto. Puedes quitarlo de la lista.');
       s.open = true;
+      projectName = r.name;
       return ok({ name: r.name });
     },
     async forgetRecent(id) {

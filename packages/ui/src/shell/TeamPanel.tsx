@@ -1,13 +1,15 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ArrowUp, BookOpen, Check, ChevronDown, CircleAlert, CircleCheck, CircleDashed, Clock3, GitFork, Layers, MessageSquarePlus, MessagesSquare, Network, Pause, Play, ShieldCheck, SlidersHorizontal, Square, Workflow, X } from 'lucide-react';
 import { modelsFor, inheritedRecords, type TeamChat, type TeamLimits, type TeamAgent, type WorkRecord, type PendingQuestion } from '@orquestador/core';
-import { galleryItems, type ProjectApi, type StudioRequest, type StudioView } from '@orquestador/editor';
+import { chatStatusOf, galleryItems, type ProjectApi, type StudioRequest, type StudioView } from '@orquestador/editor';
+import { useChatMonitor } from './chatNotice';
 import { AgentAvatar, Markdown, RecordList } from '../common';
 import { Gallery } from '../runs';
 import { RecallPanel } from './RecallPanel';
 import { TeamWorkspace } from './TeamWorkspace';
 import { ChatUsage } from './ChatUsage';
 import { ChatContext, wantsContext } from './ChatContext';
+import { chatDrafts, useChatDraft } from './chatDrafts';
 import type { StudioCall } from './StudioPanel';
 import './dialogue.css';
 
@@ -38,47 +40,59 @@ const fields = [['parallel', 'En paralelo', 1, 8], ['depth', 'Profundidad', 0, 5
 const initialLimits = (agents: Member[]): TeamLimits => ({ mode: 'guided', parallel: 3, depth: 2, rounds: 5, allowed: agents.slice(0, 100).map(a => a.id) });
 const compact = 'orq-btn orq-btn--small orq-btn--ghost';
 
-export function TeamPanel({ api, agents, call, onRun, notify }: {
+export function TeamPanel({ api, agents, call, onRun, notify, projectId = '', projectName, suspended }: {
+  projectId?: string; projectName?: string; suspended?: boolean;
   api?: ProjectApi; agents: Member[]; call: StudioCall; onRun: (id: string) => void; notify: (text: string) => void;
 }) {
   const [view, set] = useState<StudioView>();
   const [limits, configure] = useState(() => initialLimits(agents));
-  const [text, write] = useState('');
-  const [context, editContext] = useState<{ initial: string; chatId?: string }>();
+  const [context, editContext] = useState<{ initial: string; chatId?: string; clear?: () => void }>();
   const [busy, wait] = useState(false);
-  const [fresh, create] = useState(false);
+  const drafts = chatDrafts(api ?? call);
+  const [startNew, chooseNew] = useState(() => drafts.newChats.has(projectId));
+  const finished = !!view?.chat && ['completed', 'cancelled', 'blocked'].includes(view.chat.status);
+  const fresh = !!view && startNew && (!view.chat || finished);
+  const create = (fresh: boolean) => {
+    if (fresh) drafts.newChats.add(projectId);
+    else drafts.newChats.delete(projectId);
+    chooseNew(fresh);
+  };
   const [panel, show] = useState<'team' | 'save' | 'history' | 'usage' | 'recall'>();
   const [name, rename] = useState('');
   const seq = useRef(0);
-  const field = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const chat = fresh ? undefined : view?.chat;
-  const ended = !!chat && ['completed','cancelled','blocked'].includes(chat.status);
+  const ended = !!chat && finished;
   const active = chat && !ended ? chat : undefined;
   const ready = !!view;
   const empty = ready && !chat;
   const latest = chat?.rounds.at(-1);
   const firstQuestion = view?.pending?.[0]?.questionId;
+  const monitor = useChatMonitor();
+  const initialFocus = useRef(true);
   useEffect(() => {
-    if (busy || fresh || ended || empty) return;
-    let alive = true;
-    let loading = false;
-    const poll = async () => {
-      if (loading) return;
-      loading = true;
-      const current = seq.current;
-      const result = await call({ action: 'team' }).finally(() => { loading = false; });
-      if (alive && result && current === seq.current) set(result);
-    };
-    void poll();
-    const timer = setInterval(() => { void poll(); }, 1400);
-    return () => { alive = false; clearInterval(timer); };
-  }, [fresh, ended, busy, empty]);
+    if (busy || fresh || ended || empty || suspended) return;
+    return monitor.watch(async () => ({ current: seq.current, result: await call({ action: 'team' }) }), ({ current, result }) => {
+      if (current !== seq.current) return;
+      if (result) set(result);
+      else monitor.report(undefined);
+    });
+  }, [monitor, fresh, ended, busy, empty, suspended]);
   useEffect(() => {
     if (follow.current && thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   }, [chat?.id, chat?.messages.length, chat?.status, latest?.records.length, latest?.media?.length, firstQuestion, panel, context]);
-  useEffect(() => { if (ready && !panel && context === undefined) field.current?.focus(); }, [ready, fresh, panel, context]);
+  const draft = useChatDraft(api ?? call, projectId, chat, ready && !panel && context === undefined && !suspended);
+  const { text, write, field } = draft;
+  useEffect(() => {
+    if (!ready || suspended) return;
+    monitor.report(chatStatusOf(chat, view.pending?.length), !panel && !context);
+    // Solo al entrar. Una nueva consulta durante la escritura nunca desplaza el foco [R220.3].
+    if (!initialFocus.current || panel || context) return;
+    initialFocus.current = false;
+    if (draft.recovered && !monitor.fromRail) return;
+    thread.current?.querySelector<HTMLElement>('[data-chat-request]')?.focus();
+  }, [ready, suspended, monitor, chat, view, panel, context, draft.recovered]);
 
   const send = async (request: StudioRequest) => {
     seq.current++;
@@ -99,20 +113,24 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       if (request.action === 'selectChat') {
         configure(initialLimits(agents));
         rename('');
-        write('');
         show(undefined);
       }
       if (request.action === 'start' || (request.action === 'reply' && !request.questionId)) {
-        write(current => current === text ? '' : current);
+        draft.clear();
         show(undefined);
         field.current?.focus();
       }
     } finally { wait(false); }
   };
   if (!view) return <p>Recuperando conversación…</p>;
-  const openContext = () => { show(undefined); editContext({ initial: wantsContext(text) ? text : '', chatId: active?.id }); };
+  const openContext = () => {
+    show(undefined);
+    const initial = wantsContext(text) ? text : '';
+    editContext({ initial, chatId: active?.id, clear: initial ? draft.clear : undefined });
+  };
+  const maxLength = active ? 5000 : 10000;
   const submit = () => {
-    if (busy || !text.trim()) return;
+    if (busy || !text.trim() || text.length > maxLength) return;
     if (wantsContext(text)) return openContext();
     if (!active && limits.tokens !== undefined && (!Number.isInteger(limits.tokens) || limits.tokens < 100 || limits.tokens > 5000000)) {
       show('team');
@@ -137,17 +155,17 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
   const panelOpen = panel === 'recall' || panel === 'team' || panel === 'history' || (panel === 'save' && canSave) || (panel === 'usage' && !!chat?.usage);
   const runLocked = active?.id !== context?.chatId ? 'El encargo cambió. Vuelve al chat y abre el contexto de nuevo.' :
     running || active?.status === 'planning' ? 'Para cambiar el contexto de este encargo, espera a que el orquestador te pregunte o pida aprobación.' : undefined;
-  const canLeave = () => !busy && !active && (!text.trim() || window.confirm('¿Descartar el mensaje sin enviar?'));
+  const canLeave = () => !busy && !active;
   const newChat = () => {
     if (!canLeave()) return;
     create(true);
     show(undefined);
-    write('');
     rename('');
     notify('');
     configure(initialLimits(agents));
   };
   const title = chat?.messages.find(m => m.by === 'user')?.text ?? chat?.goal;
+  const destination = [projectName, chat ? 'Conversación ' + chat.id : 'Nueva conversación'].filter(Boolean).join(' · ');
   return <section className="orq-dialogue" aria-label="Mensajes del proyecto">
     <div className="orq-thread">
       <header className="orq-thread-switch">
@@ -156,6 +174,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
         <button className={compact} aria-expanded={panel === 'recall'} disabled={context !== undefined}
           onClick={() => show(panel === 'recall' ? undefined : 'recall')}>Memoria</button>
         <strong title={title}>{title}</strong>
+        {draft.hasNewDraft && <small>Borrador en «Nuevo chat»</small>}
         {chat && <button className={compact} disabled={busy || !!active || context !== undefined}
           title={active ? 'Termina o cancela el trabajo para cambiar de conversación.' : undefined} onClick={newChat}>
           <MessageSquarePlus size={15}/>Nuevo chat
@@ -170,8 +189,8 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
           <Network size={34} strokeWidth={1.6}/>
           <h2>¿En qué trabajamos?</h2>
           <p>{agents.length ? 'Puedes preguntarme sobre el proyecto o pedirme que reparta el trabajo entre los agentes.' : 'Puedes consultarme sobre el proyecto. Añade agentes en la biblioteca para delegar tareas.'}</p>
-          <div>{['¿Qué sabes del proyecto?', ...(agents.length ? ['¿Qué agentes pueden ayudarme?'] : [])].map(s =>
-            <button key={s} className="orq-btn orq-btn--small" onClick={() => { write(s); field.current?.focus(); }}>{s}</button>)}</div>
+          {!text && <div>{['¿Qué sabes del proyecto?', ...(agents.length ? ['¿Qué agentes pueden ayudarme?'] : [])].map(s =>
+            <button key={s} className="orq-btn orq-btn--small" onClick={() => { write(s); field.current?.focus(); }}>{s}</button>)}</div>}
         </div> : <div className="orq-thread-feed" role="log" aria-label="Conversación">
           <History chat={chat} api={api} agents={agents} onRun={onRun}/>
           {view.pending?.map(q => {
@@ -188,7 +207,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
           close={notice => {
             if (notice) {
               notify(notice);
-              if (context.initial === text) write('');
+              context.clear?.();
             }
             editContext(undefined);
           }}/></div> : <>
@@ -216,8 +235,19 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
               {canSave && <button className={compact} aria-expanded={panel === 'save'} onClick={() => show(panel === 'save' ? undefined : 'save')}><Workflow size={15}/>Guardar flujo</button>}
             </div>
           </div>}
-          <form className="orq-thread-editor" onSubmit={e => { e.preventDefault(); submit(); }}>
-            <textarea ref={field} aria-label="Mensaje al orquestador" placeholder={placeholder} rows={2} maxLength={active ? 5000 : 10000}
+          {draft.recovered && <div className="orq-thread-draft">
+            <small role="status">Borrador recuperado</small>
+            <button type="button" className={compact} onClick={() => { draft.clear(); field.current?.focus(); }}>Descartar borrador</button>
+          </div>}
+          {draft.recover && <div className="orq-thread-draft">
+            <small role="status">Ha cambiado el tipo de mensaje en esta conversación.</small>
+            <button type="button" className={compact} onClick={draft.recover}>Recuperar borrador</button>
+          </div>}
+          {text.length > maxLength && <small role="status">Acorta el borrador a {maxLength} caracteres para enviarlo en este paso.</small>}
+          <form className="orq-thread-editor" aria-label={destination} onSubmit={e => { e.preventDefault(); submit(); }}>
+            <textarea ref={field} aria-label="Mensaje al orquestador" placeholder={placeholder} rows={2} maxLength={maxLength}
+              aria-description={destination}
+              onSelect={draft.saveSelection} onBlur={draft.saveSelection}
               required value={text} onChange={e => write(e.target.value)}
               onKeyDown={e => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -228,7 +258,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
             <div className="orq-thread-tools">
               <button type="button" className={compact} disabled={busy} onClick={openContext}><BookOpen size={16}/>Contexto</button>
               <button type="button" className={compact} aria-expanded={panel === 'team'} onClick={() => show(panel === 'team' ? undefined : 'team')}><SlidersHorizontal size={16}/>Equipo y permisos</button>
-              <button type="submit" className="orq-btn orq-btn--primary" disabled={busy || !text.trim()} title="Intro para enviar · Mayús+Intro para otra línea">
+              <button type="submit" className="orq-btn orq-btn--primary" disabled={busy || !text.trim() || text.length > maxLength} title="Intro para enviar · Mayús+Intro para otra línea">
                 <ArrowUp size={16}/>{wantsContext(text) ? 'Revisar contexto' : 'Enviar'}
               </button>
             </div>
@@ -240,7 +270,7 @@ export function TeamPanel({ api, agents, call, onRun, notify }: {
       <header><h3>{panel === 'recall' ? 'Memoria del proyecto' : panel === 'team' ? 'Equipo y permisos' : panel === 'history' ? 'Conversaciones' : panel === 'usage' ? 'Consumo del encargo' : 'Reutilizar como flujo'}</h3>
         <button className="orq-ib" aria-label="Cerrar panel" onClick={() => show(undefined)}><X size={15}/></button>
       </header>
-      {panel === 'recall' ? <RecallPanel call={call}/> : panel === 'usage' && chat?.usage ? <ChatUsage usage={chat.usage} tokens={chat.tokens} rounds={currentRounds} completed={chat.status === 'completed'}/> :
+      {panel === 'recall' ? <RecallPanel call={call}/> : panel === 'usage' && chat?.usage ? <ChatUsage key={chat.id} coordination={chat.coordination} usage={chat.usage} tokens={chat.tokens} rounds={currentRounds} completed={chat.status === 'completed'}/> :
         panel === 'history' ? <Sessions call={call} current={chat} busy={busy} active={!!active}
         onSelect={id => { if (canLeave()) void send({ action: 'selectChat', id }); }}
         onCreate={newChat}/> : panel === 'team' ? <>
@@ -345,7 +375,7 @@ function Question({ question, busy, name, answer }: { question: PendingQuestion;
     <p>{question.text}</p>
     <div className="orq-thread-tools">{question.options?.map(o => <button key={o} className="orq-btn orq-btn--small" disabled={busy} onClick={() => write(o)}>{o}</button>)}</div>
     <form className="orq-thread-tools" onSubmit={e => { e.preventDefault(); if (!busy && text.trim()) answer(text); }}>
-      <input aria-label={'Respuesta para ' + name} placeholder={'Responder a ' + name} value={text} onChange={e => write(e.target.value)} maxLength={5000}/>
+      <input data-chat-request aria-label={'Respuesta para ' + name} placeholder={'Responder a ' + name} value={text} onChange={e => write(e.target.value)} maxLength={5000}/>
       <button className="orq-btn orq-btn--small" disabled={busy || !text.trim()}>Responder al agente</button>
     </form>
   </section>;
@@ -369,7 +399,9 @@ function History(props: HistoryProps) {
   chat.messages.forEach((m, i) => { if (m.round !== undefined) references.set(m.round, i); });
   return <>
     {chat.messages.map((m, i) => <Fragment key={i}>
-      {m.by === 'user' ? <p className="orq-thread-user" aria-label="Tú">{m.text}</p> : <section className="orq-thread-reply">
+      {m.by === 'user' ? <p className="orq-thread-user" aria-label="Tú">{m.text}</p> : <section className="orq-thread-reply"
+        {...(i === chat.messages.length - 1 && (chat.status === 'blocked' || chat.status === 'question') &&
+          { tabIndex: -1, 'data-chat-request': true, 'aria-label': chat.status === 'blocked' ? 'Motivo del bloqueo' : 'Pregunta del orquestador' })}>
         <strong><Network size={16}/> Orquestador</strong>
         <Markdown text={m.text}/>
       </section>}
@@ -387,7 +419,8 @@ function Wave({ chat, agents, api, index, onRun, names }: HistoryProps & { index
   const [selected, inspect] = useState('');
   const r = chat.rounds[index]!;
   const verification = r.verification;
-  return <section className="orq-thread-wave" aria-label={'Tanda ' + (index + 1)}>
+  return <section className="orq-thread-wave" aria-label={'Tanda ' + (index + 1)}
+    {...(chat.status === 'approval' && index === chat.rounds.length - 1 && { tabIndex: -1, 'data-chat-request': true })}>
     <header>
       <strong><Layers size={15}/>Tanda {index + 1}{r.tasks.length > 1 && ' · ' + r.tasks.length + ' en paralelo'}</strong>
       {r.runId && <button className={compact} onClick={() => onRun(r.runId!)}>Abrir ejecución</button>}

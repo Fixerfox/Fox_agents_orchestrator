@@ -1,5 +1,6 @@
 import { parseStudioRequest } from './studio';
 export type { StudioRequest, StudioView, StudioConfig } from './studio';
+export { chatStatusOf } from './studio';
 import { requestCheck, UNHANDLED } from './check';
 import { parseAssistantRequest } from './assistant';
 import { parseDiagramsRequest } from './diagrams';

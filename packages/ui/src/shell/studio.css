@@ -92,6 +92,13 @@ dialog.orq-studio.is-chat { width: min(1180px, 94vw); height: 90vh; overflow: hi
 .orq-nav { overflow-y: auto; scrollbar-width: thin }
 .orq-nav > .orq-nav__item { flex: none }
 .orq-nav > .orq-nav__chat { color: var(--accent-text, var(--accent)); margin-bottom: 4px }
+.orq-nav__notice {
+  position: absolute; top: 0; right: 0; display: inline-flex; gap: 2px; align-items: center;
+  min-width: 17px; height: 17px; justify-content: center; padding-inline: 2px; border-radius: 9px;
+  color: var(--text); background: var(--raised); font: 600 10px/1 var(--mono);
+}
+.orq-nav__notice[data-attention="true"] { color: var(--accent-ink); background: var(--accent) }
+.orq-thread-scroll section[data-chat-request]:focus { outline: 2px solid var(--accent); outline-offset: -2px }
 .orq-projmenu { min-width: 120px }
 .orq-projmenu .orq-projmenu__btn { height: 42px; max-width: min(100%, 26vw, 320px); text-align: left }
 .orq-project-title, .orq-project-title small, .orq-project-picker > button small {

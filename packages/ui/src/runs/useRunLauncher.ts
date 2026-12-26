@@ -1,16 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DeliverableSpec, Diagram, UnansweredPolicy, GitChoice } from '@orquestador/core';
-import { t, type EditorSession, type ProjectApi, type RunClient } from '@orquestador/editor';
+import { t, type RunClient } from '@orquestador/editor';
 import type { RunInputs } from './RunDialog';
+import { useLaunchRepair, type RepairOptions } from './useLaunchRepair';
 import type { RunsNav } from './runsTypes';
 
-interface Options {
-  api: ProjectApi;
-  session: EditorSession;
+interface Options extends RepairOptions {
   project: string | undefined;
   client: RunClient;
-  save: () => Promise<void>;
-  fail: (message: string) => void;
   setMessage: (message: string | undefined) => void;
   refreshRuns: () => void;
   /** Va a Ejecuciones en ese apartado. */
@@ -20,15 +17,22 @@ interface Options {
 }
 
 /** Lanzar diagramas: el diálogo, la última entrada y el límite usados [R52.7]. */
-export function useRunLauncher({ api, session, project, client, save, fail, setMessage, refreshRuns, goRuns, setRunsNav }: Options) {
-  /** Lanzar un diagrama desde Trabajos o desde el Diseñador [R52.7]. */
-  const [launch, setLaunch] = useState<Diagram>();
+export function useRunLauncher(options: Options) {
+  const { api, session, project, client, save, fail, setMessage, refreshRuns, goRuns, setRunsNav } = options;
+  const repair = useLaunchRepair(options);
+  const { dialog, setDialog, closeLaunch, current } = repair;
   /** Última entrada usada con cada diagrama [R52.7]. */
   const lastInputs = useRef(new Map<string, string>());
   /** Qué hacer si nadie responde, la última vez con cada diagrama [R70.19]. */
   const lastUnanswered = useRef(new Map<string, UnansweredPolicy>());
   const [lastInput, setLastInput] = useState('');
   const [maxTokens, setMaxTokens] = useState<number>();
+  useEffect(() => {
+    lastInputs.current.clear();
+    lastUnanswered.current.clear();
+    setLastInput('');
+    setMaxTokens(undefined);
+  }, [options.opened]);
 
   const onStart = async (order: string, limit?: number, deliverable?: DeliverableSpec | null, inputs?: RunInputs): Promise<string | undefined> => {
     if (project === undefined) {
@@ -51,22 +55,28 @@ export function useRunLauncher({ api, session, project, client, save, fail, setM
   /** «Lanzar» de Trabajos o «Lanzar…» del Diseñador: abre el diálogo con ese diagrama [R52.7]. */
   const openLaunch = async (diagramId: string) => {
     if (project === undefined) return fail(t('run.noProject'));
+    if (repair.pending?.id === diagramId) return repair.resume();
     if (diagramId === session.diagram.id) {
       await save();
-      return setLaunch(session.diagram);
+      if (current() && !session.getSnapshot().dirty) setDialog({ diagram: session.diagram });
+      return;
     }
     const r = await api.loadDiagram(diagramId);
-    if (r.ok) setLaunch(r.value);
+    if (!current()) return;
+    if (r.ok) setDialog({ diagram: r.value });
     else fail(r.error.message);
   };
   /** Lanza el diagrama del diálogo: a la vez o en cola, y va a la ejecución salvo «Quedarme donde estoy» [R52.7]. */
   const onLaunch = async (d: Diagram, order: string, limit: number | undefined, deliverable: DeliverableSpec | null | undefined, inputs: RunInputs | undefined, opts: { whenBusy?: 'parallel' | 'queue'; stay: boolean; git?: GitChoice; unanswered?: UnansweredPolicy; observe?: boolean }) => {
+    if (!current() || !dialog || d !== dialog.diagram) return;
+    closeLaunch();
+    if (dialog.repair && !(await repair.checkTarget())) return;
     if (opts.unanswered) lastUnanswered.current.set(d.id, opts.unanswered);
-    setLaunch(undefined);
     lastInputs.current.set(d.id, order);
     if (d.id === session.diagram.id) {
       setLastInput(order);
-      await save();
+      if (session.getSnapshot().dirty) await save();
+      if (!current() || session.getSnapshot().dirty) return;
     }
     setMaxTokens(limit);
     const res = await api.startRun({
@@ -96,10 +106,9 @@ export function useRunLauncher({ api, session, project, client, save, fail, setM
     const next: Diagram = { ...d };
     if (spec) next.deliverable = spec;
     else delete next.deliverable;
-    void api.saveDiagram(next).then((r) => (r.ok ? setLaunch((cur) => (cur && cur.id === d.id ? next : cur)) : fail(r.error.message)));
+    void api.saveDiagram(next).then((r) => (r.ok ? setDialog((cur) => (cur?.diagram === d ? { ...cur, diagram: next } : cur)) : fail(r.error.message)));
   };
-  const closeLaunch = () => setLaunch(undefined);
-  return { launch, lastInput, lastInputs, lastUnanswered, maxTokens, onStart, openLaunch, onLaunch, saveDeliverableTo, closeLaunch };
+  return { ...repair, launch: dialog?.diagram, lastInput, lastInputs, lastUnanswered, maxTokens, onStart, openLaunch, onLaunch, saveDeliverableTo };
 }
 
 export type RunLauncher = ReturnType<typeof useRunLauncher>;

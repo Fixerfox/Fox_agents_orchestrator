@@ -1,4 +1,5 @@
 import { projectPermission, type ProjectPermission } from '@orquestador/core';
+import { t } from '@orquestador/editor';
 import { AssistantPanel } from '../assistant';
 import { downloadText } from '../common';
 import { DesignerScreen, DiagramsScreen } from '../diagrams';
@@ -17,6 +18,18 @@ function Designer({ app }: { app: AppModel }) {
   const { layout, sel, config: conf } = app;
   return (
     <DesignerScreen
+      launchReminder={app.launcher.pending && (
+        <div className="orq-launch-reminder">
+          <div>
+            <strong>{app.launcher.pending.problem.location}</strong>
+            <span>{app.launcher.pending.problem.message}</span>
+          </div>
+          <button type="button" className="orq-btn orq-btn--small orq-launch-back" disabled={app.launcher.checking} onClick={() => void app.launcher.resume()}>
+            {t('rundlg.back')}
+          </button>
+          <button type="button" className="orq-icon-btn" disabled={app.launcher.checking} aria-label={t('rundlg.discard')} title={t('rundlg.discard')} onClick={app.launcher.discardRepair}>×</button>
+        </div>
+      )}
       api={app.api}
       session={app.session}
       snap={app.snap}

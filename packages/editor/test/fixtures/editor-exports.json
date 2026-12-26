@@ -211,6 +211,7 @@
   "budgetRemaining",
   "cacheLine",
   "cachedHint",
+  "chatStatusOf",
   "commitGraph",
   "computeProblems",
   "connect",

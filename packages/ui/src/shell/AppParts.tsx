@@ -6,6 +6,7 @@ import { LaunchDialog, RunModal } from '../runs';
 import { SettingsDialog, TrustDialog } from '../settings';
 import { AppAssistant } from './AppSections';
 import { NavRail } from './NavRail';
+import { useChatMonitor, useChatNotice } from './chatNotice';
 import { StartScreen } from './StartScreen';
 import { StudioButtons } from './StudioPanel';
 import { TerminalPanel } from './TerminalPanel';
@@ -22,7 +23,12 @@ export function StartView({ app }: { app: AppModel }) {
 }
 
 export function AppNav({ app }: { app: AppModel }) {
-  return <NavRail section={app.section} onGo={app.goSection} onHome={() => app.setStudio('home')} onChat={() => app.setStudio('team')} runsBadge={app.runsIndex.pending.length} designerAsking={app.askingIds.includes(app.snap.diagram.id)} />;
+  const chatOpen = app.studio === 'team';
+  const monitor = useChatMonitor();
+  const notice = useChatNotice(app.api, !chatOpen && !app.projectInfo?.global);
+  return <NavRail section={app.section} onGo={app.goSection} onHome={() => app.setStudio('home')}
+    onChat={() => { monitor.fromRail = true; app.setStudio('team'); }} chatOpen={chatOpen} notice={app.projectInfo?.global ? undefined : notice}
+    runsBadge={app.runsIndex.pending.length} designerAsking={app.askingIds.includes(app.snap.diagram.id)} />;
 }
 
 /** Modal de la última ejecución, desde la barra [R44.4]. */

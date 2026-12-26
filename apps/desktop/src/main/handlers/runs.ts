@@ -170,6 +170,19 @@ export async function handleRuns(h: HandlerState, channel: string, arg: unknown)
       const { runId, path } = arg as { runId: string; path: string };
       return requireRuns(h).readOutput(runId, path);
     }
+    case CHANNELS.checkRunInputs: {
+      const store = requireStore(h);
+      const { attachments, files } = arg as { attachments: string[]; files: string[] };
+      // Repite las comprobaciones del arranque sin leer bytes ni devolver rutas del almacén [R222.3].
+      const missing = async (ids: string[], check: (id: string) => Promise<unknown>) => {
+        const checks = await Promise.allSettled(ids.map(check));
+        return ids.filter((_, i) => checks[i]?.status === 'rejected');
+      };
+      return {
+        attachments: await missing(attachments, id => store.attachmentInputPath(id)),
+        files: await missing(files, path => store.inputFiles([path])),
+      };
+    }
     case CHANNELS.stageAttachment: {
       const { name, data } = arg as { name: string; data: Uint8Array };
       return requireStore(h).stageAttachment(name, data);

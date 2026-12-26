@@ -1,4 +1,4 @@
-import { ActiveProject, AppAlert, ErrorBoundary, AppDialogs, AppNav, AppRunModal, AppSections, AppTestBridge, AppToolbar, AssistantDock, StartView, TerminalDock, useApp, type AppProps } from './shell';
+import { ActiveProject, ChatMonitorContext, AppAlert, ErrorBoundary, AppDialogs, AppNav, AppRunModal, AppSections, AppTestBridge, AppToolbar, AssistantDock, StartView, TerminalDock, useApp, type AppProps } from './shell';
 
 export type { AppProps };
 
@@ -13,7 +13,7 @@ export function App(props: AppProps) {
 
 function Shell(props: AppProps) {
   const app = useApp(props);
-  return <ActiveProject.Provider value={app.projectInfo}>
+  return <ChatMonitorContext.Provider value={app.chatMonitor}><ActiveProject.Provider value={app.projectInfo}>
     <AppTestBridge app={app} test={props.test} />
     {app.project === undefined ? <StartView app={app} /> : (
       <div className="orq-app orq-shell">
@@ -35,5 +35,5 @@ function Shell(props: AppProps) {
         <AppDialogs app={app} />
       </div>
     )}
-  </ActiveProject.Provider>;
+  </ActiveProject.Provider></ChatMonitorContext.Provider>;
 }

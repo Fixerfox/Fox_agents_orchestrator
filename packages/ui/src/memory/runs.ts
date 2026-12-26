@@ -372,6 +372,9 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
       if (i >= 0) queue.splice(i, 1);
       return ok(i >= 0);
     },
+    async checkRunInputs({ attachments, files }) {
+      return ok({ attachments: attachments.filter(id => !staged.has(id)), files: files.filter(path => !options.projectPick?.some(f => f.path === path)) });
+    },
     async stageAttachment({ name, data }) {
       const a = { id: `att-${++attSeq}`, name: name.split(/[\\/]/).pop() || 'adjunto', size: data.byteLength, image: /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(name) };
       staged.set(a.id, a);

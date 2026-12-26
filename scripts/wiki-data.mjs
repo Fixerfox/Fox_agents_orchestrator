@@ -17,7 +17,7 @@ export function synchronize(html) {
     if (!line.startsWith('| [')) continue;
     const [,link,title,milestone,status] = line.split('|').map(s=>s.trim());
     const [,id,path] = link.match(/^\[(\d{3})\]\(([-a-z0-9.]+\.md)\)$/) ?? [];
-    if (proposalIds.includes(id) && status === 'Borrador') {
+    if (proposalIds.includes(id)) {
       const body = read('specs/'+path);
       const clauses = [...body.matchAll(/^\*\*(R\d+\.\d+)\*\*\s*\[M24\] (.+)$/gm)];
       assert.ok(clauses.length > 0, 'Faltan requisitos de '+link);

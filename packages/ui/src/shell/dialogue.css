@@ -129,6 +129,28 @@
 .orq-chat-usage :is(dt,dd) { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0 }
 .orq-chat-usage dt { color: var(--text); font-weight: 600 }
 .orq-chat-usage dd b { font-weight: 400 }
+.orq-chat-usage { min-width: 0; overflow-wrap: anywhere }
+.orq-decision-usage { margin: 14px 0; padding-block: 10px; border-block: 1px solid var(--line) }
+.orq-decision-usage > summary { color: var(--text); font-weight: 600 }
+.orq-decision-usage[open] > summary { margin-bottom: 10px }
+.orq-decision-usage .orq-decision-warning { padding: 8px; border-left: 3px solid var(--accent); color: var(--text) }
+.orq-decision-chart { display: grid; grid-template-columns: minmax(0, 5.75em) 1fr minmax(0, auto); gap: 4px 8px; align-items: center; margin-bottom: 12px }
+.orq-decision-chart strong { grid-column: 1 / -1 }
+.orq-decision-chart > div { display: contents }
+.orq-decision-chart b { text-align: right; color: var(--text) }
+.orq-decision-track { display: block; height: 7px; background: var(--line); border-radius: 4px; overflow: hidden }
+.orq-decision-track i { display: block; height: 100%; background: var(--accent) }
+.orq-decision { margin-top: 12px; padding: 10px; background: var(--raised); border-radius: 10px }
+.orq-decision table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: inherit; color: inherit }
+.orq-decision caption { text-align: left; color: var(--text); margin-bottom: 8px }
+.orq-decision caption span { display: block; color: var(--text2) }
+.orq-decision :is(th,td) { text-align: left; padding: 3px 0; font-weight: 400; white-space: normal }
+.orq-decision th:first-child { width: 60% }
+.orq-decision th + :is(th,td) { text-align: right }
+.orq-decision thead { color: var(--muted); border-bottom: 1px solid var(--line) }
+.orq-decision tr:nth-last-child(-n+2) > * { color: var(--text); font-weight: 600 }
+.orq-decision details { margin-top: 8px }
+.orq-decision-usage summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 .orq-thread-state .orq-thread-tools, .orq-thread-editor button[type=submit] { margin-left: auto }
 .orq-thread-tools { flex-wrap: wrap }
 .orq-thread-tools input { flex: 1 }

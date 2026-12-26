@@ -6,6 +6,7 @@ import { useOutside } from '../common';
 import type { AppModel } from './useApp';
 import { StartScreen } from './StartScreen';
 import { TeamPanel } from './TeamPanel';
+import { useDraftGuard } from './DraftGuard';
 
 type Tab = 'projects' | 'library' | 'team';
 export type StudioCall = (request: StudioRequest) => Promise<StudioView | undefined>;
@@ -13,7 +14,6 @@ const labels = { projects: 'Proyectos', library: 'Biblioteca y roles', team: 'Ch
 const kinds = { agents: 'Agente', diagrams: 'Flujo', contexts: 'Contexto', skills: 'Skill', templates: 'Plantilla' };
 const engines = { simulated: 'Simulación', codex: 'Codex', claude: 'Claude' };
 const reopen = 'orq:reopen-project-chat';
-const confirmSwitch = () => window.confirm('Se mantendrán las ejecuciones en segundo plano. Se cerrarán las terminales y se descartarán los borradores sin guardar. ¿Continuar?');
 type Destination = StudioRequest | 'create' | 'open' | { recent: string };
 
 export function StudioButtons({ app }: { app: AppModel }) {
@@ -46,8 +46,10 @@ function Home({ app, beforeSwitch }: { app: AppModel; beforeSwitch: () => Promis
   const ref = useRef<HTMLDialogElement>(null);
   const [error, fail] = useState('');
   const close = () => app.setStudio(undefined);
+  const { confirmSwitch, dialog } = useDraftGuard(app.api, () => app.setStudio('team'));
   useEffect(() => { ref.current?.showModal?.(); }, []);
   return <dialog className="orq-project-home" ref={ref} aria-label="Inicio y proyectos" onCancel={close}>
+    {dialog}
     {error && <div role="alert" className="orq-alert">{error}</div>}
     <StartScreen api={app.api} engine={app.config.engine}
       chat={<>
@@ -83,6 +85,7 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch, onOpened, e
   const [recent, list] = useState<RecentView[]>([]);
   const [picking, pick] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const { confirmSwitch, dialog } = useDraftGuard(api, () => select('team'));
   const picker = useOutside<HTMLDivElement>(picking, () => pick(false));
   const call: StudioCall = async request => {
     const res = await api.studio(request);
@@ -109,7 +112,7 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch, onOpened, e
     fail('');
     try {
       if (!await beforeSwitch()) return fail('Guarda el diagrama antes de cambiar de proyecto.');
-      if (!onOpened && !confirmSwitch()) return;
+      if (!onOpened && !await confirmSwitch()) return;
       const r = await (target === 'create' ? api.createProject() : target === 'open' ? api.openProject() : 'recent' in target ? api.openRecent({ id: target.recent }) : api.studio(target));
       if (!r.ok) return fail(r.error.message);
       if (!r.value) return;
@@ -117,8 +120,9 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch, onOpened, e
         try { sessionStorage.setItem(reopen, '1'); } catch { /* El proyecto sigue accesible. */ }
       }
       const name = 'name' in r.value ? r.value.name : r.value.projects.find(p => p.current)?.name;
-      if (onOpened && name !== undefined) onOpened(name);
-      else window.location.reload();
+      if (!onOpened) window.location.reload();
+      else if (name !== undefined) onOpened(name);
+      else fail('No se pudo identificar el proyecto seleccionado.');
     } finally { setSwitching(false); }
   };
   const commit = async (request: StudioRequest, success: string) => {
@@ -136,6 +140,7 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch, onOpened, e
     if (switching || picking) { e.preventDefault(); pick(false); }
     else select();
   }}>
+    {dialog}
     {chat ? <header className="orq-chat-head">
       <strong><MessageSquare size={17}/>Chat</strong>
       {current && <>
@@ -203,7 +208,8 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch, onOpened, e
         <p>El chat recuperará su contexto, sus agentes y la última conversación.</p>
         {choices}
       </section> :
-        <TeamPanel key={current.id} api={api} call={call} agents={available} onRun={onRun} notify={notify} />}
+        <TeamPanel key={current.id} projectId={current.id} projectName={current.folder ?? current.name} suspended={switching}
+          api={api} call={call} agents={available} onRun={onRun} notify={notify} />}
     </div>
   </dialog>;
 }

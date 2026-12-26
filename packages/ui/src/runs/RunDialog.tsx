@@ -5,6 +5,7 @@ import { MAX_ATTACHMENT_BYTES, MAX_INPUT_FILES, deliverableLabel, t, type GitGua
 import { BranchField, choiceOf, initialPick, pickProblem, type BranchPick } from './BranchField';
 import { DeliverablePanel } from '../diagrams';
 import { ActiveProject, ProjectLocation } from '../common';
+import { LaunchIssues, type LaunchReview } from './LaunchReview';
 
 /** Archivo de la entrada: adjunto guardado en el proyecto o archivo de la carpeta de trabajo [R48.3]. */
 export type InputItem = { kind: 'attachment'; id: string; name: string; size: number; image: boolean } | { kind: 'project'; path: string; name: string; size: number; image: boolean };
@@ -21,6 +22,7 @@ interface Props {
   diagramId?: string;
   engine: 'simulated' | 'claude' | 'codex';
   runnable: boolean;
+  review?: LaunchReview;
   /** Última entrada usada, para repetir rápido. */
   lastInput?: string;
   defaultLimit?: number | undefined;
@@ -58,45 +60,71 @@ const keyOf = (f: InputItem) => (f.kind === 'attachment' ? `a:${f.id}` : `p:${f.
  * Diálogo Ejecutar: un modal centrado con las pestañas «Ejecución» y «Entregable», cabecera y pie fijos y el cuerpo
  * con scroll [R48.1][R48.2]. La Entrada admite adjuntos [R48.3].
  */
-export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput = '', defaultLimit, onEngine, onStart, onClose, deliverable, finals = [], onSaveDeliverable, api, busyRuns, onLaunch, unanswered: initialUnanswered, developerMode = false }: Props) {
-  const [watched, setWatched] = useState(true);
-  const [unanswered, setUnanswered] = useState<UnansweredPolicy>(initialUnanswered ?? DEFAULT_UNANSWERED);
+export function RunDialog({ diagramName, diagramId, engine, runnable, review, lastInput = '', defaultLimit, onEngine, onStart, onClose, deliverable, finals = [], onSaveDeliverable, api, busyRuns, onLaunch, unanswered: initialUnanswered, developerMode = false }: Props) {
+  const draft = review?.draft;
+  const [watched, setWatched] = useState(draft?.watched ?? true);
+  const [unanswered, setUnanswered] = useState<UnansweredPolicy>(draft?.unanswered ?? initialUnanswered ?? DEFAULT_UNANSWERED);
   const others = (busyRuns?.running ?? 0) + (busyRuns?.queued ?? 0);
-  const [whenBusy, setWhenBusy] = useState<'parallel' | 'queue'>('parallel');
-  const [stay, setStay] = useState(false);
+  const [whenBusy, setWhenBusy] = useState<'parallel' | 'queue'>(draft?.whenBusy ?? 'parallel');
+  const [stay, setStay] = useState(draft?.stay ?? false);
   const [tab, setTab] = useState<'run' | 'deliverable'>('run');
-  const [input, setInput] = useState(lastInput);
-  const [limit, setLimit] = useState(defaultLimit !== undefined ? String(defaultLimit) : '');
-  const [files, setFiles] = useState<InputItem[]>([]);
+  const [input, setInput] = useState(draft?.input ?? lastInput);
+  const [limit, setLimit] = useState(draft?.limit ?? (defaultLimit !== undefined ? String(defaultLimit) : ''));
+  const [files, setFiles] = useState<InputItem[]>(draft?.files ?? []);
+  const missing = files.filter(f => review?.missing.includes(f));
   const [fileError, setFileError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const counter = useRef(0);
   // El entregable de esta ejecución: empieza con el del diagrama [R46.14].
-  const [dlv, setDlv] = useState<DeliverableSpec | undefined>(deliverable);
+  const [dlv, setDlv] = useState<DeliverableSpec | undefined>(draft?.deliverable === undefined ? deliverable : draft.deliverable ?? undefined);
   const [saved, setSaved] = useState(false);
   const changed = JSON.stringify(dlv ?? null) !== JSON.stringify(deliverable ?? null);
   const dlvOk = dlv === undefined || deliverableProblems(dlv).length === 0;
   // Git de la carpeta: en qué rama corre esta ejecución [R97.3].
   const [gitView, setGitView] = useState<GitGuardView>();
   const [pick, setPick] = useState<BranchPick>();
+  const [gitChecked, setGitChecked] = useState<typeof engine>();
+  const [gitFailed, setGitFailed] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
   useEffect(() => {
     if (!api || !diagramId) return;
     let alive = true;
+    setGitChecked(undefined);
+    setReviewed(false);
     // Con el motor simulado no se toca git, así que se vuelve a preguntar al cambiar de motor [R97.1].
     void api.gitGuard({ diagramId }).then((r) => {
       if (!alive) return;
       const view = r.ok && r.value?.state.repo ? r.value : undefined;
       setGitView(view);
-      setPick(view ? initialPick(view) : undefined);
+      setPick(view ? (draft?.engine === engine && draft.git?.branch === view.state.branch ? draft.git?.pick : undefined) ?? initialPick(view) : undefined);
+      setGitFailed(!r.ok);
+      setGitChecked(engine);
+    }).catch(() => {
+      if (!alive) return;
+      setGitView(undefined);
+      setPick(undefined);
+      setGitFailed(true);
+      setGitChecked(engine);
     });
     return () => {
       alive = false;
     };
-  }, [api, diagramId, engine]);
-  const gitOk = !gitView || !pick || (!hardBlock(gitView.state) && pickProblem(gitView, pick, diagramName) === undefined);
+  }, [api, diagramId, engine, draft]);
+  const checking = review?.checking || (!!api && !!diagramId && gitChecked !== engine);
+  const targetChange = draft && !checking && !reviewed && (engine !== draft.engine ? t('rundlg.reviewEngine') : draft.git?.branch !== gitView?.state.branch ? t('rundlg.reviewBranch') : undefined);
+  const gitOk = !gitFailed && (!gitView || !pick || (!hardBlock(gitView.state) && pickProblem(gitView, pick, diagramName) === undefined));
   const project = useContext(ActiveProject);
-  const ok = !project?.global && runnable && (input.trim() !== '' || files.length > 0) && dlvOk && !busy && gitOk;
+  const blocked = !runnable || review?.issues?.some(p => p.severity === 'error');
+  const ok = !project?.global && !blocked && !checking && !targetChange && !missing.length && (input.trim() !== '' || files.length > 0) && dlvOk && !busy && gitOk;
+  const modal = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!draft || checking || restored.current) return;
+    const target = blocked ? '.orq-launch-issue.is-error button' : missing.length ? '.orq-rundlg__files .is-missing button' : ok ? '.orq-rundlg__actions .orq-btn--primary' : '.orq-launch-confirm, .orq-rundlg__git input:enabled, textarea';
+    modal.current?.querySelector<HTMLElement>(target)?.focus();
+    restored.current = true;
+  }, [draft, checking, blocked, ok, missing.length]);
   const go = () => {
     if (!ok) return;
     if (onLaunch) {
@@ -180,6 +208,7 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
       }}
     >
       <div
+        ref={modal}
         className="orq-rundlg orq-rundlg--modal"
         role="dialog"
         aria-modal="true"
@@ -189,7 +218,19 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
             e.stopPropagation();
             onClose();
           }
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go();
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat) go();
+          }
+          if (e.key === 'Tab') {
+            const controls = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled, textarea:enabled, a[href]');
+            const first = controls[0], last = controls[controls.length - 1];
+            if (first && last && e.target === (e.shiftKey ? first : last)) {
+              e.preventDefault();
+              (e.shiftKey ? last : first).focus();
+            }
+          }
         }}
       >
         <header className="orq-rundlg__head">
@@ -209,6 +250,25 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
         </div>
 
         <div className="orq-rundlg__body" id="rundlg-panel" role="tabpanel" aria-labelledby={tab === 'run' ? 'rundlg-tab-run' : 'rundlg-tab-dlv'}>
+          {review?.error && <p className="orq-field__error" role="alert">{review.error}</p>}
+          {gitFailed && !checking && <p className="orq-field__error" role="alert">{t('rundlg.gitFailed')}</p>}
+          {targetChange && (
+            <div className="orq-launch-issue">
+              <span role="alert">{targetChange}</span>
+              <button type="button" className="orq-btn orq-btn--small orq-launch-confirm" onClick={() => setReviewed(true)}>{t('rundlg.reviewed')}</button>
+            </div>
+          )}
+          {review?.issues && (review.issues.length > 0 || draft) && (
+            <LaunchIssues
+              issues={review.issues}
+              disabled={busy || checking || !!targetChange}
+              visit={issue => review.visit(issue, {
+                input, limit, files, engine, stay, whenBusy, watched, unanswered,
+                ...(changed ? { deliverable: dlv ?? null } : {}),
+                ...(gitView && pick ? { git: { pick, branch: gitView.state.branch } } : {}),
+              })}
+            />
+          )}
           {tab === 'run' ? (
             <>
               <div
@@ -232,14 +292,16 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
                 {files.length > 0 && (
                   <ul className="orq-rundlg__files" aria-label={t('rundlg.files')}>
                     {files.map((f) => (
-                      <li key={keyOf(f)}>
+                      <li key={keyOf(f)} className={missing.includes(f) ? 'is-missing' : undefined}>
                         <span className="orq-rundlg__ficon" aria-hidden="true">
                           {f.image ? <ImageIcon size={15} /> : <FileText size={15} />}
                         </span>
                         <span className="orq-rundlg__fname" title={f.name}>
                           {f.name}
                         </span>
-                        <span className="orq-hint">{f.kind === 'project' ? t('rundlg.files.project', { size: kb(f.size) }) : kb(f.size)}</span>
+                        {missing.includes(f)
+                          ? <span className="orq-field__error" role="alert">{t('rundlg.noInput')}</span>
+                          : <span className="orq-hint">{f.kind === 'project' ? t('rundlg.files.project', { size: kb(f.size) }) : kb(f.size)}</span>}
                         <button type="button" className="orq-iconbtn" aria-label={t('rundlg.files.remove', { name: f.name })} onClick={() => setFiles((prev) => prev.filter((x) => keyOf(x) !== keyOf(f)))}>
                           <X size={13} aria-hidden="true" />
                         </button>
@@ -355,7 +417,7 @@ export function RunDialog({ diagramName, diagramId, engine, runnable, lastInput 
 
         <footer className="orq-rundlg__foot">
           <div className="orq-rundlg__status">
-            {!runnable ? (
+            {checking ? <span role="status">{t('rundlg.checking')}</span> : blocked ? (
               <p className="orq-field__error" role="alert">
                 {t('rundlg.blocked')}
               </p>

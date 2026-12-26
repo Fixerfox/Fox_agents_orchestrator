@@ -10,6 +10,7 @@
   "assistantTabsSave",
   "assistantToolResult",
   "cancelImport",
+  "checkRunInputs",
   "clearApiKey",
   "clearMcpSecret",
   "clearReviewToken",

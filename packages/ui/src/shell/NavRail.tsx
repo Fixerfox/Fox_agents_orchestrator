@@ -1,6 +1,10 @@
-import { Bot, BookOpen, Clock3, FolderGit2, FolderTree, GitBranch, House, MessageSquare, Rocket, Settings, Waypoints } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
+import { Bot, BookOpen, CircleAlert, CircleDashed, CircleHelp, Clock3, FolderGit2, FolderTree, GitBranch, House, MessageSquare, Pause, Rocket, Settings, ShieldCheck, Unplug, Waypoints } from 'lucide-react';
 import { t, type MessageKey } from '@orquestador/editor';
 import { HandMark } from '../common';
+import type { ChatNotice } from './chatNotice';
+
+const noticeIcons = { working: CircleDashed, approval: ShieldCheck, paused: Pause, question: CircleHelp, blocked: CircleAlert, unknown: Unplug };
 
 export type SectionId = 'project' | 'diagrams' | 'library' | 'agents' | 'knowledge' | 'jobs' | 'runs' | 'versions' | 'settings';
 
@@ -21,6 +25,8 @@ interface Props {
   onGo: (s: SectionId) => void;
   onHome: () => void;
   onChat: () => void;
+  chatOpen?: boolean;
+  notice?: ChatNotice;
   /** Marca de atención (preguntas pendientes) en Ejecuciones [R32.18]. */
   runsBadge?: number;
   /** El diagrama abierto tiene un agente esperando respuesta [R39.6]. */
@@ -28,7 +34,17 @@ interface Props {
 }
 
 /** Rail global con icono y texto: secciones de la aplicación a pantalla completa [R32.13]. */
-export function NavRail({ section, onGo, onHome, onChat, runsBadge = 0, designerAsking = false }: Props) {
+export function NavRail({ section, onGo, onHome, onChat, chatOpen, notice, runsBadge = 0, designerAsking = false }: Props) {
+  const chatButton = useRef<HTMLButtonElement>(null);
+  const openedFromRail = useRef(false);
+  const statusId = useId();
+  const NoticeIcon = notice && notice.state !== 'idle' ? noticeIcons[notice.state] : null;
+  useEffect(() => {
+    if (!chatOpen && openedFromRail.current) {
+      openedFromRail.current = false;
+      chatButton.current?.focus();
+    }
+  }, [chatOpen]);
   const item = (id: SectionId, Icon: typeof Bot, label: MessageKey, full?: MessageKey) => {
     const name = t(full ?? label);
     return (
@@ -57,9 +73,17 @@ export function NavRail({ section, onGo, onHome, onChat, runsBadge = 0, designer
       <button type="button" className="orq-nav__item" aria-label="Inicio" title="Inicio y proyectos" onClick={onHome}>
         <House size={20} strokeWidth={1.6} aria-hidden="true" />Inicio
       </button>
-      <button type="button" className="orq-nav__item orq-nav__chat" aria-label="Chat" title="Chat del orquestador" onClick={onChat}>
+      <button ref={chatButton} type="button" className="orq-nav__item orq-nav__chat" aria-label="Chat" aria-haspopup="dialog"
+        aria-describedby={statusId} title={notice?.label ? 'Chat · ' + notice.label : 'Chat del orquestador'}
+        onClick={() => { openedFromRail.current = true; onChat(); }}>
         <MessageSquare size={20} strokeWidth={1.6} aria-hidden="true"/>Chat
+        {NoticeIcon && <span className="orq-nav__notice" data-attention={!!notice?.attention} aria-hidden="true">
+          <NoticeIcon size={13} strokeWidth={2.25}/>{notice?.count && notice.count > 1 ? notice.count : null}
+        </span>}
       </button>
+      <span className="orq-sr" id={statusId} aria-live={chatOpen ? 'off' : 'polite'} aria-atomic="true">
+        {notice?.label ? 'Chat · ' + notice.label : ''}
+      </span>
       {ITEMS.map((i) => item(i.id, i.icon, i.label, i.full))}
       <span className="orq-nav__gap" />
       {item('settings', Settings, 'nav.settings')}

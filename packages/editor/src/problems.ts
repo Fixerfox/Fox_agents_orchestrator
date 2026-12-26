@@ -107,21 +107,23 @@ function describe(root: Diagram, issue: ValidationIssue): { message: string; whe
 }
 
 /** Valida todo el diagrama y reparte los problemas entre los nodos del nivel que se está viendo. */
-export function computeProblems(root: Diagram, path: readonly Id[], opts: { sharedFans?: boolean } = {}): ProblemsView {
+export function computeProblems(root: Diagram, path: readonly Id[], opts: { sharedFans?: boolean; launch?: boolean } = {}): ProblemsView {
   const core = validateDiagram(root);
   const issues = [...core, ...extraWithoutTask(root), ...unreadVerdicts(root), ...modelSwitches(root), ...(opts.sharedFans ? sharedFans(root) : [])];
   const all: LocalizedProblem[] = [];
   const byNode: Record<Id, string[]> = {};
   const nodeErrors = new Set<Id>();
   for (const issue of issues) {
-    const severity = WARNING_CODES.has(issue.code) ? 'warning' : 'error';
+    // Durante el montaje se toleran pasos aún sin conectar. Al lanzar, cada incidencia del motor bloquea [R222.1].
+    const severity = opts.launch ? (all.length < core.length ? 'error' : 'warning') : WARNING_CODES.has(issue.code) ? 'warning' : 'error';
     const { message, where } = describe(root, issue);
     let nodeId: Id | undefined;
     const sameLevel = issue.path.length === path.length && issue.path.every((id, i) => id === path[i]);
     const insideChild = issue.path.length > path.length && path.every((id, i) => id === issue.path[i]);
     if (sameLevel) nodeId = issue.nodeId;
     else if (insideChild) nodeId = issue.path[path.length];
-    const shown = insideChild ? t('problems.inside', { where, message }) : message;
+    if (opts.launch) nodeId = issue.nodeId; // La navegación salta al nivel del fallo, no al bucle contenedor.
+    const shown = insideChild && !opts.launch ? t('problems.inside', { where, message }) : message;
     all.push({ code: issue.code, message: shown, ...(nodeId !== undefined ? { nodeId } : {}), where, path: issue.path, severity });
     if (nodeId !== undefined) {
       (byNode[nodeId] ??= []).push(shown);

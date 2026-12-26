@@ -53,7 +53,7 @@ interface Props {
   /** Pide al inspector que enfoque el campo de nombre o de condición [R21.12]. */
   onEdit?: (what: 'label' | 'condition') => void;
   /** Selecciona un nodo desde fuera (p. ej. «En este diagrama») [R21.15]. */
-  selectRequest?: { id: string; n: number };
+  selectRequest?: { id: string; n: number; focus?: boolean };
   /** Nombres de los agentes para el subtítulo de los nodos. */
   agentNames?: Readonly<Record<string, string>>;
   /** Botón «+» de una conexión: insertar un paso en medio [R32.8]. */
@@ -149,7 +149,11 @@ export function buildFlowNodes(
   const finals = dlv && (dlv.notify ?? 'final') !== 'none' ? new Set(finalSteps(level)) : new Set<string>();
   const dlvLabel = deliverableLabel(dlv);
   const stretch = extra.progress ? rowStretch(level) : 1;
-  const main = level.nodes.map((n, i): OrqFlowNode => {
+  // Solo para dibujar. La cuadrícula de pasos importados sin posición queda debajo de los ya colocados.
+  const startY = level.nodes.reduce((y, n) => n.position ? Math.max(y, n.position.y + 170) : y, 40);
+  let unplaced = 0;
+  const main = level.nodes.map((n): OrqFlowNode => {
+    const index = n.position ? -1 : unplaced++;
     const key = [...path, n.id].join('/');
     const runStatus = live?.nodeStatus[key];
     const loop = live?.loops[key];
@@ -163,7 +167,8 @@ export function buildFlowNodes(
     return {
       id: n.id,
       type: 'orq',
-      position: n.position ? { x: n.position.x, y: n.position.y * stretch } : { x: 40 + i * 40, y: 40 + i * 40 },
+      position: n.position ? { x: n.position.x, y: n.position.y * stretch }
+        : { x: 40 + (index % 4) * 295, y: (startY + Math.floor(index / 4) * 170) * stretch },
       data: {
         kind: n.kind,
         label: n.label ?? n.id,
@@ -312,7 +317,14 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
     setNodes((cur) => cur.map((n) => ({ ...n, selected: n.id === id })));
     // `''` quita la selección: cerrar el lateral de un paso no debe dejar una selección vacía que abra los ajustes del diagrama [R68.6].
     onSelection({ nodes: id ? [id] : [], edges: [] });
-    if (id) reveal(id);
+    if (id) reveal(id, selectRequest.focus);
+    if (selectRequest.focus) {
+      const handle = requestAnimationFrame(() => {
+        const editor = document.querySelector<HTMLElement>('.orq-inspector [data-field="label"]');
+        (id && editor ? editor : document.querySelector<HTMLElement>('.orq-launch-back'))?.focus();
+      });
+      return () => cancelAnimationFrame(handle);
+    }
   }, [selectRequest]);
 
   const inspectedId = inspect && inspect.level === levelKey && hasRun ? inspect.edgeId : undefined;
@@ -338,7 +350,7 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
   const box = useRef<HTMLDivElement>(null);
   /** Al elegir un paso que queda tapado o fuera, el lienzo se centra en él; tras abrirse el panel [R63.29]. */
   const reveal = useCallback(
-    (id: string) => {
+    (id: string, center = false) => {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const el = box.current;
@@ -347,8 +359,17 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
           const rect = { ...node.internals.positionAbsolute, width: node.measured.width ?? 0, height: node.measured.height ?? 0 };
           const vp = flow.getViewport();
           const size = { width: el.clientWidth, height: el.clientHeight };
-          if (size.width === 0 || !offscreen(rect, vp, size)) return;
-          void flow.setCenter(rect.x + rect.width / 2, rect.y + rect.height / 2, { zoom: vp.zoom, duration: 200 });
+          if (size.width === 0 || (!center && !offscreen(rect, vp, size))) return;
+          if (center) {
+            // El inspector acaba de abrirse. React Flow puede conservar aún el ancho anterior.
+            void flow.setViewport({
+              x: size.width / 2 - (rect.x + rect.width / 2) * vp.zoom,
+              y: size.height / 2 - (rect.y + rect.height / 2) * vp.zoom,
+              zoom: vp.zoom,
+            }, { duration: 200 });
+          } else {
+            void flow.setCenter(rect.x + rect.width / 2, rect.y + rect.height / 2, { zoom: vp.zoom, duration: 200 });
+          }
         }),
       );
     },

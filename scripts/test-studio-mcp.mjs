@@ -403,6 +403,20 @@ try {
   await call('ui_click', { name: 'Chat' });
   await call('ui_wait', { text: '¿En qué trabajamos?' });
   assert.match(await call('ui_snapshot'), /Mensaje al orquestador/);
+  // [R221.1]–[R221.4] Borrador de dos líneas y cancelación del cambio de proyecto en Electron.
+  await call('ui_type', { label: 'Mensaje al orquestador', text: 'Primera línea\nSegunda línea' });
+  await call('ui_click', { name: 'Cerrar chat' });
+  await call('ui_click', { name: 'Chat' });
+  await call('ui_wait', { text: 'Borrador recuperado' });
+  await call('ui_click', { name: 'Cambiar proyecto' });
+  await call('ui_click', { name: 'Abrir carpeta' });
+  await call('ui_wait', { text: 'Se perderá 1 borrador del chat' });
+  assert.match(await call('ui_press', { key: 'Escape' }), /«Volver»/);
+  await call('ui_wait', { text: 'Descartar y continuar', gone: true });
+  assert.match(await call('ui_press', { key: 'Shift' }), /«Mensaje al orquestador»/);
+  assert.match(await call('ui_snapshot'), /Primera línea Segunda línea/);
+  await call('ui_click', { name: 'Descartar borrador' });
+  await call('ui_wait', { text: 'Borrador recuperado', gone: true });
   await call('ui_type', { label: 'Mensaje al orquestador', text: 'Hola' });
   await call('ui_click', { name: 'Enviar' });
   await call('ui_wait', { text: 'Equipo del proyecto' });
@@ -418,6 +432,15 @@ try {
   await call('team_start', { goal: 'Analiza dos opciones', allowed, parallel: 2 });
   const approval = await call('team_wait');
   assert.equal(approval.status, 'approval');
+  // [R220.1]–[R220.4] El aviso lleva a la propuesta, sin aprobarla ni contestarla.
+  await call('ui_wait', { text: 'Chat · Pendiente de aprobación', timeoutMs: 3000 });
+  await call('ui_click', { name: 'Chat' });
+  await call('ui_wait', { text: 'Aprobar tanda' });
+  assert.match(await call('ui_press', { key: 'Shift' }), /«Tanda 1»/);
+  await call('ui_click', { name: 'Cerrar chat' });
+  await call('ui_wait', { text: 'Aprobar tanda', gone: true });
+  assert.match(await call('ui_press', { key: 'Shift' }), /«Chat»/);
+  assert.equal((await call('team_status')).status, 'approval');
   await assert.rejects(call('team_select', { id: greeting.id }), /trabajo/);
   assert.equal(approval.rounds[0].tasks.length, 2);
   assert.equal(approval.limits.tokens, undefined); // [R135.2]

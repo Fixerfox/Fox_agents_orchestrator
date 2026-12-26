@@ -5,6 +5,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { RunDialog } from '../src/runs/RunDialog';
 import { createMemoryApi } from '../src/memoryApi';
+import { DEFAULT_UNANSWERED, FROM_HERE } from '@orquestador/core';
+import type { LaunchDraft } from '../src/runs/useLaunchRepair';
 
 const file = (name: string, bytes = 3, type = 'image/png') => {
   const f = new File([new Uint8Array(bytes)], name, { type });
@@ -21,6 +23,45 @@ function open(o: Partial<Parameters<typeof RunDialog>[0]> = {}, api = createMemo
 }
 
 describe('SPEC-048 · diálogo «Ejecutar» como modal', () => {
+  const draft: LaunchDraft = { input: 'Volver', limit: '', files: [], stay: true, whenBusy: 'queue', watched: false, unanswered: DEFAULT_UNANSWERED, engine: 'claude' };
+  const review = { draft, missing: [], issues: [], checking: false, error: undefined, visit: vi.fn() };
+
+  it('[R222.3][R222.4] al volver, revisa la rama, conserva las opciones y enfoca la acción sin ejecutarla', async () => {
+    const api = createMemoryApi([], { git: { state: { repo: true, branch: 'main', commit: 'abc1234', dirty: 0, branches: ['main'] } } });
+    await api.saveDiagram({ id: 'g', name: 'Generador', schemaVersion: 1, nodes: [], edges: [] });
+    const git = { pick: { mode: 'new' as const, name: 'prueba/opciones', from: FROM_HERE }, branch: 'main' };
+    const onLaunch = vi.fn();
+    const { d } = open({ diagramId: 'g', onLaunch, developerMode: true, busyRuns: { running: 1, queued: 0 }, review: { ...review, draft: { ...draft, git } } }, api);
+    const go = d.getByRole('button', { name: 'Lanzar' });
+    await waitFor(() => expect(document.activeElement).toBe(go));
+    expect(onLaunch).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Enter}');
+    expect(onLaunch).toHaveBeenCalledTimes(1);
+    expect(onLaunch).toHaveBeenCalledWith('Volver', undefined, undefined, undefined, { stay: true, git: git.pick, whenBusy: 'queue', observe: false, unanswered: DEFAULT_UNANSWERED });
+  });
+
+  it('[R222.3] si desaparece la rama exige revisar el nuevo destino', async () => {
+    const api = createMemoryApi();
+    const git = { pick: { mode: 'stay' as const, name: '', from: FROM_HERE }, branch: 'prueba' };
+    const { d, onStart } = open({ diagramId: 'principal', review: { ...review, draft: { ...draft, git } } }, api);
+    await d.findByText(/Ha cambiado la rama/);
+    const go = d.getByRole('button', { name: 'Ejecutar' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await userEvent.click(d.getByRole('button', { name: 'He revisado los cambios' }));
+    expect(go.disabled).toBe(false);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it('[R222.4] si falla el IPC de git, sale de la comprobación sin revelar el error interno ni arrancar', async () => {
+    const api = createMemoryApi();
+    vi.spyOn(api, 'gitGuard').mockRejectedValue(new Error('dato privado'));
+    const { d, onStart } = open({ diagramId: 'principal', review }, api);
+    await d.findByText('No se pudo comprobar la rama de destino.');
+    expect(d.queryByText(/dato privado|Comprobando el lanzamiento/)).toBeNull();
+    fireEvent.keyDown(d.getByLabelText('Entrada'), { key: 'Enter', ctrlKey: true });
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
   it('[R48.1] es un modal centrado con cabecera, pestañas, cuerpo con scroll y pie fijos; Esc, «Cerrar» y pulsar fuera lo cierran', async () => {
     const { d, onClose } = open();
     const dialog = screen.getByRole('dialog');

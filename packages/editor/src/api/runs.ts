@@ -237,6 +237,8 @@ export interface RunsApi {
   readRunFile(req: { runId: string; path: string }): Promise<ApiResult<RunFileContent>>;
   /** Guarda un archivo arrastrado o pegado en la Entrada (bytes, nunca rutas) [R48.6]. */
   stageAttachment(req: { name: string; data: Uint8Array }): Promise<ApiResult<InputAttachment>>;
+  /** Devuelve solo las selecciones que ya no están disponibles en el proyecto activo [R222.3]. */
+  checkRunInputs(req: { attachments: string[]; files: string[] }): Promise<ApiResult<{ attachments: string[]; files: string[] }>>;
   /** Diálogo del sistema para adjuntar archivos de fuera [R48.6]. */
   pickAttachments(): Promise<ApiResult<InputAttachment[] | null>>;
   /** Diálogo del sistema en la carpeta de trabajo: rutas relativas [R48.6]. */
@@ -270,8 +272,13 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
     case CHANNELS.pickProjectFiles:
       if (payload !== undefined && payload !== null) throw bad('no admite argumentos');
       return undefined;
+    case CHANNELS.checkRunInputs:
     case CHANNELS.startRun: {
       if (!isObject(payload)) throw bad('se esperaba un objeto');
+      if (channel === CHANNELS.checkRunInputs) {
+        exact(payload, ['files', 'attachments']);
+        if (!Array.isArray(payload.files) || !Array.isArray(payload.attachments)) throw bad('selección no válida');
+      }
       exact(payload, ['diagramId', 'order', 'maxTokens', 'maxCostUsd', 'deliverable', 'files', 'attachments', 'whenBusy', 'unanswered', 'git', 'observe']);
       if (payload.observe !== undefined && typeof payload.observe !== 'boolean') throw bad('observe no válido');
       if (payload.git !== undefined && !readGitChoice(payload.git)) throw bad('git no válido');
@@ -283,6 +290,7 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       if (!Array.isArray(files) || !files.every((f) => typeof f === 'string' && f.length <= 500 && isRelativeInside(f))) throw bad('files no válido');
       if (!Array.isArray(atts) || !atts.every(safeId)) throw bad('attachments no válido');
       if (files.length + atts.length > MAX_INPUT_FILES) throw bad(`como mucho ${MAX_INPUT_FILES} archivos`);
+      if (channel === CHANNELS.checkRunInputs) return payload;
       // El entregable de esta ejecución se comprueba igual que el del diagrama [R46.12].
       if (payload.deliverable !== undefined && payload.deliverable !== null) {
         const problems = deliverableProblems(payload.deliverable);

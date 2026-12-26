@@ -7,7 +7,7 @@ const NONE: Selection = { nodes: [], edges: [] };
 /** Selección del lienzo y peticiones de seleccionar un paso desde fuera. */
 export function useDesignerSelection(snap: EditorSnapshot) {
   const [selection, setSelection] = useState<Selection>(NONE);
-  const [selectRequest, setSelectRequest] = useState<{ id: string; n: number }>();
+  const [selectRequest, setSelectRequest] = useState<{ id: string; n: number; focus: boolean }>();
   const updateSelection = useCallback(
     (next: Selection) =>
       setSelection((prev) => (prev.nodes.join() === next.nodes.join() && prev.edges.join() === next.edges.join() ? prev : next)),
@@ -18,8 +18,8 @@ export function useDesignerSelection(snap: EditorSnapshot) {
   const selRef = useRef(selection);
   selRef.current = selection;
   const clearSelection = useCallback(() => setSelection(NONE), []);
-  const select = (id: string) => {
-    setSelectRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+  const select = (id: string, focus = false) => {
+    setSelectRequest((r) => ({ id, n: (r?.n ?? 0) + 1, focus }));
   };
   return { selection, selectRequest, updateSelection, selectedNode, hasSelection, selRef, clearSelection, select };
 }

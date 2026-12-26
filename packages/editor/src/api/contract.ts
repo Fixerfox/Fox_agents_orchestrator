@@ -118,6 +118,7 @@ export const CHANNELS = {
   getGitIgnore: 'gitignore:get',
   setGitIgnore: 'gitignore:set',
   stageAttachment: 'input:stage',
+  checkRunInputs: 'input:check',
   pickAttachments: 'input:pick',
   pickProjectFiles: 'input:pick-project',
   inspectWorkFolder: 'workfolder:inspect',

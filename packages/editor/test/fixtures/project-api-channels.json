@@ -10,6 +10,7 @@
   "assistantTabsSave": "assistant:tabs-save",
   "assistantToolResult": "assistant:tool-result",
   "cancelImport": "import:cancel",
+  "checkRunInputs": "input:check",
   "clearApiKey": "settings:clear-key",
   "clearMcpSecret": "mcp:clear-secret",
   "clearReviewToken": "git:review-token-clear",

@@ -3,7 +3,7 @@ import { plannerThread } from '../team-thread';
 import { extractJson } from '@orquestador/claude';
 import { exactPreference, teamInstructions } from '../team-capabilities';
 import { chatRecollections, recallFor, renderProjectMemory, containsSecrets, folderLabel, modelsFor, modelFor, effectivePermission, recentId, recordsOf, redactString, teamDiagram, type TeamAgent, type TeamLimits } from '@orquestador/core';
-import { CHANNELS, type StudioRequest, type StudioView } from '@orquestador/editor';
+import { CHANNELS, chatStatusOf, type StudioRequest, type StudioView } from '@orquestador/editor';
 import { TeamSession } from '@orquestador/runtime';
 import { projectKey, publishDiagram, StoreError } from '@orquestador/store';
 import { handleProject, setProject } from './project';
@@ -132,6 +132,7 @@ async function context(h: HandlerState, req: Extract<StudioRequest, { action: 'c
 export class Workspaces {
   private readonly background = new Map<string, HandlerState>();
   private readonly changingChat = new WeakSet<HandlerState>();
+  private readonly lastStatus = new WeakMap<HandlerState, ReturnType<typeof chatStatusOf>>();
   private switching = false;
   constructor(public current: HandlerState) {}
 
@@ -209,6 +210,20 @@ export class Workspaces {
     if (req.action === 'switch' || req.action === 'global') return this.open(CHANNELS.studio, req) as Promise<StudioView>;
     if (req.action === 'overview') return this.overview(true);
     const store = requireStore(h);
+    if (req.action === 'chatStatus') {
+      const view = { projects: [], global: !!h.global };
+      if (h.global) return { ...view, chatStatus: null };
+      // Solo la primera consulta de un proyecto sin sesión necesita leer el historial.
+      if (!h.team && !this.lastStatus.has(h)) {
+        const status = chatStatusOf(await studio.lastChat(store));
+        if (!this.lastStatus.has(h)) this.lastStatus.set(h, status);
+      }
+      const session = h.team;
+      if (!session) return { ...view, chatStatus: this.lastStatus.get(h) ?? null };
+      const pending = session.run && ['running', 'paused'].includes(session.chat.status)
+        ? requireRuns(h).pending(session.run).length : 0;
+      return { ...view, chatStatus: chatStatusOf(session.chat, pending) };
+    }
     if (req.action === 'publish' && h.global) {
       await studio.release();
       return this.overview(true);
@@ -257,6 +272,7 @@ export class Workspaces {
           if (h.team?.active) throw new StoreError('invalid', 'Espera a que termine el trabajo o detenlo antes de cambiar de conversación.');
           if (h.team) await h.team.view();
           const chat = await studio.selectChat(store, req.id);
+          this.lastStatus.set(h, chatStatusOf(chat));
           delete h.team;
           delete h.nextContexts;
           return { ...view, chat };

@@ -6,6 +6,7 @@ import { useAssistantTabs, type AssistantHost } from '../assistant';
 import { useDesigner, useDesignerSelection, useDiagramDocument, useProjectCatalog, useSession, type AgentOption } from '../diagrams';
 import { askingIdsOf, runningIdsOf, useLiveRun, useRunLauncher, useRunsIndex, type RunsNav } from '../runs';
 import { useAppSettings, useProjectTrust } from '../settings';
+import { ChatMonitor } from './chatNotice';
 import type { SectionId } from './NavRail';
 import type { StartPath } from './StartScreen';
 import { useShellLayout } from './useShellLayout';
@@ -63,6 +64,7 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
   const [studio, setStudio] = useState<'home' | 'projects' | 'library' | 'team'>();
   const [opened, setOpened] = useState<ProjectInfo | undefined>(() => initialProject === undefined ? undefined : { name: initialProject });
   const project = opened?.name;
+  const chatMonitor = useMemo(() => new ChatMonitor(), [api, opened]);
   const [location, setLocation] = useState<{ opened: ProjectInfo; info: ProjectInfo }>();
   // Se identifica por apertura, incluso si dos proyectos distintos tienen el mismo nombre.
   useEffect(() => {
@@ -106,7 +108,17 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
   useEffect(() => {
     session.setSharedFans(config.settings !== undefined && !isolatesBranches(config.settings));
   }, [session, config.settings]);
-  const launcher = useRunLauncher({ api, session, project, client, save: doc.save, fail, setMessage, refreshRuns: runsIndex.refresh, goRuns, setRunsNav });
+  const launcher = useRunLauncher({
+    api, session, project, client, save: doc.save, fail, setMessage, refreshRuns: runsIndex.refresh, goRuns, setRunsNav,
+    opened, confirm, sharedFans: config.settings !== undefined && !isolatesBranches(config.settings),
+    openProblem(nodeId) {
+      goDiagrams();
+      layout.setAssistOpen(false);
+      layout.setDiagramPanel(false);
+      layout.setRightOpen(true);
+      sel.select(nodeId ?? '', true);
+    },
+  });
 
   const [libOpen, setLibOpen] = useState<LibraryTarget>();
   const [drafts] = useState(() => new DraftStore());
@@ -199,7 +211,7 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
 
   return {
     api, session, snap, client, run, section, setSection, runModal, setRunModal, runsNav, setRunsNav, goRuns, goDiagrams, goSection,
-    studio, setStudio, projectInfo,
+    studio, setStudio, projectInfo, opened, chatMonitor,
     message, setMessage, fail, guard, project, onProject, closeProject, onOpened, terminals, sel, layout, assistant, trust, libVersion,
     askAssistant, runsIndex, askingIds, runningIds, lib, doc, config, launcher, libOpen, drafts, startSettings, setStartSettings, wizard,
     setWizard, openLibrary, designer, assistantHost,

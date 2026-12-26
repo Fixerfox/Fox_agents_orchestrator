@@ -54,6 +54,19 @@ async function entryInput(runId: string) {
 }
 
 describe('SPEC-048 · adjuntos de la entrada por IPC', () => {
+  it('[R222.3] revisa solo los adjuntos y archivos indicados sin devolver contenido ni rutas absolutas', async () => {
+    const { id } = val<{ id: string }>(await h.invoke(CHANNELS.stageAttachment, { name: 'uno.png', data: new Uint8Array([9]) }));
+    await fs.writeFile(join(dir, 'p', 'nota.md'), 'privado');
+    const selection = { attachments: [id, 'perdido'], files: ['nota.md', 'perdido.md'] };
+    expect(val(await h.invoke(CHANNELS.checkRunInputs, selection))).toEqual({ attachments: ['perdido'], files: ['perdido.md'] });
+    await fs.unlink(join(dir, 'p', '.orquestador', 'attachments', id, 'uno.png'));
+    await fs.unlink(join(dir, 'p', 'nota.md'));
+    expect(val(await h.invoke(CHANNELS.checkRunInputs, selection))).toEqual(selection);
+    for (const bad of [{ files: ['C:/a'] }, { attachments: ['../x'] }, { order: 'texto' }, { files: Array(21).fill('x') }]) {
+      expect(() => parseRequest(CHANNELS.checkRunInputs, { ...selection, ...bad })).toThrow();
+    }
+  });
+
   it('[R48.6] los canales validan nombre, bytes y archivos; el texto puede ir vacío si hay archivos', () => {
     const data = new Uint8Array([1, 2, 3]);
     expect(parseRequest(CHANNELS.stageAttachment, { name: 'a.png', data })).toEqual({ name: 'a.png', data });
