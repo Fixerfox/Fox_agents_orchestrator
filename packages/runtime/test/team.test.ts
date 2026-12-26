@@ -75,6 +75,28 @@ function fixture(...proposals: unknown[]) {
   return { inputs, ports, startTeam };
 }
 
+it('[R228.3] [R228.4] acredita una consulta respondida sin propagar identificadores al modelo ni al siguiente encargo', async () => {
+  const { ports, inputs } = fixture({ action: 'ask', message: '¿Qué alcance?' }, answer);
+  ports.context = async (_, included) => { included('m-origen'); return 'Lo anterior'; };
+  const decide = ports.decide;
+  ports.decide = async (...args) => ({ ...await decide(...args), resumed: inputs.length > 1 });
+  const first = new TeamSession(ports, 'chat', 'Busca antecedentes', limits);
+  first.start();
+  await vi.waitFor(() => expect(first.chat.status).toBe('question'));
+  ports.context = async (_, included) => { included('m-segunda-lectura'); return 'Lo anterior'; };
+  first.control('reply', 'Todo');
+  await vi.waitFor(() => expect(first.chat.status).toBe('completed'));
+  expect(first.chat.recallUsage).toEqual({ coordinator: ['m-origen'] });
+  expect(inputs.join('')).not.toContain('m-origen');
+  expect(inputs.join('')).toContain('Lo anterior');
+  const continued = new TeamSession(ports, 'chat', 'Sigue', limits, [], first.chat);
+  expect(continued.chat.recallUsage).toBeUndefined();
+  ports.decide = async () => { throw Error('sin conexión'); };
+  continued.start();
+  await vi.waitFor(() => expect(continued.chat.status).toBe('blocked'));
+  expect(continued.chat.recallUsage).toBeUndefined();
+});
+
 it('[R130.1] [R130.2] distribuye el consumo de cada encargo sin duplicar la caché ni las consultas de estado', async () => {
   const { ports, inputs } = fixture(work, finish, answer);
   const decide = ports.decide;

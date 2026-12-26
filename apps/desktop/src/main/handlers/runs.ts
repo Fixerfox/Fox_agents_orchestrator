@@ -158,6 +158,10 @@ export async function handleRuns(h: HandlerState, channel: string, arg: unknown)
     }
     case CHANNELS.listRuns:
       return requireRuns(h).list();
+    case CHANNELS.compareRuns: {
+      const { before, after } = arg as { before: string; after: string };
+      return requireRuns(h).compareRuns(before, after);
+    }
     case CHANNELS.pendingQuestions:
       return requireRuns(h).pending(arg as string);
     case CHANNELS.runDiagram:

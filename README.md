@@ -17,7 +17,7 @@
 
 ---
 
-**[Abrir la wiki de uso e ingeniería](docs/wiki.html)** · Desde el repositorio local, abre `docs/wiki.html` en el navegador. En GitHub descarga el archivo y ábrelo sin conexión. Incluye la guía de usuario, los esquemas técnicos, una ejecución comentada y las mejoras de experiencia de usuario del hito M24.
+**[Abrir la wiki de uso e ingeniería](docs/wiki.html)** · Desde el repositorio local, abre `docs/wiki.html` en el navegador. En GitHub descarga el archivo y ábrelo sin conexión. Incluye la guía de usuario, los esquemas técnicos, una ejecución comentada y las mejoras de experiencia de los hitos M24 y M25.
 
 ## ⬇️ Descargar
 

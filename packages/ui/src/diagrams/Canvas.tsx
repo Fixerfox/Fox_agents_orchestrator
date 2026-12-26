@@ -2,19 +2,20 @@ import { keepNodes } from './keepNodes';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Background,
-  Controls,
   ReactFlow,
   applyNodeChanges,
   type Connection,
   type Edge as FlowEdge,
   useReactFlow,
   type NodeChange,
+  type Viewport,
 } from '@xyflow/react';
 import { Braces, Copy, GitFork, LogIn, Pencil, Repeat2, Settings2, ShieldCheck, Trash2, Bot, Workflow } from 'lucide-react';
 import { finalSteps, returnEdges, type Diagram, type ReviewPort, type RunEvent, isCoordinator, splitBranchIds } from '@orquestador/core';
 import { deliverableLabel, edgeTraversals, isRequired, setRequired, t, type EditorSession, type LiveView, type SubdiagramProgress } from '@orquestador/editor';
 import { EdgeInspector } from './EdgeInspector';
 import { FIT_VIEW, offscreen, rowStretch, subtitle } from './canvasView';
+import { activeRoute, CanvasControls } from './CanvasOrientation';
 import { OrqNode, type NodeFile, type OrqFlowNode } from './OrqNode';
 import { ResNode } from './ResNode';
 import { BranchNode, branchFlowNodes, withoutBranchBoxes } from './BranchNode';
@@ -53,7 +54,7 @@ interface Props {
   /** Pide al inspector que enfoque el campo de nombre o de condición [R21.12]. */
   onEdit?: (what: 'label' | 'condition') => void;
   /** Selecciona un nodo desde fuera (p. ej. «En este diagrama») [R21.15]. */
-  selectRequest?: { id: string; n: number; focus?: boolean };
+  selectRequest?: { id: string; n: number; focus?: boolean; center?: boolean; restore?: { viewport: Viewport; ids: string[] } };
   /** Nombres de los agentes para el subtítulo de los nodos. */
   agentNames?: Readonly<Record<string, string>>;
   /** Botón «+» de una conexión: insertar un paso en medio [R32.8]. */
@@ -219,6 +220,7 @@ export function buildFlowNodes(
 export function buildFlowEdges(level: Diagram, path: readonly string[], live?: LiveView, onInsert?: InsertHandler): FlowEdge[] {
   const name = (id: string) => level.nodes.find((n) => n.id === id)?.label ?? id;
   const back = returnEdges(level);
+  const route = activeRoute(level, path, live);
   return level.edges.map((e) => {
     const traversed = live?.edges.has([...path, e.id].join('/')) ?? false;
     // Solo se anima la conexión hacia el paso que trabaja ahora; las recorridas quedan como hechas y, al terminar,
@@ -235,6 +237,7 @@ export function buildFlowEdges(level: Diagram, path: readonly string[], live?: L
       target: e.to,
       ...(e.port ? { sourceHandle: e.port } : {}),
       ...(classes ? { className: classes } : {}),
+      ...(route.has(e.id) ? { style: { stroke: 'var(--accent)', strokeWidth: 3 } } : {}),
       ...(active ? { animated: true } : {}),
     };
     if (back.has(e.id)) return { ...base, type: 'orqReturn', label: t('edge.return', { n: max }), data: { title: t('edge.return.title', { to: name(e.to), n: max }) } };
@@ -262,7 +265,11 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
   const [inspect, setInspect] = useState<{ edgeId: string; x: number; y: number; level: string }>();
   const closeInspect = useCallback(() => setInspect(undefined), []);
   const hasRun = (events?.length ?? 0) > 0;
+  const camera = useRef(0);
+  const restored = useRef<string[] | undefined>(undefined);
   useEffect(() => {
+    camera.current++;
+    restored.current = undefined;
     const id = requestAnimationFrame(() => void flow.fitView({ duration: 0, ...FIT_VIEW }));
     return () => cancelAnimationFrame(id);
   }, [levelKey]);
@@ -314,10 +321,21 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
   useEffect(() => {
     if (!selectRequest) return;
     const id = selectRequest.id;
-    setNodes((cur) => cur.map((n) => ({ ...n, selected: n.id === id })));
+    const ids = selectRequest.restore?.ids ?? (id ? [id] : []);
+    const token = ++camera.current;
+    restored.current = selectRequest.restore?.ids;
+    setNodes((cur) => cur.map((n) => ({ ...n, selected: ids.includes(n.id) })));
     // `''` quita la selección: cerrar el lateral de un paso no debe dejar una selección vacía que abra los ajustes del diagrama [R68.6].
-    onSelection({ nodes: id ? [id] : [], edges: [] });
-    if (id) reveal(id, selectRequest.focus);
+    onSelection({ nodes: ids, edges: [] });
+    if (selectRequest.restore) {
+      const { viewport } = selectRequest.restore;
+      // Después de cambiar de nivel, la restauración prevalece sobre el encuadre y el centrado de la selección.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (box.current && token === camera.current) void flow.setViewport(viewport);
+      }));
+      return;
+    }
+    if (id) reveal(id, selectRequest.center || selectRequest.focus);
     if (selectRequest.focus) {
       const handle = requestAnimationFrame(() => {
         const editor = document.querySelector<HTMLElement>('.orq-inspector [data-field="label"]');
@@ -351,8 +369,10 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
   /** Al elegir un paso que queda tapado o fuera, el lienzo se centra en él; tras abrirse el panel [R63.29]. */
   const reveal = useCallback(
     (id: string, center = false) => {
+      const token = camera.current;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          if (token !== camera.current) return;
           const el = box.current;
           const node = flow.getInternalNode(id);
           if (!el || !node) return;
@@ -378,6 +398,8 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
   const onSelectionChange = useCallback(
     ({ nodes: ns, edges: es }: { nodes: { id: string }[]; edges: { id: string }[] }) => {
       onSelection({ nodes: ns.map((n) => n.id), edges: es.map((e) => e.id) });
+      if (restored.current && ns.every(n => restored.current!.includes(n.id))) return;
+      restored.current = undefined;
       if (ns.length === 1 && es.length === 0) reveal(ns[0]!.id);
     },
     [onSelection, reveal],
@@ -546,7 +568,7 @@ export function Canvas({ session, onSelection, onReject, live, overlay, events, 
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} size={1} color="var(--grid)" />
-        <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />
+        <CanvasControls />
         {overlay?.(snap.path)}
       </ReactFlow>
       {snap.level.nodes.length <= 2 && <p className="orq-canvas__empty">{t('canvas.empty')}</p>}

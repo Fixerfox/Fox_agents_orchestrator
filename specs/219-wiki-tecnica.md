@@ -2,7 +2,7 @@
 
 Amplía SPEC-205 sin cambiar el motor. La guía se distribuye como un único HTML que se abre sin conexión. El lector puede pasar de una tarea en pantalla a los datos que la respaldan.
 
-**R219.1** [M23] Mantener rutas históricas, navegación por capítulos, búsqueda sin tildes, enlaces internos, acceso por teclado y vista estrecha. Ofrecer accesos de uso e ingeniería, un índice de las especificaciones con su estado de implementación total o parcial y una sección de las cuatro mejoras de experiencia con sus requisitos desplegables y enlaces directos. Reflejar su estado del hito M24 y mantener fuera del catálogo los borradores. Conservar lectura sin dependencias externas, incluyendo los esquemas.
+**R219.1** [M23] Mantener rutas históricas, navegación por capítulos, búsqueda sin tildes, enlaces internos, acceso por teclado y vista estrecha. Ofrecer accesos de uso e ingeniería, un índice de las especificaciones con su estado de implementación total o parcial y una sección de las mejoras de experiencia con sus requisitos desplegables y enlaces directos. Reflejar los hitos M24 y M25 y mantener fuera del catálogo los borradores. Conservar lectura sin dependencias externas, incluyendo los esquemas.
 
 **R219.2** [M23] Explicar con esquemas el trayecto de una orden, las fronteras entre capas, eventos, contratos, gestión del conocimiento, almacenamiento, límites del motor, seguridad y diagnóstico. Incluir ejemplos JSON válidos y rutas de código comprobables. Distinguir resultados declarados, comprobaciones del motor y juicios de calidad.
 

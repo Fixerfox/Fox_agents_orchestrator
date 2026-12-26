@@ -98,7 +98,7 @@ export function RunModalView({ data: d, api, runId, initialTab = 'summary', onCl
           {d.ready ? <RunTabBody onAsk={onAsk} focusAlert={focus} onAlert={(key) => (setFocus(key), setTab('supervisor'))} tab={tab} data={d} api={api} runId={runId} onPick={onPick} onExport={onExport} wide onOpenFile={setViewing} onOpenDeliverable={(path) => (setOpenPath(path), setTab('result'))} openPath={openPath} /> : <p className="orq-hint">{d.snap?.error ?? t('runs.loading')}</p>}
         </div>
       </div>
-      {viewing !== undefined && <FileViewer api={api} runId={runId} events={d.events} path={viewing} labelOf={d.label} onClose={() => setViewing(undefined)} />}
+      {viewing !== undefined && <FileViewer api={api} runId={runId} events={d.events} path={viewing} labelOf={d.label} onClose={() => setViewing(undefined)} onStep={onPick} />}
     </div>
   );
 }

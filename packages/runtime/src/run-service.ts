@@ -277,6 +277,9 @@ export class RunService {
   runDiagram(runId: string): Promise<Diagram | null> {
     return this.history.runDiagram(runId);
   }
+  compareRuns(before: string, after: string) {
+    return this.history.compareRuns(before, after);
+  }
   /** Copias de los subdiagramas que usó [R104.2]. */
   runDiagrams(runId: string): Promise<Diagram[]> {
     return this.history.runDiagrams(runId);

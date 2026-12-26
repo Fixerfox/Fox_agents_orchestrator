@@ -205,18 +205,49 @@ it('[R126.2] [R126.3] [R125.4] selecciona y continúa sesiones sin mezclar proye
   await expect(call({ action: 'selectChat', id: '../p1' })).rejects.toThrow();
 });
 
-it('[R158.1] [R158.2] recupera en escritorio una preferencia guardada sin invocar Codex', async () => {
+it('[R158.1] [R158.2] [R228.3] recupera en escritorio una preferencia guardada sin invocar Codex', async () => {
   await invoke(CHANNELS.createProject);
   await invoke(CHANNELS.saveSettings, { ...defaultSettings(), engine: 'codex' });
   const { ProjectStore } = await import('@orquestador/store');
   const store = await ProjectStore.open(join(dir, 'proyectos', 'p1'));
-  await store.recall({ add: [{ kind: 'preference', text: 'Prefiero el prefijo de expedición PX72 para este proyecto.', source: 'prev' }] });
+  const memory = await store.recall({ add: [{ kind: 'preference', text: 'Prefiero el prefijo de expedición PX72 para este proyecto.', source: 'prev' }] });
   await call({ action: 'start', goal: '¿Qué prefijo de expedición está vigente en este proyecto? Devuelve solo el código o DESCONOCIDO si no consta.' });
   await vi.waitFor(async () => {
     const { chat } = await call({ action: 'team' });
     expect(chat?.status).toBe('completed');
     expect(chat?.messages.at(-1)?.text).toBe('PX72');
+    expect(chat?.recallUsage).toEqual({ local: memory.items[0]!.id });
     expect(chat?.tokens).toBe(0);
   });
   expect(plannerInputs).toEqual([]);
+});
+
+it('[R228.1] [R228.4] volver a activar o eliminar revalida los recuerdos y preserva el alcance de coordinación', async () => {
+  await invoke(CHANNELS.createProject);
+  await invoke(CHANNELS.saveSettings, { ...defaultSettings(), engine: 'codex' });
+  const { ProjectStore } = await import('@orquestador/store');
+  const root = join(dir, 'proyectos', 'p1');
+  const store = await ProjectStore.open(root);
+  await fs.writeFile(join(root, 'nota.txt'), 'original');
+  const memory = await store.recall({ add: [
+    { kind: 'resource', text: 'Informe', file: 'nota.txt', source: 'run' },
+    { kind: 'preference', text: 'Prefiero el formato PDF para este proyecto.', source: 'prev' },
+    { kind: 'decision', text: 'Se eligió el margen', source: 'otro' },
+  ] });
+  const [other, pref, file] = memory.items;
+  await call({ action: 'recall', enabled: false });
+  await fs.writeFile(join(root, 'nota.txt'), 'distinto');
+  const active = await call({ action: 'recall', enabled: true });
+  expect(active.recall?.items.find(i => i.id === file!.id)?.stale).toBe(true);
+  const reduced = await call({ action: 'recall', forget: other!.id });
+  expect(reduced.recall?.items.find(i => i.id === file!.id)?.stale).toBe(true);
+  await call({ action: 'start', goal: 'Revisa el formato del informe' });
+  await vi.waitFor(async () => {
+    const { chat } = await call({ action: 'team' });
+    expect(chat?.status).toBe('question');
+    expect(chat?.recallUsage).toEqual({ coordinator: [pref!.id] });
+  });
+  expect(plannerInputs[0]).toContain(pref!.text);
+  expect(plannerInputs[0]).not.toContain(pref!.id);
+  await call({ action: 'cancel' });
 });

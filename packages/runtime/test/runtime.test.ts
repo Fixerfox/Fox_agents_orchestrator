@@ -351,6 +351,21 @@ describe('demostración [R20.7]', () => {
 });
 
 describe('diagrama del momento y estado verdadero (SPEC-035) [R35.13][R35.16]', () => {
+  it('[R226.3][R226.5] compara dos registros locales sin cargar la biblioteca actual ni crear suscripciones', async () => {
+    const { svc } = service();
+    await store.diagrams.save(simple());
+    const run = async (order: string) => {
+      const { runId } = await svc.start({ diagramId:'d',order });
+      await svc.settled(runId);
+      return runId;
+    };
+    const a = await run('pedido 1'), b = await run('pedido 2');
+    const subscribe = vi.spyOn(svc, 'subscribe');
+    await store.diagrams.save({...simple(),name:'Revisión posterior'});
+    await expect(svc.compareRuns(a,b)).resolves.toMatchObject({ input:'different',flow:'same',before:{ requests:1 },after:{ requests:1 } });
+    await expect(svc.compareRuns(a,a)).rejects.toThrow('distintas');
+    expect(subscribe).not.toHaveBeenCalled();
+  });
   it('[R35.16] la ejecución conserva el diagrama y su nombre aunque después cambien', async () => {
     const { svc } = service();
     await store.diagrams.save({ ...simple(), name: 'Primera versión' });

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { pathKey, type Diagram, type InnerDiagram, type RunEvent } from '@orquestador/core';
 import { attentionOutside, EditorSession, filesByStep, isFromEvents, supervisorView, t, type LiveView, type MessageKey, type SubdiagramProgress } from '@orquestador/editor';
 import { Breadcrumbs, Canvas, useSession } from '../diagrams';
 import { statusLabel } from './runFormat';
 import { SupervisorOverlay } from './SupervisorOverlay';
+import { RunNavigator } from './RunNavigator';
 
 /** Paso al que ir: entra en su nivel y lo selecciona. `n` cambia en cada petición. */
 export interface StepFocus {
@@ -18,6 +19,8 @@ interface Props {
   events: readonly RunEvent[];
   agentNames: Readonly<Record<string, string>>;
   onSelect: (key: string) => void;
+  picked?: string | undefined;
+  onRestorePick?: (key: string | undefined) => void;
   onOpenFile?: (key: string, path: string) => void;
   previewCard?: (key: string, path: string) => ReactNode;
   label?: (id: string, path: readonly string[]) => string;
@@ -32,7 +35,7 @@ interface Props {
 }
 
 /** Lienzo de solo lectura con el diagrama de la ejecución y el estado de cada paso [R35.9], también por dentro [R104.7]. */
-export function RunCanvas({ diagram, live, events, agentNames, onSelect, onOpenFile, previewCard, label, onSupervisor, onMemory, inner, progress, focus, onGoTo }: Props) {
+export function RunCanvas({ diagram, live, events, agentNames, onSelect, picked, onRestorePick, onOpenFile, previewCard, label, onSupervisor, onMemory, inner, progress, focus, onGoTo }: Props) {
   const session = useMemo(() => {
     const s = new EditorSession(diagram, inner ?? ((n) => n.loop?.body));
     s.setReadOnly(true);
@@ -41,7 +44,7 @@ export function RunCanvas({ diagram, live, events, agentNames, onSelect, onOpenF
   const snap = useSession(session);
   const here = snap.path.join('/');
   const box = useRef<HTMLDivElement>(null);
-  const [request, setRequest] = useState<{ id: string; n: number }>();
+  const [request, setRequest] = useState<ComponentProps<typeof Canvas>['selectRequest']>();
 
   // Solo se cambia de nivel cuando alguien lo pide [R104.9].
   useEffect(() => {
@@ -120,6 +123,17 @@ export function RunCanvas({ diagram, live, events, agentNames, onSelect, onOpenF
         </p>
       )}
       <ReactFlowProvider>
+        <RunNavigator live={live} diagram={diagram} inner={inner} path={snap.path} picked={picked} label={split}
+          onJump={({ path, id }) => {
+            session.goTo(path);
+            setRequest(prev => ({ id, n: (prev?.n ?? 0) + 1, center: true }));
+          }}
+          onRestore={saved => {
+            session.goTo(saved.path);
+            setRequest(prev => ({ id: '', n: (prev?.n ?? 0) + 1, restore: saved }));
+            onRestorePick?.(saved.picked);
+          }}
+        />
         <Canvas
           session={session}
           live={live}

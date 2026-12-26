@@ -213,6 +213,8 @@
   "cachedHint",
   "chatStatusOf",
   "commitGraph",
+  "comparisonControls",
+  "comparisonMetrics",
   "computeProblems",
   "connect",
   "conversationBlocks",

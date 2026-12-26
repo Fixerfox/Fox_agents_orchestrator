@@ -1,0 +1,27 @@
+.orq-job button.orq-job__mark {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  font-family: inherit;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.orq-job button.orq-job__mark.is-needs {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  color: var(--accent-text);
+}
+.orq-job button.orq-job__mark:hover { text-decoration: underline; border-color: var(--accent); }
+.orq-runs2__main .orq-runs2__crumbs { flex-wrap: wrap; }
+.orq-runs2__main .orq-runs2__crumbs .orq-jobs-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--raised);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 4px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.orq-jobs-scope svg { flex: none; }

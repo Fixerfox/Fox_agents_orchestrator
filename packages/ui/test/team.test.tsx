@@ -141,13 +141,14 @@ it('[R125.2] [R125.5] intercala llamadas, resultados y mensajes y separa una ind
   }));
   render(<TeamPanel agents={[{ id: 'dis', name: 'Diseño' }, { id: 'art', name: 'Ilustración' }]} notify={vi.fn()} onRun={vi.fn()} call={call}/>);
   const editor = await screen.findByLabelText('Mensaje al orquestador');
-  expect(screen.getByText(/2 en paralelo/)).toBeTruthy();
+  expect(screen.getByText(/2 tareas · 1 completada · 1 pregunta/)).toBeTruthy();
+  expect(screen.queryByText(/2 en paralelo/)).toBeNull();
   const timeline = screen.getByRole('log').textContent!;
   expect(screen.getByText('Tres iconos').closest('.orq-thread-outcome .orq-md')).toBeTruthy();
   expect(timeline.indexOf('Voy a repartirlo.')).toBeLessThan(timeline.indexOf('Tres iconos'));
   expect(timeline.indexOf('Tres iconos')).toBeLessThan(timeline.indexOf('Sin fondo.'));
   fireEvent.change(editor, { target: { value: 'Añade variantes' } });
-  fireEvent.change(screen.getByLabelText('Respuesta para t2'), { target: { value: 'Azul' } });
+  fireEvent.change(screen.getByLabelText('Respuesta para Ilustración'), { target: { value: 'Azul' } });
   fireEvent.click(screen.getByText('Responder al agente'));
   await waitFor(() => expect(call).toHaveBeenCalledWith({ action: 'reply', chatId: 'chat', text: 'Azul', questionId: 'q1' }));
   fireEvent.keyDown(editor, { key: 'Enter' });

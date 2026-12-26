@@ -71,18 +71,18 @@ async function start(h: HandlerState, req: Extract<StudioRequest, { action: 'sta
   const decideOnce = plannerThread();
   const session = new TeamSession({
     runs, agents,
-    lookup: async goal => {
+    lookup: async (goal, resolved) => {
       if (store.baseContext || settings.globalPreferences || settings.projectMemoryTokens === 0 || containsSecrets(goal) || !/^(?:¿?qué|¿?cuál|prefiero) /i.test(goal)) return;
       const rules = await store.loadProjectMemory().catch(() => undefined);
       if (!rules || rules.length) return;
       const index = await store.recall().catch(() => undefined);
-      if (index) return exactPreference(goal, index);
+      if (index) return exactPreference(goal, index, resolved);
     },
-    context: async query => {
+    context: async (query, included) => {
       const index = await store.recall().catch(() => undefined);
       const approved = renderProjectMemory(await store.loadProjectMemory().catch(() => []), {}, settings.projectMemoryTokens);
       const budget = Math.floor((settings.projectMemoryTokens ?? 1500) * 3.5) - (approved?.text.length ?? 0);
-      const history = index?.enabled ? recallFor(index.items, query, undefined, budget) : '';
+      const history = index?.enabled ? recallFor(index.items, query, undefined, budget, item => included(item.id)) : '';
       return [settings.globalPreferences && 'Preferencias generales, subordinadas al proyecto y al encargo actual · ' + settings.globalPreferences, store.baseContext, approved?.text, history].filter(Boolean).join('\n\n');
     },
     save: async chat => {
@@ -242,7 +242,10 @@ export class Workspaces {
     if (req.action === 'recall') {
       const change = req.forget ? { forget: req.forget } : req.clear ? { clear: true as const }
         : req.enabled === undefined ? undefined : { enabled: req.enabled };
-      return { ...view, recall: await store.recall(change) };
+      const result = await store.recall(change);
+      // Solo las lecturas contrastan las huellas de recursos, nunca se persiste un estado transitorio.
+      const recheck = result.enabled && result.items.length && (req.enabled === true || req.forget);
+      return { ...view, recall: recheck ? await store.recall() : result };
     }
     if (req.action === 'guide') {
       const session = h.team;

@@ -93,6 +93,8 @@ type TeamUsage = Partial<Record<'planner' | 'agents' | 'supervisor' | 'other', T
 type DecisionUsage = TokenCounts & { resumed: boolean; ms: number; systemChars: number; promptChars: number };
 
 export interface TeamChat {
+  /** Referencias del encargo actual. No forman parte del prompt ni del historial de mensajes. */
+  recallUsage?: { local?: string; coordinator?: string[] };
   coordination?: { decisions: number; resumed: number; turns?: DecisionUsage[] };
   contexts?: [string, string][];
   schemaVersion: 1;

@@ -130,7 +130,7 @@ nav h2{margin-top:17px}nav a{padding:6px 10px}aside{scrollbar-width:thin;scrollb
 <a class="card" href="#mediciones"><span class="tiny">03 / Evaluar</span><h3>Coste y calidad</h3><p>Explora las nueve ejecuciones reales y compara los tres modos.</p></a></div>
 <h2>Quién decide en cada momento</h2>
 <p>El <strong>asistente</strong> te ayuda a configurar la aplicación. El <strong>coordinador</strong> dirige el chat. Un <strong>especialista</strong> hace una tarea y otro puede auditarla. El <strong>supervisor</strong> interviene en diagramas cuando está habilitado.</p>
-<p class="muted">Edición SPEC-223 · Busca con la tecla <kbd>/</kbd>, consulta el <a href="#indice">índice técnico</a> o revisa las <a href="#experiencia">mejoras de experiencia</a>. Los esquemas no se conectan a tus proyectos.</p>
+<p class="muted">Edición SPEC-230 · Busca con la tecla <kbd>/</kbd>, consulta el <a href="#indice">índice técnico</a> o revisa las <a href="#experiencia">mejoras de experiencia</a>. Los esquemas no se conectan a tus proyectos.</p>
 </article>
 
 <article id="primeros" data-name="Primer encargo">
@@ -458,8 +458,33 @@ node scripts/distributed.mjs out/nueva-serie</pre>
 </article>
 
 <article id="experiencia" data-name="Mejoras de experiencia" data-group="Evolución">
-<p class="over">Chat y diagramas · Hito M24</p><h1>Cuatro mejoras de experiencia</h1>
-<p class="lead">Puedes salir del chat, volver al trabajo pendiente, corregir un diagrama sin reescribir la orden y ver cuánto ha consumido cada consulta del coordinador.</p>
+<p class="over">Chat y diagramas · Hitos M24 y M25</p><h1>Seguir el trabajo del equipo</h1>
+<p class="lead">Localiza la tarea que necesita ayuda, sigue los datos que la alimentan y comprueba qué cambió al terminar.</p>
+<h2>Qué está esperando un agente</h2>
+<div class="grid">
+<div class="card"><span class="tiny">Chat · Mapa de agentes</span><h3>Seguir una dependencia</h3>
+<p>Abre «Ver en el mapa» en una tarea. Selecciona una conexión en el detalle para ir al agente anterior o al siguiente. Cambia a Lista para recorrer también las subtareas de otras tandas.</p>
+<p>Si Pedido espera el precio de Tarifas, el campo figura como pendiente. Un resultado disponible puede seguir a la espera de envío. La marca «Recibido» requiere evidencia en el destino. Un recurso compartido indica un turno de uso.</p>
+<a class="read" href="#ux-224">Ver estados y entregas →</a></div>
+<div class="card"><span class="tiny">Trabajos · Ejecuciones</span><h3>Responder a la persona adecuada</h3>
+<p>En Trabajos, pulsa el contador de preguntas del trabajo que te interesa. Si hay varias, elige una en la bandeja filtrada. También puedes abrir la cola o los trabajos en marcha por separado.</p>
+<p>En el chat puedes empezar la respuesta en la conversación, revisar el mapa y enviarla desde la tarea. Elegir una opción solo prepara la respuesta.</p>
+<a class="read" href="#ux-225">Ver accesos a la bandeja →</a></div></div>
+<h2>Qué se conserva entre encargos</h2>
+<div class="grid">
+<div class="card"><span class="tiny">Conversaciones</span><h3>Retomar un hilo</h3>
+<p>Comprueba el proyecto, busca por título y localiza las conversaciones pendientes, los borradores y los hilos recientes. Si el trabajo sigue en curso, resuélvelo antes de cambiar de conversación.</p><a class="read" href="#ux-227">Ver historial y borradores →</a></div>
+<div class="card"><span class="tiny">Memoria</span><h3>Ver el origen de un recuerdo</h3>
+<p>Filtra los recuerdos vigentes, sustituidos y excluidos. Abre el origen cuando esté disponible. La vigencia indica que el recuerdo puede emplearse. La evidencia de uso corresponde al encargo abierto y puede faltar en chats antiguos.</p><a class="read" href="#ux-228">Ver evidencia de uso →</a></div></div>
+<h2>Cómo revisar dos resultados</h2>
+<p>En el historial de Ejecuciones selecciona primero la referencia y después la candidata. Antes de interpretar un ahorro, comprueba los avisos sobre el modelo, la entrada o la versión del flujo. Revisa controles, entregables y veredictos registrados. Una comprobación ausente queda sin acreditar.</p>
+<p>Los tokens brutos suman entrada y salida. Las lecturas de caché ya forman parte de la entrada. Al restarlas se obtiene el volumen sin esas lecturas, una medida distinta del coste monetario y de repetir el encargo con la caché desactivada.</p>
+<a class="read" href="#ux-226">Consultar criterios de comparación →</a>
+<div class="grid">
+<div class="card"><span class="tiny">Lienzo</span><h3>Localizar un bloqueo</h3>
+<p>Si quedan pasos fuera del área visible, abre el minimapa. Durante la ejecución recorre las preguntas o los fallos. «Volver a mi vista» recupera la posición de partida.</p><a class="read" href="#ux-229">Ver navegación →</a></div>
+<div class="card"><span class="tiny">Archivos</span><h3>Ir al cambio y a su origen</h3>
+<p>Agrupa por carpeta o agente. En archivos de texto con una copia anterior, recorre los bloques modificados, despliega el contexto y usa la referencia del paso para revisar su intervención.</p><a class="read" href="#ux-230">Ver explorador de cambios →</a></div></div>
 <h2>Mantener el trabajo en curso</h2>
 <div class="grid">
 <div class="card"><span class="tiny">SPEC-220 · Chat</span><h3>Ver qué espera respuesta</h3>
@@ -503,6 +528,48 @@ node scripts/distributed.mjs out/nueva-serie</pre>
 <p><strong>R223.4</strong> En el detalle opcional identificar por separado la longitud de las instrucciones y de los datos enviados en unidades UTF-16. No convertirlas a tokens. Evitar exponer prompts, identificadores de sesión, rutas, referencias privadas o claves. No añadir consultas al proveedor ni persistir un segundo historial.</p>
 <p><strong>R223.5</strong> Permitir abrir y cerrar el detalle con teclado, conservar el foco al actualizar cifras y proporcionar encabezados y unidades accesibles. A 1024 × 720 y con zoom al 150 %, todas las cifras y acciones deben ser alcanzables sin desplazamiento horizontal de la ventana.</p>
 </details>
+<details id="ux-224"><summary>SPEC-224 · Mapa de agentes y progreso del chat (5)</summary>
+<p><strong>R224.1</strong> Compartir una única lectura del progreso entre hilo, mapa y lista. Contar tareas por estado en cada tanda. Nunca inferir simultaneidad del número de tareas. Distinguir actividad, pregunta, pausa, espera por datos o recurso, cola acreditada y fin. Ante datos insuficientes indicar «Sin datos». Una tanda rechazada no invalida el hecho de que un agente terminó. Mostrar la última evidencia del paso por secuencia y distinguir intentos previos, cancelaciones y tareas sin iniciar.</p>
+<p><strong>R224.2</strong> Permitir alternar entre un grafo de la tanda y la lista jerárquica de la conversación, seleccionar agentes por ratón o teclado y recorrer dependencias en ambos sentidos, incluso entre tandas. Conservar la selección y la indicación en curso al refrescar. Identificar con texto e icono cada estado y diferenciar selección de finalización. Mantener el detalle accesible en ventana estrecha y las conexiones visibles sin atravesar nodos intermedios.</p>
+<p><strong>R224.3</strong> Representar los campos seleccionados tanto en entregas anteriores como en la misma tanda. Distinguir pendiente, disponible y recibido según los registros. Un contrato o un JSON preparado por sí solos no acreditan el envío. No revelar campos extra de la fuente. Diferenciar revisión, sustitución y delegación. Si faltan datos o el registro es ilegible, mantener acceso a la tarea sin inventar entregas.</p>
+<p><strong>R224.4</strong> Representar el orden de acceso a recursos incluso cuando no hay entrega. Indicar el agente que precede y el archivo o servidor compartido si constan. Conservar por separado el vínculo de datos cuando coinciden ambas relaciones. Mostrar fallos de los predecesores sin anunciarlos como recursos libres.</p>
+<p><strong>R224.5</strong> Permitir saltar del hilo a la tarea y responder a una pregunta pendiente desde su detalle usando la misma operación, destinatario y texto en edición que en conversación. Elegir una opción, navegar o refrescar no envía la respuesta. Al volver al hilo, recuperar la posición de lectura o seguir al final si ya se estaba allí. Retirar el formulario al resolverse la pregunta. Conservar el envío de indicaciones, los controles de permisos, la decisión del coordinador y la separación por conversación.</p>
+</details>
+<details id="ux-225"><summary>SPEC-225 · De Trabajos a la intervención pendiente (3)</summary>
+<p><strong>R225.1</strong> Convertir los indicadores de actividad de cada trabajo en botones con nombre accesible y activación mediante ratón, Intro o Espacio. «En marcha» y «En cola» acotan las listas al estado elegido. Desde la banda se mantienen los criterios de SPEC-052, contando ejecuciones que requieren atención aparte de las que avanzan. Desde una tarjeta se restringe además al diagrama indicado.</p>
+<p><strong>R225.2</strong> Abrir «Te necesitan» en la bandeja de preguntas pendientes. Si solo hay una, llevar el foco a su texto o abrir su lector para las preguntas extensas. Si hay varias, mostrar el grupo completo del ámbito indicado y su procedencia. Cada respuesta identifica ejecución y pregunta, incluso si dos ejecuciones usan el mismo identificador de pregunta. Abrir la bandeja nunca responde, lanza, aprueba ni cancela.</p>
+<p><strong>R225.3</strong> Indicar el filtro aplicado, permitir quitarlo y actualizarlo al cambiar la actividad. Cuando una espera desaparece, retirar su pregunta sin mostrar una de otro diagrama. Mantener el ámbito al volver desde el detalle y ofrecer un regreso directo a Trabajos. Recordar la búsqueda durante la apertura del proyecto, incluso al navegar mediante el menú lateral, y aislarla de aperturas posteriores.</p>
+</details>
+<details id="ux-226"><summary>SPEC-226 · Comparar dos ejecuciones desde el historial (5)</summary>
+<p><strong>R226.1</strong> Admitir dos ejecuciones distintas del proyecto abierto que ya no están en marcha. Mantener el orden de selección aunque cambie la búsqueda y ofrecer retirada, limpieza y acceso al detalle. Pulsar la selección debe ser independiente de abrir la fila.</p>
+<p><strong>R226.2</strong> Mostrar por ejecución y como diferencia entre candidata y referencia la duración, las solicitudes de agentes, turnos comunicados por el proveedor, reintentos, tokens brutos, entrada total, lecturas de caché, entrada nueva, salida y tokens sin lecturas de caché. Los brutos suman entrada y salida. La entrada nueva descuenta una sola vez la caché. No extrapolar un consumo hipotético, ni inventar ceros para tiempos o mediciones desconocidos. Si faltan turnos en alguna medición, se desconoce el total.</p>
+<p><strong>R226.3</strong> Mostrar los modelos registrados y advertir si difieren las entradas, los diagramas o las versiones guardadas del flujo y sus subdiagramas. Comparar las instantáneas de cada ejecución, sin sustituirlas por la configuración actual. Distinguir condiciones desconocidas de diferencias comprobadas.</p>
+<p><strong>R226.4</strong> Comparar los resultados de controles por paso y ruta, comprobaciones del verificador, dictamen final del supervisor y entregables cuando existan. Distinguir aprobados, fallidos y sin evidencia. Destacar los controles que se superaban y ahora faltan o fallan, y las revisiones humanas pendientes. No asignar una puntuación subjetiva ni declarar ganadora una ejecución por consumir menos.</p>
+<p><strong>R226.5</strong> Consultar los registros de las dos ejecuciones solo a petición, mediante IPC validado de lectura. Sin nuevas suscripciones, rutas absolutas, transcripciones ni invocaciones a agentes. Ignorar resultados tardíos tras cambiar la pareja o cerrar la vista. Ante datos ausentes o errores, identificar los límites de la comparación y conservar el acceso a la lista.</p>
+</details>
+<details id="ux-227"><summary>SPEC-227 · Historial de conversaciones por proyecto (3)</summary>
+<p><strong>R227.1</strong> Identificar el proyecto en el panel y buscar en los títulos de sus conversaciones sin distinguir mayúsculas ni tildes. Conservar la fecha, la marca de conversación actual y el identificador técnico en el detalle. Distinguir carga, error, historial vacío y búsqueda sin resultados.</p>
+<p><strong>R227.2</strong> Agrupar en Pendientes, Borradores y Recientes manteniendo el orden de actualización dentro de cada grupo. Cada conversación aparece una sola vez. Las preguntas del agente y del coordinador, aprobaciones, pausas y bloqueos tienen prioridad. Si una conversación pendiente tiene borrador, mostrar también su marca. El estado actual prevalece sobre el resumen guardado.</p>
+<p><strong>R227.3</strong> Indicar los borradores del editor principal en esta ventana y este proyecto, incluido Nuevo chat antes del primer envío. Nunca mostrar el texto del borrador en la lista, guardarlo en disco ni enviarlo en la búsqueda. Volver a cada hilo conserva el texto y la selección conforme a SPEC-221. Un trabajo activo impide cambiar de hilo pero permite consultar y buscar.</p>
+</details>
+<details id="ux-228"><summary>SPEC-228 · Explorador de memoria con procedencia y uso (4)</summary>
+<p><strong>R228.1</strong> Combinar la búsqueda existente con los filtros Todos, Vigentes, Sustituidos y Excluidos. Mostrar estado y motivo en texto, fecha, versión disponible, agente o ámbito y las reservas registradas. Una sustitución conserva su motivo. La pausa global excluye temporalmente el resto. Al reactivar o eliminar, volver a comprobar la vigencia de los recursos antes de anunciarlos.</p>
+<p><strong>R228.2</strong> Desde el recuerdo abrir la conversación o la ejecución que lo originó en el proyecto activo. Las decisiones de una tarea proceden de una ejecución. Las de la persona proceden del chat. Conservar los identificadores técnicos en el detalle y permitir consultar las ejecuciones adicionales de un procedimiento. Si la conversación ya es la actual, volver a ella. Evitar el salto a otra mientras hay un trabajo activo, y conservar borradores y panel ante un error de selección.</p>
+<p><strong>R228.3</strong> Distinguir vigencia y uso. Mostrar evidencia del encargo abierto exclusivamente para identificadores acreditados por una respuesta local o por el contexto de una consulta de coordinación completada. Incluir únicamente líneas que superaron filtrado, deduplicación y presupuesto. No inferir el uso del contenido a partir de palabras coincidentes, ni atribuirlo a especialistas. Una consulta sin respuesta y una sesión antigua sin datos carecen de marca.</p>
+<p><strong>R228.4</strong> Conservar en el chat únicamente referencias de uso relativas al encargo actual. No copiar los textos recuperados a los metadatos ni los identificadores al prompt. Un nuevo encargo reinicia las referencias. Mantener compatibles los chats anteriores, la resolución local y los límites de contexto y consumo.</p>
+</details>
+<details id="ux-229"><summary>SPEC-229 · Minimapa y navegación por bloqueos (4)</summary>
+<p><strong>R229.1</strong> Cuando al menos un paso quede fuera del área visible del diseñador o de la ejecución, ofrecer un minimapa opcional del nivel actual con desplazamiento y zoom. Mantener el control de cierre si se encaja todo con el mapa abierto. Conservar los controles habituales y la escala mínima de lectura al encajar.</p>
+<p><strong>R229.2</strong> Distinguir en el minimapa los pasos en curso, con pregunta y con fallo. Resaltar en el lienzo las ramas que llegan a los pasos activos por conexiones efectivamente recorridas. Respetar el nivel, las bifurcaciones y los ciclos. Conservar los estados textuales y evitar animar rutas inactivas.</p>
+<p><strong>R229.3</strong> En la ejecución, permitir recorrer las preguntas abiertas y los fallos por su clave completa, incluidas las de niveles internos. Priorizar las preguntas, evitar duplicados, indicar el destino y no responder ni reintentar al saltar. Actualizar los destinos con los eventos sin desplazar por sí solos la vista.</p>
+<p><strong>R229.4</strong> Guardar en el primer salto el nivel, el desplazamiento, la escala y la selección. «Volver a mi vista» recupera esa posición incluso tras varios saltos o si desaparece la última pregunta. No arrastrar esta referencia a otra ejecución. Usar controles con nombre accesible y activación mediante teclado.</p>
+</details>
+<details id="ux-230"><summary>SPEC-230 · Archivos y navegación por cambios (4)</summary>
+<p><strong>R230.1</strong> Permitir en Archivos y en el visor elegir entre la lista completa, la agrupación por carpeta y la agrupación por agente. Conservar el archivo seleccionado, las operaciones existentes y la cuenta de archivos únicos. Admitir archivos en la raíz y copias antiguas sin autor registrado.</p>
+<p><strong>R230.2</strong> Respetar todos los pasos que tocaron el archivo, incluidos los de subdiagramas. No atribuir una autoría segura a cambios inciertos ni deducir agentes al faltar evidencia. Ofrecer un salto por paso con su ruta completa al detalle de la ejecución, sin restaurar archivos ni lanzar trabajo.</p>
+<p><strong>R230.3</strong> En texto con copia, plegar tramos largos sin cambios, manteniendo contexto y numeración original. Permitir desplegar un tramo o ver la diferencia completa, con sus totales intactos. Conservar las vistas de contenido, Markdown, fichero ausente, binario, truncado y sin copia.</p>
+<p><strong>R230.4</strong> Recorrer con botones accesibles el siguiente y el anterior bloque de cambios, mostrar su posición y señalarlo en la vista. Reiniciar el recorrido al cambiar de archivo. No ofrecer saltos inexistentes ni agrupar cambios como si fueran versiones independientes de cada agente.</p>
+</details>
 <!-- proposals:end -->
 <p class="note">Cada especificación describe los límites y pruebas de la función. Consulta todas las versiones en el <a href="#indice">índice técnico</a>.</p>
 </article>
@@ -537,6 +604,13 @@ node scripts/distributed.mjs out/nueva-serie</pre>
 <h1>Índice técnico</h1><p class="lead">Catálogo histórico con el estado de cada especificación según el índice del repositorio. Filtra por número, asunto o estado. Algunas solo se han implementado en parte. Las decisiones más recientes pueden sustituir a las anteriores.</p>
 <div id="catalog"><input type="search" id="filter" aria-label="Filtrar especificaciones" placeholder="Ej. 204, permisos, MCP…"><p id="count" aria-live="polite"></p>
 <!-- catalog:start -->
+<div class="spec" id="spec-230"><a href="#spec-230">SPEC-230</a><div>Archivos y navegación por cambios<small>Implementada · M25 · 4 req. · specs/230-explorador-cambios.md</small></div></div>
+<div class="spec" id="spec-229"><a href="#spec-229">SPEC-229</a><div>Minimapa y navegación por bloqueos<small>Implementada · M25 · 4 req. · specs/229-navegacion-lienzo.md</small></div></div>
+<div class="spec" id="spec-228"><a href="#spec-228">SPEC-228</a><div>Explorador de memoria con procedencia y uso<small>Implementada · M25 · 4 req. · specs/228-explorador-memoria.md</small></div></div>
+<div class="spec" id="spec-227"><a href="#spec-227">SPEC-227</a><div>Historial de conversaciones por proyecto<small>Implementada · M25 · 3 req. · specs/227-historial-conversaciones.md</small></div></div>
+<div class="spec" id="spec-226"><a href="#spec-226">SPEC-226</a><div>Comparar dos ejecuciones desde el historial<small>Implementada · M25 · 5 req. · specs/226-comparar-ejecuciones.md</small></div></div>
+<div class="spec" id="spec-225"><a href="#spec-225">SPEC-225</a><div>De Trabajos a la intervención pendiente<small>Implementada · M25 · 3 req. · specs/225-intervenciones-trabajos.md</small></div></div>
+<div class="spec" id="spec-224"><a href="#spec-224">SPEC-224</a><div>Mapa de agentes y progreso del chat<small>Implementada · M25 · 5 req. · specs/224-mapa-agentes.md</small></div></div>
 <div class="spec" id="spec-223"><a href="#spec-223">SPEC-223</a><div>Consumo por decisión del chat<small>Implementada · M24 · 5 req. · specs/223-consumo-decisiones.md</small></div></div>
 <div class="spec" id="spec-222"><a href="#spec-222">SPEC-222</a><div>Validación del diagrama con corrección directa<small>Implementada · M24 · 4 req. · specs/222-validacion-diagrama.md</small></div></div>
 <div class="spec" id="spec-221"><a href="#spec-221">SPEC-221</a><div>Borradores por proyecto y conversación<small>Implementada · M24 · 4 req. · specs/221-borradores-chat.md</small></div></div>

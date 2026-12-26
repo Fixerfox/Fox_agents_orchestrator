@@ -1,12 +1,15 @@
-import { useState, type ReactNode } from 'react';
-import { ArrowDownRight, ArrowUpLeft, Bot, CheckCircle2, CircleAlert, Clock3, Files, GitBranch, History, MessageSquare, Send } from 'lucide-react';
-import type { TeamChat, TeamTask, TeamRound } from '@orquestador/core';
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import { ArrowDownRight, ArrowUpLeft, Files, GitBranch, History, MessageSquare, Send } from 'lucide-react';
+import type { PendingQuestion, TeamChat } from '@orquestador/core';
 import type { ProjectApi, StudioRequest } from '@orquestador/editor';
-import { AgentAvatar, Markdown } from '../common';
+import { Markdown } from '../common';
+import { activeStage, stages, teamProgress, waitReason, type TaskProgress as Row } from './teamProgress';
+import { TeamMap } from './TeamMap';
 import { TeamFiles } from './TeamFiles';
 import './team-workspace.css';
 
-type Row = { task: TeamTask; round: TeamRound; number: number; name: string };
+const MapContext = createContext<{rows: Row[]; open(id:string): void} | null>(null);
+export const useTeamMap = () => useContext(MapContext)!;
 type Guide = (r: Extract<StudioRequest, { action: 'guide' }>) => Promise<boolean | undefined>;
 interface Props {
   chat?: TeamChat;
@@ -15,70 +18,38 @@ interface Props {
   guide: Guide;
   busy: boolean;
   pending: boolean;
+  questions?: PendingQuestion[];
+  renderQuestion?: (question: PendingQuestion) => ReactNode;
   children: ReactNode;
 }
-const stages: Record<string, string> = {
-  approval: 'Por aprobar', working: 'Trabajando', tool: 'Usando herramienta', checking: 'Comprobando',
-  reviewing: 'En revisión', question: 'Espera respuesta', waiting: 'En espera', running: 'En cola',
-  paused: 'En pausa', cancelled: 'Cancelada', succeeded: 'Completada', failed: 'Fallida', interrupted: 'Interrumpida',
-  skipped: 'Omitida', unmet: 'Rechazada',
-};
 const labels = { pending: 'Pendiente', sent: 'Incluida en la petición', unsent: 'Sin envío confirmado' };
-function stageOf({ task, round }: Row, chat: TeamChat) {
-  const phase = round.activity?.[task.id]?.stage;
-  if (round.status === 'running' && chat.status === 'paused' && phase !== 'succeeded') return 'paused';
-  if (round.verification?.status === 'unmet' && round.status === 'succeeded') return 'unmet';
-  if (['failed','interrupted','cancelled'].includes(round.status) && phase !== 'succeeded') return round.status;
-  return phase ?? round.status;
-}
 
-export function TeamWorkspace({ chat, api, agents, guide, busy, pending, children }: Props) {
+export function TeamWorkspace({ chat, api, agents, guide, busy, pending, questions, renderQuestion, children }: Props) {
   const [tab, select] = useState('conversation');
   const [chosen, choose] = useState('');
+  const [list, setList] = useState(false);
   const [drafts, draft] = useState<Record<string, string>>({});
   const [query, search] = useState('');
   if (!chat?.rounds.length) return <>{children}</>;
-  const rows = chat.rounds.flatMap((round, i) => round.tasks.map(task => ({
-    task, round, number: i + 1, name: task.temporary?.name ?? task.profile?.name ?? agents.find(a => a.id === task.agentId)?.name ?? task.agentId,
-  })));
-  const byId = new Map(rows.map(row => [row.task.id, row]));
+  const rows = teamProgress(chat,agents,questions);
   const names = new Map(rows.map(row => [row.task.id, row.name]));
   const open = (id: string) => { choose(id); select('map'); };
-  const selected = byId.get(chosen) ?? rows.find(r => ['working','tool','question','reviewing'].includes(stageOf(r, chat))) ?? rows.at(-1);
+  const selected = rows.find(r=>r.task.id === chosen) ?? rows.find(r=>r.questions.length) ??
+    rows.find(r=>activeStage(r.stage)) ?? rows.at(-1);
   const tabs = [
     ['conversation', pending ? 'Responder en el chat' : 'Conversación', MessageSquare],
     ['map', 'Mapa de agentes', GitBranch], ['files', 'Archivos', Files], ['history', 'Decisiones', History],
   ] as const;
-  const branch = (parent: string | undefined, depth: number): ReactNode => {
-    const level = rows.filter(({ task: t }) => (t.parent && byId.has(t.parent) ? t.parent : undefined) === parent);
-    if (!level.length || depth > 6) return null;
-    return <ul>{level.map(row => {
-      const t = row.task;
-      const phase = stageOf(row, chat);
-      const activity = row.round.activity?.[t.id];
-      const Icon = phase === 'succeeded' ? CheckCircle2 : ['failed','unmet','cancelled','interrupted'].includes(phase) ? CircleAlert : Clock3;
-      return <li key={t.id}>
-        <button type="button" aria-pressed={selected === row} onClick={() => choose(t.id)}>
-          <AgentAvatar name={row.name} icon={t.profile?.icon} tone={t.profile?.tone}/>
-          <span><b>{row.name}</b> <small>{t.id} · Tanda {row.number}</small>
-            <span className="tw-phase" data-phase={phase}><Icon size={13}/>{stages[phase] ?? phase}</span>
-            <small className="tw-ellipsis">{activity?.recent.at(-1) || t.task}</small>
-          </span>
-        </button>
-        {branch(t.id, depth + 1)}
-      </li>;
-    })}</ul>;
-  };
   return <>
     <nav className="tw-tabs" aria-label="Vistas del chat">{tabs.map(([id,label,Icon]) =>
-      <button key={id} type="button" aria-pressed={tab === id} onClick={() => select(id)}><Icon size={15}/>{label}</button>)}</nav>
-    {tab === 'conversation' ? children : <div className="tw-workspace">
-      {tab === 'map' && selected && <div className="tw-map">
-        <section className="tw-tree" aria-label="Árbol de delegación">
-          <div className="tw-root"><Bot size={19}/><strong>Orquestador</strong><small>{rows.length} tareas</small></div>
-          {branch(undefined, 0)}
-        </section>
-        <TaskInfo chat={chat} row={selected} rows={rows} open={open} guide={guide} busy={busy}
+      <button key={id} type="button" aria-pressed={tab === id} onClick={() => {
+        if (id === 'map' && selected) choose(selected.task.id);
+        select(id);
+      }}><Icon size={15}/>{label}</button>)}</nav>
+    {tab === 'conversation' ? <MapContext.Provider value={{rows,open}}>{children}</MapContext.Provider> : <div className="tw-workspace">
+      {tab === 'map' && selected && <div className="tw-map" data-list={list}>
+        <TeamMap selected={selected} rows={rows} choose={choose} list={list} setList={setList}/>
+        <TaskInfo key={selected.task.id} chat={chat} row={selected} open={open} guide={guide} busy={busy} renderQuestion={renderQuestion}
           text={drafts[selected.task.id] ?? ''} write={text => draft(d => ({ ...d, [selected.task.id]: text }))}/>
       </div>}
       {tab === 'files' && (api ? <TeamFiles chat={chat} api={api} names={names}/> : <p>Vista previa no disponible.</p>)}
@@ -87,31 +58,36 @@ export function TeamWorkspace({ chat, api, agents, guide, busy, pending, childre
   </>;
 }
 
-function TaskInfo({ chat, row, rows, open, guide, busy, text, write }: {
-  chat: TeamChat; row: Row; rows: Row[]; open(id: string): void; guide: Guide; busy: boolean; text: string; write(text: string): void;
+function TaskInfo({ chat, row, open, guide, busy, text, write, renderQuestion }: {
+  chat: TeamChat; row: Row; open(id: string): void; guide: Guide; busy: boolean; text: string; write(text: string): void;
+  renderQuestion?: Props['renderQuestion'];
 }) {
   const { task: t, round, name } = row;
   const activity = round.activity?.[t.id];
   const notes = round.guidance?.filter(n => n.taskId === t.id) ?? [];
-  const result = round.records.find(r => r.taskId === t.id && (r.kind === 'result' || r.kind === 'issue'));
+  const result = row.result;
   const links = (incoming: boolean) => {
-    const connected = rows.filter(({ task }) => incoming
-      ? t.dependsOn.includes(task.id) || t.retryOf === task.id : task.dependsOn.includes(t.id) || task.retryOf === t.id);
+    const connected = incoming ? row.incoming : row.outgoing;
     return <div className="tw-links">{incoming ? <ArrowUpLeft size={16}/> : <ArrowDownRight size={16}/>}
       <strong>{incoming ? 'Depende de' : 'Da paso a'}</strong>
       {!connected.length && <small>{incoming ? 'Sin requisitos previos' : 'Sin sucesores'}</small>}
-      {connected.map(({ task, name }) => {
-        const [from, to] = incoming ? [task, t] : [t, task];
-        const fields = to.inputs?.find(i => i.taskId === from.id)?.outputs;
-        const relation = to.reviewOf === from.id ? 'Revisión' : to.retryOf === from.id ? 'Sustitución' : to.parent === from.id ? 'Delegación' : 'Entrega';
-        return <button key={task.id} onClick={() => open(task.id)}>{name} · {task.id} · {relation}{fields && ' · ' + fields.join(', ')}</button>;
+      {connected.map(link => {
+        const {task,name} = incoming ? link.source : link.target;
+        const {fields,relation,resource} = link;
+        return <button key={task.id+relation} onClick={() => open(task.id)}>
+          <span>{name} · {task.id} · {relation}{fields.length && relation !== 'Entrega' ? ' · ' + fields.map(f=>f.key).join(', ') : ''}</span>
+          {resource !== undefined && <small>{resource && resource+' · '}{stages[link.source.stage]}</small>}
+          {fields.map(f=><small key={f.key} data-delivery={f.state}>{[f.key,f.value,f.state].filter(v=>v!==undefined).join(' · ')}</small>)}
+        </button>;
       })}</div>;
   };
-  const canSend = ['running','paused'].includes(round.status) && round === chat.rounds.at(-1) && !!round.runId && ['running','paused'].includes(chat.status) &&
+  const canSend = !row.questions.length && ['running','paused'].includes(round.status) && round === chat.rounds.at(-1) && !!round.runId && ['running','paused'].includes(chat.status) &&
     ['working','tool'].includes(activity?.stage ?? '') && !round.closedTasks?.includes(t.id) && notes.length < 3;
   return <section className="tw-inspect" aria-label="Detalle de la tarea">
-    <small>Tanda {row.number} · {t.id} · {stages[stageOf(row, chat)]} {t.profile?.model && ' · ' + (t.profile.model === 'simulated' ? 'Simulado' : t.profile.model)}</small>
+    <small>Tanda {row.number} · {t.id} · {stages[row.stage]} {t.profile?.model && ' · ' + (t.profile.model === 'simulated' ? 'Simulado' : t.profile.model)}</small>
     <h3>{name}</h3><p>{t.task}</p>
+    {renderQuestion && row.questions.map(renderQuestion)}
+    {waitReason(row) && <p className="tw-note">{row.stage==='blocked' ? 'Bloqueo' : 'En espera'} · {waitReason(row)}</p>}
     {t.rationale && <p className="tw-muted">{t.rationale}</p>}
     {links(true)}{links(false)}
     {activity && <div className="tw-activity"><strong>Actividad · {activity.tokens.toLocaleString('es')} tokens</strong>
@@ -126,7 +102,9 @@ function TaskInfo({ chat, row, rows, open, guide, busy, text, write }: {
       <small>Se enviará al terminar el turno actual, antes de la revisión. Puede consumir tokens adicionales.</small>
       <button className="orq-btn orq-btn--primary" disabled={busy || !text.trim()}><Send size={14}/>Enviar a {name}</button>
     </form>}
-    {result && <><h4>Resultado</h4><Markdown text={result.summary}/></>}
+    {result && <><h4>{result.kind === 'issue' ? 'Problema' : 'Resultado'}</h4><Markdown text={result.summary}/></>}
+    {!!row.previous.length && <details><summary>Intentos anteriores</summary>
+      {row.previous.map(r=><p key={r.id}>Intento {r.attempt} · {r.summary}</p>)}</details>}
     {result?.supervisor?.messages.map(m => <p key={m.seq}><strong>Supervisor</strong> · {m.text}</p>)}
     {round.reason && <p>{round.reason}</p>}
   </section>;

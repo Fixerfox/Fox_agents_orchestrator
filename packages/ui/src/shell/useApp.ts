@@ -96,7 +96,7 @@ export function useApp({ api, agents: builtIn = [], confirm = (m) => window.conf
     assistant.ask(text, title);
   };
   /** Historial y preguntas pendientes de todas las ejecuciones del proyecto [R35.6]. */
-  const runsIndex = useRunsIndex(api, run, project);
+  const runsIndex = useRunsIndex(api, run, opened);
   const askingIds = askingIdsOf(runsIndex.pending, runsIndex.runs, runningDiagramId, run.live.pending.length > 0);
   const runningIds = runningIdsOf(runsIndex.runs, runningDiagramId);
   const lib = useProjectCatalog(api, project, builtIn);

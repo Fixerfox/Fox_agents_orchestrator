@@ -104,7 +104,7 @@ export interface RunFile {
   path: string;
   change: FileKind;
   /** Pasos que lo tocaron, en orden. */
-  steps: { key: string; nodeId: Id; nodePath: Id[] }[];
+  steps: { key: string; nodeId: Id; nodePath: Id[]; uncertain: boolean; agents: { id: Id; name: string }[] }[];
   firstTs: string;
   lastTs: string;
   /** Hay copia de antes de la ejecución (se puede restaurar). */
@@ -121,8 +121,14 @@ export interface RunFile {
  */
 export function runFiles(events: readonly RunEvent[], backups: readonly string[] = []): RunFile[] {
   const out = new Map<string, RunFile & { kind?: FileKind }>();
+  const active = new Map<string, { id: Id; name: string }>();
   const copy = new Set(backups);
   for (const e of events) {
+    // Asociar al agente que actuaba al producirse el evento, sin reutilizar el de otra vuelta [R230.2].
+    if (e.type === 'node.started' || e.type === 'node.finished') active.delete(pathKey(e.nodePath ?? [], e.nodeId));
+    if (e.type === 'agent.request') {
+      active.set(pathKey(e.nodePath ?? [], e.nodeId), { id: e.agentId, name: e.snapshot?.name?.trim() || e.agentId });
+    }
     if (e.type !== 'file.produced') continue;
     const np = e.nodePath ?? [];
     const key = pathKey(np, e.nodeId);
@@ -136,7 +142,16 @@ export function runFiles(events: readonly RunEvent[], backups: readonly string[]
     if (e.via === 'command') f.byCommand = true;
     if (!e.uncertain) f.uncertain = false;
     f.lastTs = e.ts;
-    if (!f.steps.some((s) => s.key === key)) f.steps.push({ key, nodeId: e.nodeId, nodePath: [...np] });
+    let step = f.steps.find(s => s.key === key);
+    if (!step) {
+      step = { key, nodeId: e.nodeId, nodePath: [...np], uncertain: true, agents: [] };
+      f.steps.push(step);
+    }
+    if (!e.uncertain) {
+      step.uncertain = false;
+      const owner = active.get(key);
+      if (owner && !step.agents.some(a => a.id === owner.id)) step.agents.push(owner);
+    }
   }
   for (const path of backups) if (!out.has(path)) out.set(path, { path, change: 'modified', steps: [], firstTs: '', lastTs: '', backup: true, byCommand: false, uncertain: false, kind: 'modified' });
   return [...out.values()].map(({ kind, ...f }) => ({ ...f, change: kind ?? (f.backup ? 'modified' : 'created') }));

@@ -15,6 +15,7 @@
   "clearMcpSecret",
   "clearReviewToken",
   "closeProject",
+  "compareRuns",
   "confirmImport",
   "contextUsage",
   "controlRun",

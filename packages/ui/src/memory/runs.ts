@@ -1,5 +1,6 @@
 import {
   feedbackStats,
+  compareRunSamples,
   MockAgent,
   MockDecider,
   Orchestrator,
@@ -460,6 +461,13 @@ export function memoryRuns(s: MemoryState, options: MemoryApiOptions) {
           return { ...summary, ...(resumedBy.has(p.summary.runId) ? { resumedBy: resumedBy.get(p.summary.runId)! } : {}), ...(correctedBy.has(p.summary.runId) ? { correctedBy: [...(summary.correctedBy ?? []), ...correctedBy.get(p.summary.runId)!] } : {}) };
         }),
       ]);
+    },
+    async compareRuns({ before, after }) {
+      const sample = (id: string) => {
+        const entry = run(id) ?? options.pastRuns?.find(p => p.summary.runId === id);
+        return { events: entry?.events ?? null, diagram: entry?.diagram ?? null, copies: entry?.copies ?? [] };
+      };
+      return ok(compareRunSamples(sample(before),sample(after)));
     },
     async runDiagram(runId) {
       const r = run(runId);

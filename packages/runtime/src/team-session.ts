@@ -1,7 +1,7 @@
 import { ChatKeys, followUpKind, inspectOutputs } from './chat-continuity';
 import { exactExpression } from './chat-arithmetic';
 import { anticipate, future } from './anticipated';
-import { taskEvidence, exactAggregate, containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
+import { taskEvidence, exactAggregate, containsSecrets, isSafeId, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
 /** Gramática cerrada. La aritmética ambigua se deja al coordinador. */
@@ -20,8 +20,8 @@ interface TeamPorts {
   runs: Pick<RunService, 'startTeam' | 'settled' | 'subscribe' | 'pause' | 'resume' | 'cancel' | 'pending' | 'answer'>;
   save(chat: TeamChat): Promise<void>;
   agents(): Promise<TeamAgent[]>;
-  lookup?(goal: string): Promise<string | undefined>;
-  context(query: string): Promise<string>;
+  lookup?(goal: string, resolved: (id: string) => void): Promise<string | undefined>;
+  context(query: string, included: (id: string) => void): Promise<string>;
   decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; requestSize?: { systemChars: number; promptChars: number; ms: number }; resumed?: boolean; tokens: number; usage?: TransformUsage }>;
 }
 
@@ -209,10 +209,12 @@ export class TeamSession {
     await this.persist();
     if (chat.messages.length - this.messageStart >= 50 || (chat.limits.tokens !== undefined && chat.tokens >= chat.limits.tokens)) throw new Error('Límite de mensajes o tokens del encargo alcanzado.');
     const fresh = !this.messageStart && chat.messages.length === 1;
+    let localId: string | undefined;
     const local = fresh ? exactArithmetic(chat.goal) ??
-      (!chat.contexts?.length && !chat.rounds.length ? await this.ports.lookup?.(chat.goal) : undefined) : undefined;
+      (!chat.contexts?.length && !chat.rounds.length ? await this.ports.lookup?.(chat.goal, id => { localId = id; }) : undefined) : undefined;
     this.abort.signal.throwIfAborted();
     if (local && chat.messages.length === 1) {
+      if (isSafeId(localId)) chat.recallUsage = { local: localId };
       chat.messages.push({ by: 'planner', text: local });
       chat.status = 'completed';
       return this.persist();
@@ -220,7 +222,9 @@ export class TeamSession {
     const agents = (await this.ports.agents()).filter(a => chat.limits.allowed.includes(a.id));
     const updates = chat.messages.slice(this.messageStart + 1).filter(m => m.by === 'user').map(m => m.text);
     const query = updates.length ? updates.join('\n').slice(-2500) + '\n' + chat.goal : chat.goal;
-    const context = [await this.ports.context(query), new Map(chat.contexts).get('*')].filter(Boolean).join('\n\n');
+    const included = new Set<string>();
+    const base = await this.ports.context(query, id => { if (isSafeId(id)) included.add(id); });
+    const context = [base, new Map(chat.contexts).get('*')].filter(Boolean).join('\n\n');
     this.catalog = JSON.stringify(agents);
     this.abort.signal.throwIfAborted();
     const revision = chat.messages.length;
@@ -234,6 +238,10 @@ export class TeamSession {
     const inspection = lookup?.signature === signature ? lookup.data : undefined;
     const response = await this.ports.decide(repair || inspection ? JSON.stringify({ ...JSON.parse(input), repair, inspection, ...(inspection && lookup?.earlier ? { earlierInspection: lookup.earlier } : {}) }) : input, this.abort.signal);
     this.abort.signal.throwIfAborted();
+    // Una reanudación reutiliza el contexto ya enviado. No atribuirle ids de otra lectura del índice.
+    if (!response.resumed && base && included.size) {
+      chat.recallUsage = { coordinator: [...new Set([...(chat.recallUsage?.coordinator ?? []), ...included])] };
+    }
     const stats = chat.coordination ??= { decisions: 0, resumed: 0 };
     stats.decisions++;
     if (response.resumed) stats.resumed++;

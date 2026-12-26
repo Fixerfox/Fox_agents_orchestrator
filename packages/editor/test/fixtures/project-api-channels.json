@@ -15,6 +15,7 @@
   "clearMcpSecret": "mcp:clear-secret",
   "clearReviewToken": "git:review-token-clear",
   "closeProject": "project:close",
+  "compareRuns": "run:compare",
   "confirmImport": "import:confirm",
   "contextUsage": "context:usage",
   "controlRun": "run:control",

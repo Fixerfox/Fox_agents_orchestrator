@@ -12,6 +12,11 @@ class Drafts {
   private readonly listeners = new Set<() => void>();
   private version = 0;
   snapshot = () => this.version;
+  // El historial solo necesita existencia por hilo, incluido el mensaje inicial aún sin id.
+  threadLookup(projectId: string) {
+    const threads = new Set([...this.entries.values()].map(d => d.thread));
+    return (chatId?: string) => threads.has(threadKey(projectId, chatId));
+  }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

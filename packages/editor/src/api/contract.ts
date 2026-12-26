@@ -58,6 +58,7 @@ export const CHANNELS = {
   subscribeRun: 'run:subscribe',
   unsubscribeRun: 'run:unsubscribe',
   listRuns: 'run:list',
+  compareRuns: 'run:compare',
   listQueue: 'run:queue',
   unqueue: 'run:unqueue',
   listJobs: 'diagram:jobs',

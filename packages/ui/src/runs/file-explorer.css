@@ -1,0 +1,66 @@
+.orq-fgroup__picker, .orq-file-steps, .orq-file-nav, .orq-file-nav > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  color: var(--text2);
+  font-size: 12px;
+}
+.orq-fgroup__picker { margin: 6px 4px 10px; }
+.orq-fview__list .orq-fgroup__picker {
+  position: sticky;
+  top: -10px;
+  background: var(--card);
+  margin: 0 0 6px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.orq-fgroup__picker select { flex: 0 1 124px; }
+.orq-fgroup__picker select {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 6px;
+  font: inherit;
+  padding: 5px;
+}
+.orq-fgroup summary {
+  padding: 7px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.orq-fgroup summary svg { color: var(--accent); margin: 0 6px 0 2px; vertical-align: middle; }
+.orq-fgroup small { color: var(--muted); font: 12px var(--mono); margin-left: 4px; }
+.orq-file-steps {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  max-height: 100px;
+  overflow-y: auto;
+  flex: none;
+}
+.orq-file-steps button { height: auto; overflow-wrap: anywhere; white-space: normal; }
+.orq-file-nav {
+  position: sticky;
+  top: -10px;
+  left: 0;
+  padding: 8px 14px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+.orq-file-nav .orq-hint { margin-right: auto; font-size: 12px; }
+.orq-file-nav > div { gap: 4px; font-variant-numeric: tabular-nums; }
+.orq-fview .orq-diff li.orq-file-gap { padding: 6px 16px; }
+.orq-fview .orq-diff li[data-current=true] { box-shadow: inset 4px 0 var(--accent); }
+.orq-fview .orq-diff li[data-current=true] .orq-diff__n { font-weight: 700; color: var(--accent-text); }
+.orq-fview .orq-diff li { min-width: max-content; }
+@media (max-width: 720px) {
+  .orq-fview-veil { padding: 6px; }
+  .orq-fview__body { flex-direction: column; }
+  .orq-fview__body .orq-fview__list { width: auto; max-height: 26%; border-bottom: 1px solid var(--line); }
+  .orq-fview__body .orq-fview__main { min-height: 0; }
+}

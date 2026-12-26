@@ -20,7 +20,7 @@ export function OrqReturnEdge(props: EdgeProps<Edge<{ title?: string }, 'orqRetu
   const x = (out + into) / 2;
   return (
     <>
-      <BaseEdge id={props.id} path={path} {...(props.markerEnd ? { markerEnd: props.markerEnd } : {})} {...(props.interactionWidth !== undefined ? { interactionWidth: props.interactionWidth } : {})} />
+      <BaseEdge id={props.id} path={path} {...(props.markerEnd ? { markerEnd: props.markerEnd } : {})} {...(props.style ? { style: props.style } : {})} {...(props.interactionWidth !== undefined ? { interactionWidth: props.interactionWidth } : {})} />
       {props.label && (
         <EdgeLabelRenderer>
           <span className="orq-edge__label orq-edge__label--return nodrag nopan" title={props.data?.title} style={{ transform: `translate(-50%, 6px) translate(${x}px, ${drop}px)` }}>

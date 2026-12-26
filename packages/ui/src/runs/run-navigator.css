@@ -1,0 +1,23 @@
+.orq-run-navigator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.orq-run-navigator button { max-width: 100%; }
+.orq-run-navigator button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orq-run-navigator small {
+  font: 12px var(--mono);
+  color: var(--text2);
+  white-space: nowrap;
+  padding-left: 7px;
+  border-left: 1px solid var(--ctrl-border);
+}
+.orq-run-navigator button:first-child svg { color: var(--accent); }

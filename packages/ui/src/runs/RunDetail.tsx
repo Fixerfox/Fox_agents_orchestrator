@@ -222,7 +222,7 @@ export function RunDetail(
           {running && <NowList events={d.events} live={live} label={label} now={d.nowValue} onGoTo={goTo} />}
           <div className="orq-run__canvas">
             {diagram ? (
-              <RunCanvas diagram={diagram} inner={d.inner} progress={d.progress} focus={focus} onGoTo={goTo} live={live} events={d.events} agentNames={p.agentNames} label={label} onSupervisor={openSupervisor} onMemory={() => setModal('memory')} onSelect={setPicked} onOpenFile={openPreview} previewCard={previewCard} />
+              <RunCanvas key={p.runId} diagram={diagram} inner={d.inner} progress={d.progress} focus={focus} onGoTo={goTo} live={live} events={d.events} agentNames={p.agentNames} label={label} onSupervisor={openSupervisor} onMemory={() => setModal('memory')} onSelect={setPicked} picked={picked} onRestorePick={setPicked} onOpenFile={openPreview} previewCard={previewCard} />
             ) : (
               <p className="orq-runs2__empty">{diagram === null ? t('runs.noDiagram') : t('runs.loading')}</p>
             )}
@@ -278,7 +278,7 @@ export function RunDetail(
       )}
       {memoryEntry !== undefined && <MemoryEntryCard id={memoryEntry} entry={memoryEntries.find((e) => e.id === memoryEntry)} onClose={() => setMemoryEntry(undefined)} />}
       {mediaOpen && <MediaLightbox api={p.api} runId={p.runId} mediaId={mediaOpen} onClose={() => setMediaOpen(undefined)} />}
-      {viewing !== undefined && <FileViewer api={p.api} runId={p.runId} events={d.events} path={viewing} labelOf={label} onClose={() => setViewing(undefined)} />}
+      {viewing !== undefined && <FileViewer api={p.api} runId={p.runId} events={d.events} path={viewing} labelOf={label} onClose={() => setViewing(undefined)} onStep={goTo} />}
     </div>
   );
 }

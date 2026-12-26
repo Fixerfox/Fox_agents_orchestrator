@@ -7,8 +7,9 @@ export type RunsSection = 'live' | 'inbox' | 'history';
 export interface RunsNav {
   section: RunsSection;
   runId?: string;
-  /** Historial filtrado por un diagrama, desde Trabajos [R52.6]. */
+  /** Ámbito de diagrama al llegar desde Trabajos [R52.6][R225.1]. */
   diagramId?: string;
+  jobs?: 'running' | 'queued' | 'needs' | 'history';
   /** Paso que se abre en el lateral, desde el modal [R44.2]. */
   step?: string;
 }
@@ -20,6 +21,7 @@ export interface RunsScreenProps {
   index: RunsIndex;
   nav: RunsNav;
   onNav: (nav: RunsNav) => void;
+  onJobs?: () => void;
   subOpen: boolean;
   onToggleSub: () => void;
   onControlMain: (action: RunAction) => void;

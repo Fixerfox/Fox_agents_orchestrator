@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Boxes, ChevronDown, Folder, FolderOpen, FolderPlus, MessageSquare, Users, X } from 'lucide-react';
 import type { RecentView } from '@orquestador/core';
 import type { ProjectApi, StudioConfig, StudioRequest, StudioView } from '@orquestador/editor';
@@ -87,7 +87,7 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch, onOpened, e
   const [switching, setSwitching] = useState(false);
   const { confirmSwitch, dialog } = useDraftGuard(api, () => select('team'));
   const picker = useOutside<HTMLDivElement>(picking, () => pick(false));
-  const call: StudioCall = async request => {
+  const call = useCallback<StudioCall>(async request => {
     const res = await api.studio(request);
     if (!res.ok) { fail(res.error.message); return; }
     if (request.action === 'context' && request.scope === 'project' && !request.agentId && request.text !== undefined) {
@@ -98,7 +98,7 @@ export function StudioPanel({ api, tab, select, onRun, beforeSwitch, onOpened, e
       }
     }
     return res.value;
-  };
+  }, [api]);
   const refresh = (data: StudioView) => { set(data); change(data.config); };
   useEffect(() => {
     ref.current?.showModal?.();

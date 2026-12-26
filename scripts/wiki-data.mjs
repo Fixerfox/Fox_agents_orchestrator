@@ -11,7 +11,7 @@ const escape = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll(
 export function synchronize(html) {
   const entries = [];
   const proposals = [];
-  const proposalIds = ['220','221','222','223'];
+  const proposalIds = ['220','221','222','223','224','225','226','227','228','229','230'];
   const seen = new Set();
   for (const line of read('specs/README.md').split('\n')) {
     if (!line.startsWith('| [')) continue;
@@ -19,7 +19,7 @@ export function synchronize(html) {
     const [,id,path] = link.match(/^\[(\d{3})\]\(([-a-z0-9.]+\.md)\)$/) ?? [];
     if (proposalIds.includes(id)) {
       const body = read('specs/'+path);
-      const clauses = [...body.matchAll(/^\*\*(R\d+\.\d+)\*\*\s*\[M24\] (.+)$/gm)];
+      const clauses = [...body.matchAll(/^\*\*(R\d+\.\d+)\*\*\s*\[M2[45]\] (.+)$/gm)];
       assert.ok(clauses.length > 0, 'Faltan requisitos de '+link);
       const list = clauses.map(([,key,clause]) => {
         assert.ok(key.startsWith('R'+id+'.'));

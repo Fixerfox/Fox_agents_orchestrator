@@ -4,15 +4,15 @@ import type { RunLabeler } from './useRunData';
 import { diagramLabel, statusLabel, money } from './runFormat';
 
 /** En directo: una tarjeta por ejecución en curso [R35.5]. */
-export function LiveSection({ rows, queue = [], onUnqueue, main, labelOf, control, open }: { rows: HistoryRow[]; queue?: QueuedRunView[]; onUnqueue?: (id: string) => void; main: RunSnapshot; labelOf: RunLabeler; control: (runId: string, a: RunAction) => void; open: (runId: string) => void }) {
+export function LiveSection({ rows, queue = [], filtered, onUnqueue, main, labelOf, control, open }: { rows: HistoryRow[]; queue?: QueuedRunView[]; filtered?: boolean; onUnqueue?: (id: string) => void; main: RunSnapshot; labelOf: RunLabeler; control: (runId: string, a: RunAction) => void; open: (runId: string) => void }) {
   return (
     <div className="orq-runs2__page">
       <header className="orq-runs2__head">
         <h1>{t('runs.sec.live')}</h1>
-        <span className="orq-hint">{t('runs.sec.live.hint')}</span>
+        {!filtered && <span className="orq-hint">{t('runs.sec.live.hint')}</span>}
       </header>
       {rows.length === 0 && queue.length === 0 ? (
-        <p className="orq-runs2__empty">{t('runs.live.empty')}</p>
+        <p role="status" className="orq-runs2__empty">{t(filtered ? 'jobs.noMatches' : 'runs.live.empty')}</p>
       ) : rows.length === 0 ? null : (
         <div className="orq-runs2__cards">
           {rows.map((r) => {

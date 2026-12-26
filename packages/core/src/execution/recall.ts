@@ -307,7 +307,7 @@ function memoryLine(r: Recollection, room: number, detailed: boolean, query: str
 }
 
 /** Historial acotado y de menor autoridad que las reglas aprobadas. */
-export function recallFor(items: Recollection[], query: string, agentId?: string, budget = 1800): string {
+export function recallFor<T extends Recollection>(items: T[], query: string, agentId?: string, budget = 1800, includedItem?: (item: T) => void): string {
   const normalized = normalMemoryText(query.slice(0, 5000));
   const keys = terms(normalized);
   const recent = /\b(recuerd\w*|anterior\w*|ultima\w*|ultimo\w*|preferencias|decisiones|continuamos)\b/.test(normalMemoryText(query));
@@ -337,6 +337,7 @@ export function recallFor(items: Recollection[], query: string, agentId?: string
     if (!line || included.has(line)) continue;
     out += line;
     included.add(line);
+    includedItem?.(r);
     if (included.size === 6) break;
   }
   return out === header ? '' : out;

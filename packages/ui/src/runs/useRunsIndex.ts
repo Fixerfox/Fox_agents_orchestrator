@@ -34,6 +34,7 @@ export function useRunsIndex(api: ProjectApi, main: RunSnapshot, projectKey: unk
   const [others, setOthers] = useState<InboxItem[]>([]);
   const [tick, setTick] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<unknown>();
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
@@ -45,14 +46,17 @@ export function useRunsIndex(api: ProjectApi, main: RunSnapshot, projectKey: unk
       setRuns(list);
       setQueue(q.ok ? q.value : []);
       setLoaded(true);
-      if (d.ok) setNames(Object.fromEntries(d.value.map((x) => [x.id, x.name])));
+      setNames(d.ok ? Object.fromEntries(d.value.map((x) => [x.id, x.name])) : {});
       const extra: InboxItem[] = [];
       for (const run of list) {
         if (run.status !== 'running' || run.runId === main.runId) continue;
         const q = await api.pendingQuestions(run.runId);
         if (q.ok) extra.push(...q.value.map((x) => ({ ...x, runId: run.runId })));
       }
-      if (alive) setOthers(extra);
+      if (alive) {
+        setOthers(extra);
+        setLoadedFor(projectKey);
+      }
     })();
     return () => {
       alive = false;
@@ -70,5 +74,7 @@ export function useRunsIndex(api: ProjectApi, main: RunSnapshot, projectKey: unk
     () => [...(main.runId && main.live.status === 'running' ? main.live.pending.map((p) => ({ ...p, runId: main.runId! })) : []), ...others],
     [main.runId, main.live.status, main.live.pending, others],
   );
-  return { runs, queue, diagramNames, pending, loaded, refresh };
+  // No mezclar trabajos ni preguntas de dos aperturas con el mismo nombre [R225.3].
+  return loadedFor === projectKey ? { runs, queue, diagramNames, pending, loaded, refresh }
+    : { runs: [], queue: [], diagramNames: {}, pending: [], loaded: false, refresh };
 }

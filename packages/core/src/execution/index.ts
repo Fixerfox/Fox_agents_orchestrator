@@ -7,6 +7,7 @@ export * from './review';
 export * from './transform';
 export * from './deliverable';
 export * from './replay';
+export * from './run-comparison';
 export * from './resume';
 export * from './sessions';
 export * from './git-guard';

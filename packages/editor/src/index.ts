@@ -14,6 +14,7 @@ export * from './log-view';
 export * from './usage';
 export * from './line-diff';
 export * from './runs-view';
+export * from './comparison-view';
 export * from './run-levels';
 export * from './jobs';
 export * from './assistant';

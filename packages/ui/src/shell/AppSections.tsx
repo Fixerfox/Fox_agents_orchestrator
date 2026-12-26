@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { projectPermission, type ProjectPermission } from '@orquestador/core';
 import { t } from '@orquestador/editor';
 import { AssistantPanel } from '../assistant';
@@ -60,6 +61,8 @@ function Designer({ app }: { app: AppModel }) {
 /** La pantalla de la sección abierta [R32.13]. */
 export function AppSections({ app }: { app: AppModel }) {
   const { api, section, setSection, snap, doc, designer, run, client, runsIndex, layout, goRuns, launcher } = app;
+  // Solo durante esta apertura, aunque dos proyectos compartan nombre [R225.3].
+  const [search, setSearch] = useState<{ project: AppModel['opened']; text: string }>();
   const openInDesigner = (id: string) => {
     setSection('diagrams');
     if (id !== snap.diagram.id) void doc.openDiagram(id);
@@ -74,6 +77,7 @@ export function AppSections({ app }: { app: AppModel }) {
           index={runsIndex}
           nav={app.runsNav}
           onNav={app.setRunsNav}
+          onJobs={() => setSection('jobs')}
           subOpen={layout.runsSub}
           onToggleSub={() => layout.setRunsSub((v) => !v)}
           onControlMain={(a) => void client.control(a)}
@@ -117,10 +121,11 @@ export function AppSections({ app }: { app: AppModel }) {
           index={runsIndex}
           version={doc.diagramList}
           onLaunch={(id) => void launcher.openLaunch(id)}
-          onHistory={(id) => goRuns({ section: 'history', diagramId: id })}
+          search={search && search.project === app.opened ? search.text : ''}
+          onSearch={(text) => setSearch({ project: app.opened, text })}
           onEdit={openInDesigner}
           onNew={app.goDiagrams}
-          onOpenRuns={(to) => goRuns({ section: to })}
+          onOpenRuns={goRuns}
         />
       )}
       {section === 'library' && (

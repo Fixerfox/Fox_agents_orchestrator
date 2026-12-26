@@ -30,7 +30,7 @@ it('[R219.1] preserva las rutas e incorpora las mejoras de experiencia publicada
     'diagnostico','revision','indice','traza','arquitectura','eventos','datos','integraciones','pruebas','experiencia'])
     expect(html).toContain('<article id="'+id+'"');
   expect(html).toContain('SPEC-219');
-  for(const n of [220,221,222,223]) {
+  for(let n=220;n<=230;n++) {
     expect(html).toContain('SPEC-'+n);
     expect(html).toContain('id="spec-'+n+'"');
     expect(html).toContain('id="ux-'+n+'"');
@@ -112,8 +112,9 @@ it('[R219.1] [R219.3] navega con teclado, filtra fichas y cambia el recorrido y 
     navigate('spec-217');
     expect(doc.activeElement).toBe(get('#spec-217 a'));
     expect(get('#spec-217').hidden).toBe(false);
-    expect(doc.querySelectorAll('#experiencia details strong')).toHaveLength(17);
-    for (const id of ['ux-220','ux-221','ux-222','ux-223']) {
+    expect(doc.querySelectorAll('#experiencia details strong').length).toBeGreaterThanOrEqual(45);
+    for (let n=220;n<=230;n++) {
+      const id = 'ux-'+n;
       navigate(id);
       expect(get('#experiencia').hidden).toBe(false);
       expect(get('#' + id).hasAttribute('open')).toBe(true);

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { questionNeedsModal, questionPreview, t, type StepFacts } from '@orquestador/editor';
 import { Markdown } from '../common';
 import { DelegateBar } from './DelegateBar';
@@ -68,6 +68,10 @@ function Answer({ item, onAnswer, multiline = false }: { item: Item; onAnswer: (
 export function QuestionCard({ item, from, agent, context, facts, onOpenFile, onAnswer, onDelegate, children, autoOpen = false }: { item: Item; from: string; agent?: string | undefined; context?: string; facts?: StepFacts | undefined; onOpenFile?: ((path: string) => void) | undefined; onAnswer: (text: string) => void; /** «Que decida un agente» [R106.1]. */ onDelegate?: ((cancel: boolean) => void) | undefined; children?: ReactNode; autoOpen?: boolean }) {
   const long = questionNeedsModal(item);
   const [open, setOpen] = useState(long && autoOpen);
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (autoOpen && !long) question.current?.focus();
+  }, [autoOpen, long]);
   const title = titleOf(item, from);
   const bar = (
     <>
@@ -119,7 +123,7 @@ export function QuestionCard({ item, from, agent, context, facts, onOpenFile, on
         {children}
       </div>
       {/* El texto lleva su propio scroll: una pregunta larga (un comando entero) no empuja fuera los botones ni la respuesta. */}
-      <div className="orq-inbox__text" tabIndex={0} aria-label={t('runs.inbox.text')}>
+      <div className="orq-inbox__text" ref={question} tabIndex={0} aria-label={t('runs.inbox.text')}>
         <Markdown text={item.text} />
       </div>
       <Answer item={item} onAnswer={onAnswer} />

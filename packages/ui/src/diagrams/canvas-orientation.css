@@ -1,0 +1,15 @@
+.orq-canvas .react-flow__minimap {
+  border: 1px solid var(--ctrl-border);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.orq-canvas .react-flow__controls button[aria-pressed] svg { fill: none; }
+.orq-canvas .react-flow__controls button[aria-pressed=true] {
+  color: var(--accent-text);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.orq-runcanvas .react-flow__controls { top: 0; bottom: auto; }
+.orq-runcanvas .orq-node.is-selected {
+  box-shadow: inset 4px 0 var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+}

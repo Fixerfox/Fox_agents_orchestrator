@@ -2,6 +2,9 @@ import { MAX_REVIEW_BODY, MAX_REVIEW_TITLE, checkProblems, deliverableProblems, 
 import type { CheckResult, DeliverableSpec, Diagram, ReviewDraft, ReviewInfo, ReviewProvider, GitAction, GitBranchInfo, GitChoice, GitCommit, GitFileChange, GitOrigin, GitStash, GitState, Id, MemoryEntry, MemoryKind, PendingQuestion, RuleStats, RunEvent, StepCheck, UnansweredPolicy } from '@orquestador/core';
 import { UNHANDLED, isObject, safeId, type RequestCheck } from './check';
 import { CHANNELS } from './contract';
+import type { RunComparison } from '@orquestador/core';
+import type { RunSummary } from './run-summary';
+export type { RunSummary } from './run-summary';
 import type { ApiResult } from './result';
 
 export interface StartRunRequest {
@@ -60,29 +63,6 @@ export interface InputProjectFile {
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_INPUT_FILES = 20;
 export type RunAction = 'pause' | 'resume' | 'cancel';
-export interface RunSummary {
-  runId: string;
-  diagramId: string;
-  startedAt: string;
-  finishedAt?: string;
-  status: 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
-  reason?: string;
-  usage: { inputTokens: number; outputTokens: number; costUsd: number; /** [R107.17] */ cachedTokens?: number };
-  eventCount: number;
-  order?: string;
-  /** Nombre del diagrama al ejecutarse (R35.16). */
-  diagramName?: string;
-  /** Ejecución que esta reanuda, y la que la reanudó [R41.2]. */
-  resumedFrom?: string;
-  resumedBy?: string;
-  /** Ejecución que esta corrige, y las que la corrigieron [R53.14]. */
-  correctedFrom?: string;
-  correctedBy?: string[];
-  /** Dada por buena tras fallar [R65.7]. */
-  accepted?: { by: 'user' | 'assistant'; reason: string; at: string; previousReason?: string };
-  /** Reintentos de la ejecución [R77.19]. */
-  retries?: number;
-}
 /** Id de una imagen de herramienta guardada [R100.7]. */
 const MEDIA_ID_RE = /^[a-z0-9]{6,40}$/;
 
@@ -226,6 +206,7 @@ export interface RunsApi {
   subscribeRun(req: { runId: string; fromSeq: number }): Promise<ApiResult<RunEvent[]>>;
   unsubscribeRun(runId: string): Promise<ApiResult<null>>;
   listRuns(): Promise<ApiResult<RunSummary[]>>;
+  compareRuns(req: { before: string; after: string }): Promise<ApiResult<RunComparison>>;
   pendingQuestions(runId: string): Promise<ApiResult<PendingQuestion[]>>;
   /** Diagrama tal como estaba al arrancar la ejecución; `null` si es anterior y no se guardó (R35.16). */
   runDiagram(runId: string): Promise<ApiResult<Diagram | null>>;
@@ -461,6 +442,12 @@ export function parseRunsRequest(channel: string, payload: unknown, { bad, exact
       if (!safeId(payload.runId)) throw bad('runId no válido');
       str(payload.questionId, 'questionId', 200, 1);
       if (payload.cancel !== undefined && typeof payload.cancel !== 'boolean') throw bad('cancel no válido');
+      return payload;
+    }
+    case CHANNELS.compareRuns: {
+      if (!isObject(payload)) throw bad('se esperaba un objeto');
+      exact(payload, ['before', 'after']);
+      if (!safeId(payload.before) || !safeId(payload.after) || payload.before === payload.after) throw bad('se esperaban dos ejecuciones distintas');
       return payload;
     }
     case CHANNELS.subscribeRun: {

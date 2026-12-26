@@ -16,6 +16,13 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [230](230-explorador-cambios.md) | Archivos y navegación por cambios | M25 | Implementada |
+| [229](229-navegacion-lienzo.md) | Minimapa y navegación por bloqueos | M25 | Implementada |
+| [228](228-explorador-memoria.md) | Explorador de memoria con procedencia y uso | M25 | Implementada |
+| [227](227-historial-conversaciones.md) | Historial de conversaciones por proyecto | M25 | Implementada |
+| [226](226-comparar-ejecuciones.md) | Comparar dos ejecuciones desde el historial | M25 | Implementada |
+| [225](225-intervenciones-trabajos.md) | De Trabajos a la intervención pendiente | M25 | Implementada |
+| [224](224-mapa-agentes.md) | Mapa de agentes y progreso del chat | M25 | Implementada |
 | [223](223-consumo-decisiones.md) | Consumo por decisión del chat | M24 | Implementada |
 | [222](222-validacion-diagrama.md) | Validación del diagrama con corrección directa | M24 | Implementada |
 | [221](221-borradores-chat.md) | Borradores por proyecto y conversación | M24 | Implementada |

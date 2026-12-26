@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { historyRows, type RunAction, t, type HistoryRow } from '@orquestador/editor';
 import type { InboxItem } from './useRunsIndex';
 import { type RunsSection, type RunsScreenProps, type RunsNav } from './runsTypes';
@@ -24,7 +24,18 @@ export function RunsScreen(p: RunsScreenProps) {
   const queue = p.index.queue ?? [];
   const counts: Record<RunsSection, number> = { live: active.length + queue.length, inbox: p.index.pending.length, history: rows.length };
   const unqueue = (id: string) => void p.api.unqueue(id).then(() => p.index.refresh());
-  const open = (runId: string) => p.onNav({ section: p.nav.section, runId });
+  const { jobs, diagramId } = p.nav;
+  const matches = (r: { diagramId: string }) => !diagramId || r.diagramId === diagramId;
+  const pendingRuns = new Set(p.index.pending.map((q) => q.runId));
+  const visibleRuns = jobs === 'queued' ? [] : jobs === 'running' ? active.filter((r) => matches(r) && !pendingRuns.has(r.runId)) : active;
+  const visibleQueue = jobs === 'running' ? [] : jobs === 'queued' ? queue.filter(matches) : queue;
+  const scope = new Set(active.filter(matches).map((r) => r.runId));
+  const questions = jobs === 'needs' ? p.index.pending.filter((q) => scope.has(q.runId)) : p.index.pending;
+  const scopeName = diagramId && (p.index.diagramNames[diagramId] ?? rows.find(matches)?.diagramName ?? queue.find(matches)?.diagramName ?? diagramId);
+  const open = (runId: string) => p.onNav({ ...p.nav, runId });
+  // Mantener el ámbito al volver desde el detalle. El menú lateral sigue abriendo la sección completa.
+  const returnToList = (next: RunsNav) => p.onNav(jobs && !next.runId && next.section === p.nav.section
+    ? { section: next.section, jobs, ...(diagramId ? { diagramId } : {}) } : next);
   const answer = (item: InboxItem, text: string) => {
     if (item.runId === p.main.runId) p.onAnswerMain(item.questionId, text);
     else void p.api.answerRun({ runId: item.runId, questionId: item.questionId, text }).then(() => p.index.refresh());
@@ -92,26 +103,30 @@ export function RunsScreen(p: RunsScreenProps) {
         </div>
       )}
       <div className="orq-runs2__main">
-        <Crumbs nav={p.nav} row={openRow} onNav={p.onNav} />
+        <Crumbs nav={p.nav} row={openRow} onNav={returnToList} onJobs={p.onJobs} scopeName={scopeName} clear={() => p.onNav({ section: p.nav.section })} />
         {p.nav.runId ? (
-          <RunDetail key={p.nav.runId} {...p} runId={p.nav.runId} row={openRow} now={now} control={control} answer={answer} delegate={delegate} />
+          <RunDetail key={p.nav.runId} {...p} onNav={returnToList} runId={p.nav.runId} row={openRow} now={now} control={control} answer={answer} delegate={delegate} />
         ) : p.nav.section === 'live' ? (
-          <LiveSection rows={active} queue={queue} onUnqueue={unqueue} main={p.main} labelOf={labelOf} control={control} open={open} />
+          <LiveSection rows={visibleRuns} queue={visibleQueue} filtered={jobs === 'running' || jobs === 'queued'} onUnqueue={unqueue} main={p.main} labelOf={labelOf} control={control} open={open} />
         ) : p.nav.section === 'inbox' ? (
-          <InboxSection items={p.index.pending} rows={rows} answer={answer} delegate={delegate} open={open} labelOf={labelOf} />
+          <InboxSection key={JSON.stringify([jobs,diagramId])} fromJobs={jobs === 'needs'} items={questions} rows={rows} answer={answer} delegate={delegate} open={open} labelOf={labelOf} />
         ) : (
-          <HistorySection rows={rows} filter={filter} setFilter={setFilter} names={p.index.diagramNames} open={open} />
+          <HistorySection rows={rows} filter={filter} setFilter={setFilter} names={p.index.diagramNames} open={open} comparison={{ api: p.api, runs: p.index.runs }} />
         )}
       </div>
     </section>
   );
 }
 
-function Crumbs({ nav, row, onNav }: { nav: RunsNav; row: HistoryRow | undefined; onNav: RunsScreenProps['onNav'] }) {
+function Crumbs({ nav, row, onNav, onJobs, scopeName, clear }: {
+  nav: RunsNav; row: HistoryRow | undefined; onNav: RunsScreenProps['onNav']; onJobs: RunsScreenProps['onJobs'];
+  scopeName: string | undefined; clear: () => void;
+}) {
   const section = crumbSection(nav, row);
   const sec = SECTIONS.find((s) => s.id === section)!;
   return (
     <nav className="orq-runs2__crumbs" aria-label={t('runs.crumbs')}>
+      {nav.jobs && onJobs && <><button type="button" onClick={onJobs}>{t('jobs.back')}</button><span aria-hidden="true">/</span></>}
       <button type="button" onClick={() => onNav({ section: 'history' })}>
         {t('runs.title')}
       </button>
@@ -119,6 +134,12 @@ function Crumbs({ nav, row, onNav }: { nav: RunsNav; row: HistoryRow | undefined
       <button type="button" aria-current={nav.runId ? undefined : 'page'} onClick={() => onNav({ section })}>
         {t(sec.label)}
       </button>
+      {nav.jobs && nav.jobs !== 'history' && (scopeName || nav.jobs !== 'needs') && !nav.runId && (
+        <button type="button" className="orq-jobs-scope" onClick={clear}>
+          {t(`jobs.banner.${nav.jobs}`)}{scopeName && ' · ' + scopeName}
+          <X size={14} aria-hidden="true" /><span>{t('jobs.clearFilter')}</span>
+        </button>
+      )}
       {nav.runId && (
         <>
           <span aria-hidden="true">/</span>

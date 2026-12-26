@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest';
 import { chatRecollections, recallFor, runRecollections, type Recollection, type RunEvent, type TeamChat } from '../src';
 
+it('[R228.3] acredita únicamente las líneas vigentes incluidas en la consulta dentro del presupuesto', () => {
+  const active = { source: 'hilo', kind: 'preference' as const, text: 'Prefiero el formato PDF', id: 'm1' };
+  const rows = [active, { ...active, id: 'm2' }, { ...active, id: 'm3', stale: true, text: 'Formato ZIP' },
+    { ...active, id: 'm4', supersededBy: 'm1', text: 'Formato JPG' }, { ...active, id: 'm5', agentId: 'privado' }];
+  const ids: string[] = [];
+  expect(recallFor(rows, 'Formato', undefined, 60, i => ids.push(i.id))).toBe('');
+  expect(ids).toEqual([]);
+  const text = recallFor(rows, 'Formato', undefined, 1800, i => ids.push(i.id));
+  expect(text).toContain(active.text);
+  expect(text).toBe(recallFor(rows, 'Formato'));
+  expect(ids).toEqual(['m1']);
+});
+
 it('[R131.1] toma preferencias y decisiones del encargo actual y separa el cierre de la conversación', () => {
   const goal = 'Prefiero los tonos cálidos. Usaremos atlas de texturas. Solo esta vez usa rojo.';
   const chat = { status: 'completed', goal, id: 'chat-1', messages: [

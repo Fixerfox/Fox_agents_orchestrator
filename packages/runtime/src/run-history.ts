@@ -1,5 +1,6 @@
 import type { DeliverableSpec, Diagram, LibraryReader, Payload, RescuedSpace, RunAcceptance, RunEvent, RunMeta, RunRepository } from '@orquestador/core';
 import { RunError } from './errors';
+import { compareRunSamples, type RunSample } from '@orquestador/core';
 import type { LiveRuns } from './run-types';
 
 /** Largo máximo del motivo de «Dar por bueno» [R65.6]. */
@@ -36,6 +37,23 @@ export class RunHistory {
   /** Copias de los subdiagramas que usó [R104.2]. */
   runDiagrams(runId: string): Promise<Diagram[]> {
     return this.runs.readSubdiagrams(runId);
+  }
+
+  /** [R226.5] Lectura sin suscripción. Una copia antigua ausente no invalida el resto del registro. */
+  async compareRuns(before: string, after: string) {
+    if (before === after || !this.isFinished(before) || !this.isFinished(after)) {
+      throw new RunError('bad-request', 'Selecciona dos ejecuciones distintas que ya hayan terminado.');
+    }
+    const sample = async (id: string): Promise<RunSample> => {
+      const [events, diagram, copies] = await Promise.all([
+        this.runs.readEvents(id).catch(() => null),
+        this.runDiagram(id).catch(() => null),
+        this.runDiagrams(id).catch(() => null),
+      ]);
+      return { events, diagram, copies };
+    };
+    const [a,b] = await Promise.all([sample(before),sample(after)]);
+    return compareRunSamples(a,b);
   }
 
   isFinished(runId: string): boolean {
