@@ -43,7 +43,7 @@ async function chatRun(call,goal,skills) {
     }
   }
   assert.equal(totals(chat.usage).gross,chat.tokens);
-  return {text:chat.messages.at(-1)?.text??'',ms,...stopInfo(state,chat),calls,decisions,trace,rounds:chat.rounds.length,usage:chat.usage};
+  return {text:chat.messages.at(-1)?.text??'',ms,...stopInfo(state,chat),calls,decisions,trace,coordination:chat.coordination,rounds:chat.rounds.length,usage:chat.usage};
 }
 
 const filename = (dir,variant,mode) => join(dir,'distributed-'+variant+'-'+mode+'.json');
@@ -73,6 +73,18 @@ export function verify(rows) {
       assert.ok(row.calls===1 && !row.rounds && !row.decisions);
     } else {
       assert.ok(row.usage.planner && !row.usage.solo && Array.isArray(row.trace));
+      if (row.coordination) {
+        const {turns,decisions,resumed} = row.coordination;
+        assert.equal(decisions,row.decisions);
+        assert.equal(turns.length,decisions);
+        assert.equal(turns.filter(t=>t.resumed).length,resumed);
+        for (const t of turns) {
+          assert.ok([t.promptChars,t.systemChars,t.ms,t.inputTokens,t.cachedTokens,t.outputTokens].every(n=>Number.isSafeInteger(n) && n>=0));
+          assert.ok(t.cachedTokens<=t.inputTokens && typeof t.resumed==='boolean');
+        }
+        for(const k of ['inputTokens','cachedTokens','outputTokens'])
+          assert.equal(turns.reduce((sum,t)=>sum+t[k],0),row.usage.planner[k]);
+      }
     }
     const {fields,perfect,format,clean} = row.grade;
     assert.ok(Array.isArray(fields) && fields.length===new Set(fields).size);

@@ -43,7 +43,7 @@ interface TeamPorts {
   agents(): Promise<TeamAgent[]>;
   lookup?(goal: string): Promise<string | undefined>;
   context(query: string): Promise<string>;
-  decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; resumed?: boolean; tokens: number; usage?: TransformUsage }>;
+  decide(input: string, signal: AbortSignal): Promise<{ proposal: unknown; requestSize?: { systemChars: number; promptChars: number; ms: number }; resumed?: boolean; tokens: number; usage?: TransformUsage }>;
 }
 
 function account(chat: TeamChat, role: keyof NonNullable<TeamChat['usage']>, usage: TransformUsage) {
@@ -258,8 +258,14 @@ export class TeamSession {
     const stats = chat.coordination ??= { decisions: 0, resumed: 0 };
     stats.decisions++;
     if (response.resumed) stats.resumed++;
-    if (response.usage) account(chat, 'planner', response.usage);
-    else chat.tokens += response.tokens;
+    if (response.usage) {
+      account(chat, 'planner', response.usage);
+      if (response.requestSize) {
+        const { inputTokens, cachedTokens = 0, outputTokens } = response.usage;
+        const { systemChars, promptChars, ms } = response.requestSize;
+        (stats.turns ??= []).push({ inputTokens, cachedTokens, outputTokens, systemChars, promptChars, ms, resumed: !!response.resumed });
+      }
+    } else chat.tokens += response.tokens;
     // Se contabiliza la consulta, pero una indicación posterior invalida incluso una respuesta final.
     if (revision !== chat.messages.length) return this.plan();
     const proposal = response.proposal as Record<string,unknown> | undefined;

@@ -88,14 +88,12 @@ export interface TeamRound {
   records: WorkRecord[];
 }
 /** La lectura de caché es una parte de la entrada, nunca un sumando adicional. */
-type TeamUsage = Partial<Record<'planner' | 'agents' | 'supervisor' | 'other', {
-  inputTokens: number;
-  cachedTokens: number;
-  outputTokens: number;
-}>>;
+type TokenCounts = { inputTokens: number; cachedTokens: number; outputTokens: number };
+type TeamUsage = Partial<Record<'planner' | 'agents' | 'supervisor' | 'other', TokenCounts>>;
+type DecisionUsage = TokenCounts & { resumed: boolean; ms: number; systemChars: number; promptChars: number };
 
 export interface TeamChat {
-  coordination?: { decisions: number; resumed: number };
+  coordination?: { decisions: number; resumed: number; turns?: DecisionUsage[] };
   contexts?: [string, string][];
   schemaVersion: 1;
   id: string;

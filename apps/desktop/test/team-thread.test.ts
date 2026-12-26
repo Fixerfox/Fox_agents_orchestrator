@@ -74,3 +74,15 @@ it('[R187.2] no reanuda el hilo ante una incidencia de la entrega pendiente', as
   await run({ ...next, verifications: [{ verification: { by: 'planner', status: 'unverified' }, state: { blockers: [['t1','Error']] } }] });
   expect(calls[1]!.options.resume).toBeUndefined();
 });
+
+it('[R216.1] mide las longitudes enviadas y la solicitud completa al perder el hilo', async () => {
+  for (const missing of [false,true]) {
+    const {calls,run}=fixture(missing);
+    const first = await run(base);
+    expect(first.requestSize).toEqual({systemChars:6,promptChars:JSON.stringify(base).length,ms:first.ms});
+    const reply = await run(next);
+    const actual = calls.at(-1)!;
+    expect(reply.requestSize).toEqual({systemChars:String(actual.options.systemPrompt).length,promptChars:String(actual.prompt).length,ms:reply.ms});
+    expect(reply.requestSize.promptChars===JSON.stringify(next).length).toBe(missing);
+  }
+});

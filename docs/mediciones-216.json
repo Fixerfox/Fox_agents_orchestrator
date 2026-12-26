@@ -1,0 +1,729 @@
+{
+  "minimal": {
+    "model": "gpt-6.3-astra",
+    "ms": 4606,
+    "inputTokens": 4945,
+    "cachedTokens": 3840,
+    "outputTokens": 5
+  },
+  "control": {
+    "variant": 1,
+    "mode": "split",
+    "model": "gpt-6.3-astra",
+    "goalHash": "cc10735ff98f160a1c0648ad0fb4a67416ead46fab83926c0eecd16ad423f5e2",
+    "sourceHash": "0eef5f22908219156474f7951a20de84497de161a0144ccb599dd86f850328ed",
+    "ms": 21028,
+    "status": "completed",
+    "pending": [],
+    "anticipated": 0,
+    "contractErrors": [],
+    "calls": 4,
+    "decisions": 2,
+    "trace": [
+      {
+        "round": 1,
+        "id": "t1",
+        "agent": "planta",
+        "skill": "rendimiento",
+        "dependencies": [],
+        "requiredInline": true,
+        "otherSkills": [],
+        "requestRefs": [],
+        "recordRefs": [
+          "rendimiento"
+        ],
+        "structuredRefs": [
+          "rendimiento"
+        ],
+        "markerInRecord": false,
+        "attempts": 1,
+        "tools": 0
+      },
+      {
+        "round": 1,
+        "id": "t2",
+        "agent": "tarifas",
+        "skill": "compras",
+        "dependencies": [],
+        "requiredInline": true,
+        "otherSkills": [],
+        "requestRefs": [],
+        "recordRefs": [
+          "compras"
+        ],
+        "structuredRefs": [
+          "compras"
+        ],
+        "markerInRecord": false,
+        "attempts": 1,
+        "tools": 0
+      }
+    ],
+    "coordination": {
+      "decisions": 2,
+      "resumed": 1,
+      "turns": [
+        {
+          "inputTokens": 7335,
+          "cachedTokens": 3840,
+          "outputTokens": 488,
+          "systemChars": 9491,
+          "promptChars": 1783,
+          "ms": 10755,
+          "resumed": false
+        },
+        {
+          "inputTokens": 8549,
+          "cachedTokens": 7332,
+          "outputTokens": 92,
+          "systemChars": 206,
+          "promptChars": 2367,
+          "ms": 4489,
+          "resumed": true
+        }
+      ]
+    },
+    "rounds": 1,
+    "usage": {
+      "planner": {
+        "inputTokens": 15884,
+        "cachedTokens": 11172,
+        "outputTokens": 580
+      },
+      "agents": {
+        "inputTokens": 13043,
+        "cachedTokens": 3840,
+        "outputTokens": 231
+      }
+    },
+    "input": 28927,
+    "cache": 15012,
+    "output": 811,
+    "gross": 29738,
+    "net": 14726,
+    "grade": {
+      "format": true,
+      "clean": true,
+      "fields": [
+        "lots",
+        "units",
+        "spare",
+        "cents",
+        "stockRef",
+        "priceRef"
+      ],
+      "perfect": true
+    }
+  },
+  "rows": [
+    {
+      "variant": 1,
+      "mode": "solo",
+      "model": "gpt-6.3-astra",
+      "goalHash": "cc10735ff98f160a1c0648ad0fb4a67416ead46fab83926c0eecd16ad423f5e2",
+      "sourceHash": "0eef5f22908219156474f7951a20de84497de161a0144ccb599dd86f850328ed",
+      "ms": 5251,
+      "status": "completed",
+      "calls": 1,
+      "rounds": 0,
+      "agents": [],
+      "decisions": 0,
+      "usage": {
+        "solo": {
+          "inputTokens": 5402,
+          "outputTokens": 88,
+          "cachedTokens": 3840
+        }
+      },
+      "input": 5402,
+      "cache": 3840,
+      "output": 88,
+      "gross": 5490,
+      "net": 1650,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 1,
+      "mode": "shared",
+      "model": "gpt-6.3-astra",
+      "goalHash": "cc10735ff98f160a1c0648ad0fb4a67416ead46fab83926c0eecd16ad423f5e2",
+      "sourceHash": "0eef5f22908219156474f7951a20de84497de161a0144ccb599dd86f850328ed",
+      "ms": 6132,
+      "status": "completed",
+      "pending": [],
+      "anticipated": 0,
+      "contractErrors": [],
+      "calls": 1,
+      "decisions": 1,
+      "trace": [],
+      "coordination": {
+        "decisions": 1,
+        "resumed": 0,
+        "turns": [
+          {
+            "inputTokens": 6342,
+            "cachedTokens": 3840,
+            "outputTokens": 116,
+            "systemChars": 3211,
+            "promptChars": 2690,
+            "ms": 5608,
+            "resumed": false
+          }
+        ]
+      },
+      "rounds": 0,
+      "usage": {
+        "planner": {
+          "inputTokens": 6342,
+          "cachedTokens": 3840,
+          "outputTokens": 116
+        }
+      },
+      "input": 6342,
+      "cache": 3840,
+      "output": 116,
+      "gross": 6458,
+      "net": 2618,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 1,
+      "mode": "split",
+      "model": "gpt-6.3-astra",
+      "goalHash": "cc10735ff98f160a1c0648ad0fb4a67416ead46fab83926c0eecd16ad423f5e2",
+      "sourceHash": "0eef5f22908219156474f7951a20de84497de161a0144ccb599dd86f850328ed",
+      "ms": 20531,
+      "status": "completed",
+      "pending": [],
+      "anticipated": 0,
+      "contractErrors": [],
+      "calls": 4,
+      "decisions": 2,
+      "trace": [
+        {
+          "round": 1,
+          "id": "t1",
+          "agent": "planta",
+          "skill": "rendimiento",
+          "dependencies": [],
+          "requiredInline": true,
+          "otherSkills": [],
+          "requestRefs": [],
+          "recordRefs": [
+            "rendimiento"
+          ],
+          "structuredRefs": [
+            "rendimiento"
+          ],
+          "markerInRecord": false,
+          "attempts": 1,
+          "tools": 0
+        },
+        {
+          "round": 1,
+          "id": "t2",
+          "agent": "tarifas",
+          "skill": "compras",
+          "dependencies": [],
+          "requiredInline": true,
+          "otherSkills": [],
+          "requestRefs": [],
+          "recordRefs": [
+            "compras"
+          ],
+          "structuredRefs": [
+            "compras"
+          ],
+          "markerInRecord": false,
+          "attempts": 1,
+          "tools": 0
+        }
+      ],
+      "coordination": {
+        "decisions": 2,
+        "resumed": 1,
+        "turns": [
+          {
+            "inputTokens": 6064,
+            "cachedTokens": 3840,
+            "outputTokens": 375,
+            "systemChars": 3211,
+            "promptChars": 1783,
+            "ms": 9337,
+            "resumed": false
+          },
+          {
+            "inputTokens": 7172,
+            "cachedTokens": 6061,
+            "outputTokens": 103,
+            "systemChars": 206,
+            "promptChars": 2378,
+            "ms": 5249,
+            "resumed": true
+          }
+        ]
+      },
+      "rounds": 1,
+      "usage": {
+        "planner": {
+          "inputTokens": 13236,
+          "cachedTokens": 9901,
+          "outputTokens": 478
+        },
+        "agents": {
+          "inputTokens": 12927,
+          "cachedTokens": 0,
+          "outputTokens": 223
+        }
+      },
+      "input": 26163,
+      "cache": 9901,
+      "output": 701,
+      "gross": 26864,
+      "net": 16963,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 2,
+      "mode": "shared",
+      "model": "gpt-6.3-astra",
+      "goalHash": "682617097aa30bffff4dbd1793580f99b719be949b198413a2d639912e322264",
+      "sourceHash": "83ada464901317a379bbd04993f230f3b8bb64d54b6aa61b51d79a61333f1504",
+      "ms": 5605,
+      "status": "completed",
+      "pending": [],
+      "anticipated": 0,
+      "contractErrors": [],
+      "calls": 1,
+      "decisions": 1,
+      "trace": [],
+      "coordination": {
+        "decisions": 1,
+        "resumed": 0,
+        "turns": [
+          {
+            "inputTokens": 6340,
+            "cachedTokens": 3840,
+            "outputTokens": 110,
+            "systemChars": 3211,
+            "promptChars": 2691,
+            "ms": 5388,
+            "resumed": false
+          }
+        ]
+      },
+      "rounds": 0,
+      "usage": {
+        "planner": {
+          "inputTokens": 6340,
+          "cachedTokens": 3840,
+          "outputTokens": 110
+        }
+      },
+      "input": 6340,
+      "cache": 3840,
+      "output": 110,
+      "gross": 6450,
+      "net": 2610,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 2,
+      "mode": "split",
+      "model": "gpt-6.3-astra",
+      "goalHash": "682617097aa30bffff4dbd1793580f99b719be949b198413a2d639912e322264",
+      "sourceHash": "83ada464901317a379bbd04993f230f3b8bb64d54b6aa61b51d79a61333f1504",
+      "ms": 19885,
+      "status": "completed",
+      "pending": [],
+      "anticipated": 0,
+      "contractErrors": [],
+      "calls": 4,
+      "decisions": 2,
+      "trace": [
+        {
+          "round": 1,
+          "id": "t1",
+          "agent": "planta",
+          "skill": "rendimiento",
+          "dependencies": [],
+          "requiredInline": true,
+          "otherSkills": [],
+          "requestRefs": [],
+          "recordRefs": [
+            "rendimiento"
+          ],
+          "structuredRefs": [
+            "rendimiento"
+          ],
+          "markerInRecord": false,
+          "attempts": 1,
+          "tools": 0
+        },
+        {
+          "round": 1,
+          "id": "t2",
+          "agent": "tarifas",
+          "skill": "compras",
+          "dependencies": [],
+          "requiredInline": true,
+          "otherSkills": [],
+          "requestRefs": [],
+          "recordRefs": [
+            "compras"
+          ],
+          "structuredRefs": [
+            "compras"
+          ],
+          "markerInRecord": false,
+          "attempts": 1,
+          "tools": 0
+        }
+      ],
+      "coordination": {
+        "decisions": 2,
+        "resumed": 1,
+        "turns": [
+          {
+            "inputTokens": 6064,
+            "cachedTokens": 0,
+            "outputTokens": 335,
+            "systemChars": 3211,
+            "promptChars": 1783,
+            "ms": 8244,
+            "resumed": false
+          },
+          {
+            "inputTokens": 7094,
+            "cachedTokens": 6061,
+            "outputTokens": 98,
+            "systemChars": 206,
+            "promptChars": 2173,
+            "ms": 5333,
+            "resumed": true
+          }
+        ]
+      },
+      "rounds": 1,
+      "usage": {
+        "planner": {
+          "inputTokens": 13158,
+          "cachedTokens": 6061,
+          "outputTokens": 433
+        },
+        "agents": {
+          "inputTokens": 12916,
+          "cachedTokens": 7680,
+          "outputTokens": 243
+        }
+      },
+      "input": 26074,
+      "cache": 13741,
+      "output": 676,
+      "gross": 26750,
+      "net": 13009,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 2,
+      "mode": "solo",
+      "model": "gpt-6.3-astra",
+      "goalHash": "682617097aa30bffff4dbd1793580f99b719be949b198413a2d639912e322264",
+      "sourceHash": "83ada464901317a379bbd04993f230f3b8bb64d54b6aa61b51d79a61333f1504",
+      "ms": 5033,
+      "status": "completed",
+      "calls": 1,
+      "rounds": 0,
+      "agents": [],
+      "decisions": 0,
+      "usage": {
+        "solo": {
+          "inputTokens": 5400,
+          "outputTokens": 74,
+          "cachedTokens": 3840
+        }
+      },
+      "input": 5400,
+      "cache": 3840,
+      "output": 74,
+      "gross": 5474,
+      "net": 1634,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 3,
+      "mode": "split",
+      "model": "gpt-6.3-astra",
+      "goalHash": "f3a5e75f053579265b5ad651079e0b10a66dc735f790af775ee623a71851a5aa",
+      "sourceHash": "13672d5baa69b9ca1821c72dc344a8a69c97d97a42a7c696a7fe72acefb5adc9",
+      "ms": 22059,
+      "status": "completed",
+      "pending": [],
+      "anticipated": 0,
+      "contractErrors": [],
+      "calls": 4,
+      "decisions": 2,
+      "trace": [
+        {
+          "round": 1,
+          "id": "t1",
+          "agent": "planta",
+          "skill": "rendimiento",
+          "dependencies": [],
+          "requiredInline": true,
+          "otherSkills": [],
+          "requestRefs": [],
+          "recordRefs": [
+            "rendimiento"
+          ],
+          "structuredRefs": [
+            "rendimiento"
+          ],
+          "markerInRecord": false,
+          "attempts": 1,
+          "tools": 0
+        },
+        {
+          "round": 1,
+          "id": "t2",
+          "agent": "tarifas",
+          "skill": "compras",
+          "dependencies": [],
+          "requiredInline": true,
+          "otherSkills": [],
+          "requestRefs": [],
+          "recordRefs": [
+            "compras"
+          ],
+          "structuredRefs": [
+            "compras"
+          ],
+          "markerInRecord": false,
+          "attempts": 1,
+          "tools": 0
+        }
+      ],
+      "coordination": {
+        "decisions": 2,
+        "resumed": 1,
+        "turns": [
+          {
+            "inputTokens": 6064,
+            "cachedTokens": 0,
+            "outputTokens": 341,
+            "systemChars": 3211,
+            "promptChars": 1783,
+            "ms": 8887,
+            "resumed": false
+          },
+          {
+            "inputTokens": 7145,
+            "cachedTokens": 6061,
+            "outputTokens": 109,
+            "systemChars": 206,
+            "promptChars": 2411,
+            "ms": 5715,
+            "resumed": true
+          }
+        ]
+      },
+      "rounds": 1,
+      "usage": {
+        "planner": {
+          "inputTokens": 13209,
+          "cachedTokens": 6061,
+          "outputTokens": 450
+        },
+        "agents": {
+          "inputTokens": 12956,
+          "cachedTokens": 3840,
+          "outputTokens": 234
+        }
+      },
+      "input": 26165,
+      "cache": 9901,
+      "output": 684,
+      "gross": 26849,
+      "net": 16948,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 3,
+      "mode": "solo",
+      "model": "gpt-6.3-astra",
+      "goalHash": "f3a5e75f053579265b5ad651079e0b10a66dc735f790af775ee623a71851a5aa",
+      "sourceHash": "13672d5baa69b9ca1821c72dc344a8a69c97d97a42a7c696a7fe72acefb5adc9",
+      "ms": 4970,
+      "status": "completed",
+      "calls": 1,
+      "rounds": 0,
+      "agents": [],
+      "decisions": 0,
+      "usage": {
+        "solo": {
+          "inputTokens": 5404,
+          "outputTokens": 73,
+          "cachedTokens": 3840
+        }
+      },
+      "input": 5404,
+      "cache": 3840,
+      "output": 73,
+      "gross": 5477,
+      "net": 1637,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    },
+    {
+      "variant": 3,
+      "mode": "shared",
+      "model": "gpt-6.3-astra",
+      "goalHash": "f3a5e75f053579265b5ad651079e0b10a66dc735f790af775ee623a71851a5aa",
+      "sourceHash": "13672d5baa69b9ca1821c72dc344a8a69c97d97a42a7c696a7fe72acefb5adc9",
+      "ms": 5606,
+      "status": "completed",
+      "pending": [],
+      "anticipated": 0,
+      "contractErrors": [],
+      "calls": 1,
+      "decisions": 1,
+      "trace": [],
+      "coordination": {
+        "decisions": 1,
+        "resumed": 0,
+        "turns": [
+          {
+            "inputTokens": 6344,
+            "cachedTokens": 3840,
+            "outputTokens": 111,
+            "systemChars": 3211,
+            "promptChars": 2691,
+            "ms": 5335,
+            "resumed": false
+          }
+        ]
+      },
+      "rounds": 0,
+      "usage": {
+        "planner": {
+          "inputTokens": 6344,
+          "cachedTokens": 3840,
+          "outputTokens": 111
+        }
+      },
+      "input": 6344,
+      "cache": 3840,
+      "output": 111,
+      "gross": 6455,
+      "net": 2615,
+      "grade": {
+        "format": true,
+        "clean": true,
+        "fields": [
+          "lots",
+          "units",
+          "spare",
+          "cents",
+          "stockRef",
+          "priceRef"
+        ],
+        "perfect": true
+      }
+    }
+  ]
+}

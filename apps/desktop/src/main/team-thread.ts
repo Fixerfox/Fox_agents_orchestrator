@@ -2,33 +2,38 @@ import { createHash } from 'node:crypto';
 import type { TransformUsage } from '@orquestador/core';
 import { askOnce } from '@orquestador/claude';
 
+async function measured(args: Parameters<typeof askOnce>[0]) {
+  const reply = await askOnce(args);
+  return { ...reply, requestSize: { systemChars: args.system.length, promptChars: args.prompt.length, ms: reply.ms } };
+}
+
 /** Una instancia por encargo. Nunca serializar el identificador en el chat. */
 export function plannerThread() {
   let initial: { id: string; signature: string; previous: TransformUsage; tasks?: unknown[]; checks?: unknown[] } | undefined;
-  return async (args: Parameters<typeof askOnce>[0]): Promise<Awaited<ReturnType<typeof askOnce>> & { resumed?: boolean }> => {
+  return async (args: Parameters<typeof askOnce>[0]): Promise<Awaited<ReturnType<typeof measured>> & { resumed?: boolean }> => {
     const saved = initial;
     initial = undefined;
-    if (args.settings.engine !== 'codex') return askOnce(args);
+    if (args.settings.engine !== 'codex') return measured(args);
     const { goal, agents, limits, context, previousTasks, ...state } = JSON.parse(args.prompt);
     if (!agents.length || previousTasks.length || state.repair || state.recovery || state.checkpoint ||
         state.unavailableModels || state.messages.filter((m: { by: string }) => m.by === 'user').length !== 1 ||
-        state.messages[0]?.text !== '[goal]') return askOnce(args);
+        state.messages[0]?.text !== '[goal]') return measured(args);
     const signature = createHash('sha256').update(JSON.stringify([
       args.cwd, args.settings, args.apiKey, args.system, goal, agents, limits, context,
     ])).digest('hex');
     if (!state.tasks.length && state.messages.length === 1) {
-      return askOnce({ ...args, session: { opened: (id, previous) => { initial = { id, signature, previous }; } } });
+      return measured({ ...args, session: { opened: (id, previous) => { initial = { id, signature, previous }; } } });
     }
     if (saved?.tasks && (state.tasks.length <= saved.tasks.length || state.verifications.length <= saved.checks!.length ||
         JSON.stringify(state.tasks.slice(0, saved.tasks.length)) !== JSON.stringify(saved.tasks) ||
-        JSON.stringify(state.verifications.slice(0, saved.checks!.length)) !== JSON.stringify(saved.checks))) return askOnce(args);
+        JSON.stringify(state.verifications.slice(0, saved.checks!.length)) !== JSON.stringify(saved.checks))) return measured(args);
     if (!saved || !state.verifications.length || saved.signature !== signature || !state.tasks.length ||
         state.verifications.some((v: { state?: { blockers?: unknown[] }; verification?: { by?: string; status: string } }) =>
           v.state?.blockers?.length || v.verification?.status !== 'met' &&
-          !(v.verification?.by === 'planner' && v.verification.status === 'unverified'))) return askOnce(args);
+          !(v.verification?.by === 'planner' && v.verification.status === 'unverified'))) return measured(args);
     try {
       let resumed = false;
-      const reply = await askOnce({ ...args, session: { resume: saved.id, previous: saved.previous, opened: (id, previous) => {
+      const reply = await measured({ ...args, session: { resume: saved.id, previous: saved.previous, opened: (id, previous) => {
         resumed = id === saved.id;
         if (resumed && !saved.tasks) initial = { id, signature, previous, tasks: state.tasks, checks: state.verifications };
       } },
@@ -39,7 +44,7 @@ export function plannerThread() {
       // Recuperar solo un hilo inexistente. No duplicar consultas por cuotas, cancelación o errores de red.
       if (args.signal?.aborted || !(error instanceof Error) ||
           !/(?:thread|session|rollout).{0,90}(?:not found|does not exist|missing)|no rollout found/i.test(error.message)) throw error;
-      return askOnce(args);
+      return measured(args);
     }
   };
 }

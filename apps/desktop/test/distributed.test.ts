@@ -40,7 +40,7 @@ it('[R215.3] separa entrega de skill, referencia estructurada y consulta externa
   expect(traceTask(task,round,[...events,{type:'tool.called',nodeId:'t1'}],skills)).toMatchObject({tools:1});
 });
 
-it('[R215.4] rechaza series incompletas, modelo o fuente distintos y caché contada dos veces',()=>{
+it('[R216.3] [R215.4] rechaza series incompletas, modelo o fuente distintos y caché contada dos veces',()=>{
   const rows = series.map(({variant,mode}:{variant:number;mode:string})=>{
     const {goalHash,sourceHash}=scenario(variant);
     return {variant,mode,model:'gpt-6.3-astra',goalHash,sourceHash,ms:1,calls:1,rounds:0,decisions:mode==='solo'?0:1,trace:[],
@@ -49,6 +49,12 @@ it('[R215.4] rechaza series incompletas, modelo o fuente distintos y caché cont
       input:10,cache:8,output:1,gross:11,net:3};
   });
   expect(verify(rows)).toHaveLength(9);
+  const turn={promptChars:4,systemChars:6,ms:1,inputTokens:10,cachedTokens:8,outputTokens:1,resumed:false};
+  const measured=(changes={})=>verify(rows.map((row:{mode:string})=>row.mode==='solo'?row:
+    {...row,coordination:{decisions:1,resumed:0,turns:[{...turn,...changes}]}}));
+  expect(measured()).toHaveLength(9);
+  for(const changes of [{inputTokens:9},{cachedTokens:9},{outputTokens:2},{resumed:true}])
+    expect(()=>measured(changes)).toThrow();
   expect(()=>verify(rows.slice(1))).toThrow();
   for(const edit of [{model:'otro'},{sourceHash:'otro'},{net:11},{gross:19},{mode:'shared'},{status:'question'},{calls:0},{grade:{perfect:true}}])
     expect(()=>verify([{...rows[0],...edit},...rows.slice(1)])).toThrow();

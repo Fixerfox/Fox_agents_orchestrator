@@ -167,7 +167,7 @@ it('[R197.1] conserva muestras fallidas, calcula medianas y evita dividir por ce
   expect(failure.runs[0]).toMatchObject({ ok: false, browser: true, detail: 'Aviso' });
 });
 
-it('[R209.1] [R211.1] [R213.1] limita el protocolo breve a lectura sin recursos especiales', async () => {
+it('[R209.1] [R211.1] [R213.1] distingue el protocolo breve de los perfiles con capacidades', async () => {
   const { teamInstructions } = await import('../src/main/team-capabilities');
   const agent = {engine:'codex',permission:'readonly',skills:[]};
   const prompt = (extra = {}) => teamInstructions('codex',JSON.stringify({agents:[{...agent,...extra}],previousTasks:[],tasks:[]}));
@@ -177,6 +177,25 @@ it('[R209.1] [R211.1] [R213.1] limita el protocolo breve a lectura sin recursos 
   expect(prompt()).toContain('reviewOf');
   expect(prompt()).toContain('exhaustive');
   expect(prompt({mcp:['inventario']})).toBe(full);
-  expect(prompt({skills:['guía']})).toBe(full);
+  expect(prompt({skills:['guía']})).not.toBe(prompt());
   expect(prompt({permission:'auto'})).toBe(full);
+});
+
+it('[R216.2] el catálogo con skills conserva el protocolo de lectura en apertura y avance válidos', async () => {
+  const { teamInstructions } = await import('../src/main/team-capabilities');
+  const agent = {engine:'codex',permission:'readonly',skills:['guía']};
+  const turn = {agents:[agent,{...agent,skills:[]}],previousTasks:[],tasks:[]};
+  const prompt = (extra = {}) => teamInstructions('codex',JSON.stringify({...turn,...extra}));
+  const full = teamInstructions('codex');
+  const brief = prompt();
+  expect(brief.length).toBeLessThan(full.length / 2);
+  expect(brief).toBe(prompt({tasks:[{id:'t1'}],reviewOptions:[{taskId:'t1'}]}));
+  for (const word of ['Sin shell','directamente','requiredSkill','reviewOf','unlessChecks','exhaustive',
+    'repeatReason','resolution','privateMatch','outputTypes','after','inputs','riesgo','inspect','continueOf'])
+    expect(brief).toContain(word);
+  for (const extra of [{previousTasks:[{}]},{recovery:{}},{checkpoint:{}},{unavailableModels:['x']}])
+    expect(prompt(extra)).toBe(full);
+  for(const other of [{engine:'claude'},{permission:'auto'},{servers:[{}]},{mcp:['datos']}])
+    expect(prompt({agents:[agent,{...agent,...other}]})).toBe(full);
+  expect(teamInstructions('claude',JSON.stringify(turn))).toBe(teamInstructions('claude'));
 });

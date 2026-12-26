@@ -671,3 +671,18 @@ it.each(['optional','requested','skill'])('[R214.3] [R214.2] el coordinador cons
   if (mode === 'optional') expect(JSON.parse(inputs[1]!).reviewOptions[0].extra[0].skill).toBe('units');
   else expect(session.chat.rounds[1]?.anticipated).toBe(true);
 });
+
+it('[R216.1] solo guarda métricas de coordinación, sin duplicar coste ni añadirlas al hilo', async () => {
+  const {ports,inputs}=fixture(work,finish);
+  const decide=ports.decide;
+  const requestSize={ms:70,promptChars:60,systemChars:50,extra:'privado'};
+  ports.decide=async (...args)=>({...await decide(...args),resumed:inputs.length===2,requestSize,
+    usage:{inputTokens:12,cachedTokens:8,outputTokens:3}});
+  const session=new TeamSession(ports,'chat','Objetivo',limits);
+  session.start();
+  await vi.waitFor(()=>expect(session.chat.status).toBe('completed'));
+  const turn={ms:70,promptChars:60,systemChars:50,inputTokens:12,cachedTokens:8,outputTokens:3};
+  expect(session.chat.coordination).toEqual({decisions:2,resumed:1,turns:[{...turn,resumed:false},{...turn,resumed:true}]});
+  expect(session.chat.tokens).toBe(30);
+  expect(inputs[1]).not.toContain('promptChars');
+});
