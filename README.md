@@ -17,6 +17,8 @@
 
 ---
 
+**[Abrir la wiki de uso e ingeniería](docs/wiki.html)** · Desde el repositorio local, abre `docs/wiki.html` en el navegador. En GitHub descarga el archivo y ábrelo sin conexión. Incluye la guía de usuario, los esquemas técnicos, una ejecución comentada y las propuestas de experiencia de usuario.
+
 ## ⬇️ Descargar
 
 <div align="center">
@@ -36,7 +38,7 @@ La versión de desarrollo incluye los SDK de Codex y Claude. Puedes probar la ap
 2. En **Agentes**, crea una ficha o instala una carpeta o ZIP con archivos `.codex/agents/*.toml`. Revisa la propuesta antes de importarla. Elige modelo, esfuerzo de razonamiento, permisos, instrucciones, skills y contextos. La disponibilidad de modelos depende de la cuenta.
 3. Configura el supervisor, el verificador, el delegado y el observador en Ajustes. El asistente y las decisiones del diagrama usan el mismo motor. Si una ficha conserva un modelo del otro proveedor, se aplica el modelo por defecto sin cambiar el archivo.
 
-Los agentes Codex pueden leer, listar y escribir texto dentro de su carpeta según sus permisos y hacer preguntas. El asistente usa las acciones de la interfaz. Esta integración no ejecuta comandos ni conecta los MCP externos de la ficha. La terminal independiente de Claude sigue disponible. Usa límites de tokens o tiempo. El SDK de Codex no entrega un coste en dólares.
+Los agentes Codex pueden leer, listar y escribir texto dentro de su carpeta según sus permisos y hacer preguntas. El asistente usa las acciones de la interfaz. El adaptador no dispone de shell nativa. Puede usar herramientas de servidores MCP asignados y habilitados, según la configuración y los permisos. La terminal independiente de Claude sigue disponible. Usa límites de tokens o tiempo. El SDK de Codex no entrega un coste en dólares.
 
 <details>
 <summary><b>🪟 Windows</b></summary>

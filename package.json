@@ -28,6 +28,7 @@
     "lint": "eslint .",
     "check": "npm run typecheck && npm run lint && npm run test && npm run spec:check",
     "spec:check": "node scripts/spec-trace.mjs",
+    "wiki:update": "node scripts/wiki-data.mjs",
     "build:desktop": "node scripts/build-desktop.mjs",
     "start:desktop": "npm run build:desktop && electron apps/desktop",
     "test:web": "npm run test:studio -- --web",
