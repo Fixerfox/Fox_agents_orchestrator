@@ -459,3 +459,46 @@ it('[R213.4] [R203.1] reduce el catálogo solo con datos suficientes y conserva 
   await run(provider,query,req({chatDelivery:true,contextOnly:true}));
   expect(seen.options?.tools).toContain('Read');
 });
+
+it('[R217.1] [R217.2] reduce herramientas solo con skill completa autónoma y conserva contrato y conocimiento', async () => {
+  const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const root=await mkdtemp(path.join(tmpdir(),'orq-skill-'));
+  const directory=path.join(root,'.orquestador','skills','units');
+  const skill={id:'units',name:'Unidades',description:'Distingue unidades',body:'Una caja tiene 19 piezas.'};
+  const text={...newContext('manual','Manual'),value:'Solo cajas completas'};
+  const task='Contrato obligatorio en <handoff>: outputs debe contener total';
+  const base={chatDelivery:true,contextOnly:true,input:{text:'Dos cajas',files:[]},task};
+  const test=async (changes={},required=true,body=skill.body)=>{
+    const provider=env({projectRoot:root,workFolder:async()=>root},{engine:'codex'},
+      {model:'codex-default',permissions:'readonly',skillIds:[skill.id],contextIds:[text.id],
+        ...(required?{required:{skillIds:[skill.id]}}:{})},[text],[{...skill,body}]);
+    const {query,seen}=fake([ok()]);
+    const events=await run(provider,query,req({...base,...changes}));
+    return {events,tools:seen.options?.tools,system:promptText(seen.options?.systemPrompt),prompt:seen.prompt};
+  };
+  try {
+    expect((await test()).tools).toContain('Read');
+    await mkdir(directory,{recursive:true});
+    await writeFile(path.join(directory,'SKILL.md'),skill.body);
+    const minimal=await test();
+    expect(minimal.tools).toEqual(['AskUserQuestion']);
+    expect(minimal.events).toContainEqual(expect.objectContaining({type:'knowledge',kind:'skill',id:'units',required:true,via:'inline',contextOnly:true}));
+    for(const word of [skill.body,text.value,'Usa píxel art','Ponytail','issues','risks','pending','AskUserQuestion','<handoff>'])
+      expect(minimal.system).toContain(word);
+    expect(minimal.system).not.toContain(root);
+    expect(minimal.prompt).toContain(task);
+    const regular=await test({contextOnly:false});
+    expect(regular.tools).toContain('Read');
+    expect(regular.system.length).toBeGreaterThan(minimal.system.length);
+    for(const changes of [{chatDelivery:false},{input:{files:['a.md'],text:'Datos'}},{attempt:2},{initialReads:['archivo.txt']}])
+      expect((await test(changes)).tools).toContain('Read');
+    expect((await test({},false)).tools).toContain('Read');
+    await expect(test({},true,'a'.repeat(31000))).rejects.toThrow(/obligatorio/);
+    await writeFile(path.join(directory,'ayuda.txt'),'Anexo');
+    const attached=await test();
+    expect(attached.tools).toContain('Read');
+    expect(attached.system).toContain(directory);
+    expect(attached.events.some(e=>e.type==='knowledge' && e.contextOnly)).toBe(false);
+  } finally { await rm(root,{force:true,recursive:true,maxRetries:5}); }
+});

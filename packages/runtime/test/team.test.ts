@@ -533,6 +533,65 @@ it('[R185.1] aplica precedencia sin aproximaciones ni ejecución de texto', asyn
     expect(exactArithmetic(text)).toBeUndefined();
 });
 
+it('[R218.1] agrupa hasta cuatro niveles con precedencia y asociatividad por la izquierda', async () => {
+  const { exactArithmetic } = await import('../src/team-session');
+  expect(exactArithmetic('Calcula (3 + 4) × (5 - 8 ÷ 2)')).toBe('(3 + 4) × (5 - 8 ÷ 2) = 7');
+  expect(exactArithmetic('¿Cuánto es 96 / (6 / 2) / 4?')).toContain('= 8');
+  expect(exactArithmetic('15 - (3 - 1) - 5')).toContain('= 8');
+  expect(exactArithmetic('(-3) x (2+4)')).toContain('= -18');
+  expect(exactArithmetic('((((1+2))))')).toContain('= 3');
+  expect(exactArithmetic('(' + Array(12).fill('1').join('+') + ')')).toContain('= 12');
+  expect(exactArithmetic('(999999999999999 + 1)')).toContain('= 1000000000000000');
+  expect(exactArithmetic('(1' + ' '.repeat(295) + '+2)')).toContain('= 3');
+  for (const text of [
+    '(((((1+2)))))', '(1' + ' '.repeat(296) + '+2)', '(1000000000000000 + 1)',
+    '(' + Array(13).fill('1').join('+') + ')', '2(3+4)', '(3)(4)', '(1+2', '1+2)', '(1)', '()', '3+()',
+    '(1+2)/0', '6/(2-2)', '(3/2)*2', '(999999999999999*10)/10', '1+(2**3)', '1+(2 3)',
+    '(1+2); alert(3)', 'calcula (2+3) y guarda', 'delega (3+5)', '2+(3,4)',
+  ]) expect(exactArithmetic(text),text).toBeUndefined();
+});
+
+it('[R218.2] solo resuelve porcentajes explícitos con enteros no negativos y sin redondeo', async () => {
+  const { exactArithmetic } = await import('../src/team-session');
+  expect(exactArithmetic('¿Cuánto es el 15 % de 240?')).toBe('15 % de 240 = 36');
+  expect(exactArithmetic('Calcula 125% de 40')).toBe('125 % de 40 = 50');
+  expect(exactArithmetic('0% de 15')).toContain('= 0');
+  expect(exactArithmetic('25 % de 0')).toContain('= 0');
+  for (const text of ['15% de 241','-15% de 240','15 % de -240','15,5% de 240','15% de 2.400',
+    '999999999999999% de 999999999999900','15%240','15 % de 240 euros','15% de 240 + 5',
+    'Pide a un agente el 15% de 240','15% de 240 y guarda']) expect(exactArithmetic(text),text).toBeUndefined();
+});
+
+it('[R218.1] [R218.2] una consulta exacta inicial evita el modelo y los seguimientos conservan su contexto', async () => {
+  for (const goal of ['¿Cuánto es el 15 % de 240?', '(3 + 6) * 4']) {
+    const {ports,inputs,startTeam} = fixture(answer);
+    const initial = new TeamSession(ports,'chat',goal,limits);
+    initial.start();
+    await vi.waitFor(() => expect(initial.chat.status).toBe('completed'));
+    expect(initial.chat.messages.at(-1)?.text).toContain('= 36');
+    expect(initial.chat.tokens).toBe(0);
+    expect(initial.chat.coordination).toBeUndefined();
+    expect(inputs).toHaveLength(0);
+    expect(startTeam).not.toHaveBeenCalled();
+    const followUp = new TeamSession(ports,'chat',goal,limits,[],initial.chat);
+    followUp.start();
+    await vi.waitFor(() => expect(followUp.chat.status).toBe('completed'));
+    expect(inputs).toHaveLength(1);
+    expect(followUp.chat.tokens).toBe(10);
+    expect(followUp.chat.messages.at(-1)?.text).toBe(answer.message);
+  }
+});
+
+it('[R218.2] el cálculo local respeta una petición explícita de delegación', async () => {
+  const {ports,inputs,startTeam} = fixture(work,finish);
+  const session = new TeamSession(ports,'chat','Pide a Dev el 15 % de 240',limits);
+  session.start();
+  await vi.waitFor(() => expect(session.chat.status).toBe('completed'));
+  expect(inputs).toHaveLength(2);
+  expect(startTeam).toHaveBeenCalledTimes(1);
+  expect(session.chat.tokens).toBe(20);
+});
+
 it('[R196.1] anticipa más de dos pasos solo dentro del presupuesto de tandas', async () => {
   const { future } = await import('../src/anticipated');
   const next = Array.from({length: 5}, () => ({ action: 'work' }));

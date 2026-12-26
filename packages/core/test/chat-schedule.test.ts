@@ -152,3 +152,12 @@ it('[R204.1] anticipa solo rutas seleccionadas, literales y acreditadas', async 
   expect(initialReads(consumer!,[{...round,hadAlerts:true}])).toEqual([]);
   expect(initialReads(consumer!,[{...round,excludedFromReuse:true}])).toEqual([]);
 });
+
+it('[R217.1] solicita el perfil de datos con skills sin forzarlo cuando interviene un MCP',()=>{
+  const chat:TeamChat={schemaVersion:1,id:'chat',goal:'Consulta',status:'planning',messages:[],rounds:[],tokens:0,
+    limits:{mode:'auto',allowed:['fast'],depth:1,rounds:2,parallel:1}};
+  const request=(mcp:string[])=>teamPlan({action:'work',message:'Consulta',tasks:[{...one,contextOnly:true}]},
+    chat,[{...agents[0]!,skills:['units'],mcp}]).tasks[0];
+  expect(request([])?.contextOnly).toBe(true);
+  expect(request(['catalog'])?.contextOnly).toBeUndefined();
+});

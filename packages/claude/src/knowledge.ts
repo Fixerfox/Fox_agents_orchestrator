@@ -32,6 +32,21 @@ export interface KnowledgePlan {
   items: KnowledgeItem[];
 }
 
+/** Una skill incluida puede depender todavía de referencias o adjuntos de su carpeta. */
+export async function selfContainedSkills(plan: KnowledgePlan, ids: string[]): Promise<boolean> {
+  const skills = plan.items.filter(item => item.kind === 'skill');
+  if (skills.length !== ids.length) return false;
+  for (const id of ids) {
+    const item = skills.find(s => s.id === id);
+    if (!item?.required || item.mode !== 'inline' || !item.content?.trim()) return false;
+    try {
+      const entries = await fs.readdir(path.dirname(item.where), { withFileTypes: true });
+      if (entries.length !== 1 || entries[0]?.name !== 'SKILL.md' || !entries[0].isFile()) return false;
+    } catch { return false; }
+  }
+  return true;
+}
+
 export const skillFolder = (id: string) => `.orquestador/skills/${id}`;
 
 /** Ruta de `SKILL.md`, siempre absoluta: se lee desde cualquier carpeta de trabajo [R36.9][R92.1]. */

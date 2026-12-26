@@ -16,6 +16,8 @@ El hito indica cuándo debe estar cubierto por tests. `npm run spec:check` exige
 ## Índice
 | Spec | Título | Hito | Estado |
 |---|---|---|---|
+| [218](218-aritmetica-local.md) | Cálculo local exacto en chat | M23 | Implementada |
+| [217](217-especialistas-con-datos.md) | Especialistas con datos completos en chat | M23 | Implementada |
 | [216](216-costes-de-coordinacion.md) | Coste de las decisiones del coordinador | M23 | Implementada |
 | [215](215-capacidades-distribuidas.md) | Capacidades distribuidas en chat | M23 | Implementada |
 | [214](214-valor-contraste.md) | Valor de una segunda opinión en chat | M23 | Implementada |

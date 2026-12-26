@@ -263,7 +263,7 @@ async function attemptOnce(step: StepContext, node: DiagramNode, input: Payload,
           break;
         }
         case 'knowledge':
-          step.emitter.emit({ type: 'knowledge.used', nodeId: node.id, attempt, kind: ev.kind, id: ev.id, via: ev.via, required: ev.required }, path);
+          step.emitter.emit({ type: 'knowledge.used', ...(ev.contextOnly ? { contextOnly: true as const } : {}), nodeId: node.id, attempt, kind: ev.kind, id: ev.id, via: ev.via, required: ev.required }, path);
           break;
         case 'knowledge_unmet':
           step.emitter.emit({ type: 'knowledge.unmet', nodeId: node.id, attempt, kind: ev.kind, id: ev.id }, path);

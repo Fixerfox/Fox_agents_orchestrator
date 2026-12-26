@@ -375,7 +375,7 @@ export function teamPlan(raw: unknown, chat: TeamChat, agents: TeamAgent[]) {
     const mode = offered[i];
     if (task.profile?.engine === 'codex' && !task.requiredMcp && !task.temporary && !task.after && !task.retryOf &&
         !task.profile.mcp?.length && !task.profile.servers?.length) {
-      if (mode.contextOnly === true && !mode.readInputs && task.profile.permission === 'readonly' && !task.profile.skills.length)
+      if (mode.contextOnly === true && !mode.readInputs && task.profile.permission === 'readonly')
         task.contextOnly = true;
       if (mode.readInputs === true && !mode.contextOnly) {
         const paths = initialReads(task,chat.rounds.slice(chat.turnStart ?? 0));

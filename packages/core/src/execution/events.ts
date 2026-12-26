@@ -110,7 +110,7 @@ export type EventBody =
   /** Imagen de una herramienta, guardada aparte; sin `mediaId` si no se guardó y `skipped` dice por qué [R100.6]. */
   | { type: 'tool.media'; nodeId: Id; tool: string; mime: string; size: number; mediaId?: string; skipped?: MediaSkip }
   /** Skill, contexto o MCP entregado o usado por el agente en un intento [R36.13]. */
-  | { type: 'knowledge.used'; nodeId: Id; attempt: number; kind: KnowledgeKind; id: Id; via: KnowledgeVia; required: boolean }
+  | { type: 'knowledge.used'; contextOnly?: true; nodeId: Id; attempt: number; kind: KnowledgeKind; id: Id; via: KnowledgeVia; required: boolean }
   /** Obligatorio que el agente no usó en un intento [R36.13]. */
   | { type: 'knowledge.unmet'; nodeId: Id; attempt: number; kind: KnowledgeKind; id: Id }
   | { type: 'agent.question'; nodeId: Id; questionId: string; text: string; options?: string[]; /** Confirmación del paso [R43.5]. */ confirm?: { round: number }; /** [R45.3] */ kind?: QuestionKind; /** Revisión humana [R53.3] */ review?: ReviewQuestion; /** Conflicto al juntar ramas [R73.14] */ conflict?: ConflictQuestion }

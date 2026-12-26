@@ -11,7 +11,7 @@ import { MessageMapper } from './mapper';
 import { buildSystemPrompt, buildUserPrompt, claudeCodePrompt } from './prompt';
 import type { PermissionResult, QueryFn, SdkMcpServer } from './sdk-types';
 import { createMcpPolicy, sdkMcpConfig, type ResolvedMcp } from './mcp';
-import { KnowledgeTracker, describeKnowledge, planKnowledge } from './knowledge';
+import { KnowledgeTracker, describeKnowledge, planKnowledge, selfContainedSkills } from './knowledge';
 import { WRITE_TOOLS, agentTools, createWritePolicy, withIsolation, withScope, withSelfProtection, withVerifier, guardedPolicy, summarizeFolder, type WritePolicyDeps } from './workfolder';
 import { CommandWatch, type CommandChange } from './changes';
 import { FolderJournal } from './folder-journal';
@@ -107,7 +107,6 @@ export class ProviderAdapter implements AgentAdapter {
     // En una rama en paralelo, el paso trabaja en su espacio y la carpeta original queda fuera [R73.8].
     const original = request.workspace ? (chosen ?? this.env.projectRoot) : undefined;
     const folder = request.workspace?.dir ?? chosen;
-    const summary = folder ? await summarizeFolder(folder) : undefined;
     let finished = false;
     const root = folder ?? this.env.projectRoot;
     // Archivos que la política dejó crear o modificar; pasan a la salida del nodo [R31.12].
@@ -138,8 +137,11 @@ export class ProviderAdapter implements AgentAdapter {
       const level = effectivePermission(agent, settings);
       const chat = request.chatDelivery && settings.engine === 'codex';
       const dataOnly = chat && request.contextOnly && level === 'readonly' && !agent.askFirst &&
-        !assigned.length && !skills.length && contexts.every(c => c.kind === 'text') &&
-        !request.input.files.length && !request.projectMemory && !request.missing?.length && !request.verify;
+        !assigned.length && contexts.every(c => c.kind === 'text') &&
+        !request.input.files.length && !request.projectMemory && !request.missing?.length && !request.verify &&
+        !request.initialReads?.length && !request.resume && !request.previousAttempt && request.attempt === 1 &&
+        await selfContainedSkills(plan, known.skillIds ?? []);
+      const summary = !dataOnly && folder ? await summarizeFolder(folder) : undefined;
       const reads = chat && !dataOnly && !agent.askFirst && !assigned.length && !request.resume && !request.verify &&
         !request.previousAttempt && request.attempt === 1 && request.initialReads;
       // La política corre en canUseTool y en el gancho, con una sola decisión por llamada [R50.4].
@@ -199,6 +201,7 @@ export class ProviderAdapter implements AgentAdapter {
         systemPrompt: claudeCodePrompt(
           buildSystemPrompt(agent, contexts, skills, dataOnly ? undefined : summary ?? { text: '(carpeta del proyecto)' }, plan, {
             ...(chat ? { codexChat:true } : {}),
+            ...(dataOnly && skills.length ? { inlineOnly: true } : {}),
             ...(request.chatDelivery ? { chatDelivery: true } : {}),
             ...(request.confirm ? { confirm: true } : {}),
             ...(request.split ? { split: request.split } : {}),
@@ -213,7 +216,7 @@ export class ProviderAdapter implements AgentAdapter {
         hooks: { PreToolUse: [{ hooks: [guard.hook], timeout: HOOK_TIMEOUT_S }] },
       };
       await branches.start();
-      for (const u of tracker.inlined()) yield { type: 'knowledge', kind: u.item.kind, id: u.item.id, via: u.via, required: true };
+      for (const u of tracker.inlined()) yield { type: 'knowledge', kind: u.item.kind, id: u.item.id, via: u.via, required: true, ...(dataOnly && u.item.kind === 'skill' ? { contextOnly: true as const } : {}) };
       const fullPrompt = buildUserPrompt(request.input, request.previousAnswers, request.task, missed.map((i) => `«${i.name}»`), request.previousAttempt, request.memory, request.loop, request.flow);
       // Continuar la sesión: solo el mensaje nuevo; si el SDK no la encuentra, se empieza de cero con todo [R109.5][R109.7].
       const key = settings.engine === 'codex' && request.chatDelivery && !request.workspace && !request.verify &&

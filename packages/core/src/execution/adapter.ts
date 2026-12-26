@@ -43,7 +43,7 @@ export type AgentStreamEvent =
   | { type: 'file_partial'; path: string; reason: PartialReason }
   | { type: 'result'; text: string; files?: string[] }
   /** Un elemento de conocimiento se ha entregado o usado en este intento [R36.13]. */
-  | { type: 'knowledge'; kind: KnowledgeKind; id: Id; via: KnowledgeVia; required: boolean }
+  | { type: 'knowledge'; contextOnly?: true; kind: KnowledgeKind; id: Id; via: KnowledgeVia; required: boolean }
   /** Un elemento obligatorio no se usó [R36.13]. */
   | { type: 'knowledge_unmet'; kind: KnowledgeKind; id: Id };
 

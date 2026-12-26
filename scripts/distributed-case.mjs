@@ -70,6 +70,8 @@ export function traceTask(task, round, events, skills) {
   const loaded = run.filter(e=>e.type==='knowledge.used' && e.kind==='skill');
   return {
     id:task.id, agent:task.agentId, skill:own?.id, dependencies:task.dependsOn,
+    requestedContextOnly: task.contextOnly===true,
+    appliedContextOnly:!!own && loaded.some(e=>e.id===own.id && e.via==='inline' && e.required && e.contextOnly===true),
     requiredInline:!!own && loaded.some(e=>e.id===own.id && e.via==='inline' && e.required),
     otherSkills:loaded.filter(e=>e.id!==own?.id).map(e=>e.id),
     requestRefs:skills.filter(s=>contains(requests,s.ref)).map(s=>s.id),

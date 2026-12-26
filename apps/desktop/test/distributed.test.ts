@@ -30,13 +30,15 @@ it('[R215.2] exige mínimo factible, presencia de datos y referencias sin acepta
   }
 });
 
-it('[R215.3] separa entrega de skill, referencia estructurada y consulta externa',()=>{
+it('[R217.2] [R215.3] separa entrega de skill, referencia estructurada y consulta externa',()=>{
   const {skills}=scenario(1);
   const task = {id:'t1',agentId:'planta',profile:{skills:['rendimiento']}};
   const round = {records:[{taskId:'t1',kind:'result',status:'succeeded',declared:{outputs:{ref:skills[0].ref}}}]};
   const events = [{type:'knowledge.used',kind:'skill',via:'inline',required:true,id:'rendimiento',nodeId:'t1'}];
   expect(traceTask(task,round,[],skills)).toMatchObject({requiredInline:false,structuredRefs:['rendimiento']});
-  expect(traceTask(task,{records:[]},events,skills)).toMatchObject({requiredInline:true,recordRefs:[]});
+  expect(traceTask(task,{records:[]},events,skills)).toMatchObject({requiredInline:true,recordRefs:[],appliedContextOnly:false});
+  expect(traceTask({...task,contextOnly:true},round,[{...events[0],contextOnly:true}],skills))
+    .toMatchObject({requestedContextOnly:true,appliedContextOnly:true});
   expect(traceTask(task,round,[...events,{type:'tool.called',nodeId:'t1'}],skills)).toMatchObject({tools:1});
 });
 

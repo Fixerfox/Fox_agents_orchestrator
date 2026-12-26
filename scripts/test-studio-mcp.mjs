@@ -487,6 +487,17 @@ try {
   await call('team_start', { goal: 'Prefiero los entornos de cobre.', allowed: [] });
   assert.equal((await call('team_wait')).status, 'completed');
   assert.ok((await call('project_recall')).items.some(i => i.kind === 'preference' && i.text.includes('cobre')));
+  // R218.1 y R218.2 · el cálculo se resuelve en el motor incluso con agentes disponibles.
+  for (const [goal,expected] of [['Calcula (56 + 8) / (6 - 2)',16],['¿Cuánto es el 15 % de 240?',36]]) {
+    await call('team_start',{goal,allowed});
+    const result = await call('team_wait');
+    assert.equal(result.status,'completed');
+    assert.equal(result.tokens,0);
+    assert.equal(result.coordination,undefined);
+    assert.deepEqual(result.rounds,[]);
+    assert.ok(result.message.text.endsWith(' = '+expected));
+    console.log('Cálculo local',result.message.text,result.tokens,'tokens');
+  }
   await call('team_start', { goal: 'Objetivo descartable', allowed });
   assert.equal((await call('team_wait')).status, 'approval');
   assert.equal((await call('team_control', { action: 'cancel' })).status, 'cancelled');

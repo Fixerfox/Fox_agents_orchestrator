@@ -1,34 +1,13 @@
 import { ChatKeys, followUpKind, inspectOutputs } from './chat-continuity';
+import { exactExpression } from './chat-arithmetic';
 import { anticipate, future } from './anticipated';
 import { taskEvidence, exactAggregate, containsSecrets, recoveryFor, mcpKey, plannerInput, recordsOf, redactString, teamDiagram, teamPlan, type TeamRound, type TeamAgent, type TeamChat, type TeamLimits, type RunEvent, type TransformUsage } from '@orquestador/core';
 import type { RunService } from './run-service';
 
-function arithmeticChain(text: string) {
-  if (text.length > 300) return;
-  const expression = text.trim().replace(/^(?:calcula|¿?cuánto es)\s+/iu, '').replace(/\?$/, '');
-  if (!/^-?\d{1,15}(?:\s*[+×x*/÷-]\s*\d{1,15}){2,11}$/iu.test(expression)) return;
-  const parts = expression.match(/^-?\d+|[+×x*/÷-]|\d+/giu)!;
-  let total = 0n;
-  let term = BigInt(parts.shift()!);
-  while (parts.length) {
-    const op = parts.shift()!;
-    const n = BigInt(parts.shift()!);
-    if (op === '+' || op === '-') {
-      total += term;
-      term = op === '-' ? -n : n;
-    } else if (op === '/' || op === '÷') {
-      if (!n || term % n) return;
-      term /= n;
-    } else term *= n;
-    if (![total,term].every(v => Number.isSafeInteger(Number(v)))) return;
-  }
-  if (Number.isSafeInteger(Number(total + term))) return expression + ' = ' + (total + term);
-}
-
 /** Gramática cerrada. La aritmética ambigua se deja al coordinador. */
 export function exactArithmetic(text: string): string | undefined {
   const match = /^(?:(?:calcula|cuánto es|¿cuánto es)\s+)?(-?\d{1,15})\s*([+\-×*x/÷])\s*(-?\d{1,15})[?]?$/iu.exec(text.trim());
-  if (!match) return exactAggregate(text)?.detail ?? arithmeticChain(text);
+  if (!match) return exactAggregate(text)?.detail ?? exactExpression(text);
   const a = BigInt(match[1]!);
   const b = BigInt(match[3]!);
   const op = match[2]!.toLowerCase();

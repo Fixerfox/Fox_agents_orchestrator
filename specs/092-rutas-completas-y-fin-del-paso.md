@@ -18,7 +18,7 @@ Además, R36.9 pedía rutas legibles desde el directorio del agente, pero solo s
 
 ## Requisitos
 - **R92.1** [M17b] La ruta de una skill es siempre absoluta: `<proyecto>/.orquestador/skills/<id>/SKILL.md`. Así se puede leer desde cualquier carpeta de trabajo y no depende de R36.9.
-- **R92.2** [M17b] Cada skill obligatoria pegada entera lleva, bajo su título, «Carpeta de esta skill: <ruta absoluta>. Lo que la skill llama «junto a este SKILL.md» o «referencias/» está ahí.»
+- **R92.2** [M17b] Salvo en el perfil sin acceso a archivos de SPEC-217, cada skill obligatoria pegada entera lleva, bajo su título, «Carpeta de esta skill: <ruta absoluta>. Lo que la skill llama «junto a este SKILL.md» o «referencias/» está ahí.»
 - **R92.3** [M17b] Un contexto de archivo se resuelve respecto a la carpeta del proyecto, no a la de trabajo, y se entrega con su ruta absoluta. Al pegarlo entero lleva «(archivo: <ruta absoluta>)». No se lee nada fuera de la carpeta del proyecto.
 - **R92.4** [M17b] El prompt de los agentes con carpeta de trabajo dice: «Lo que necesitas está en tu carpeta de trabajo, en la del proyecto (<ruta>) o en las rutas que se te dan aquí. No busques por todo el disco (find /, dir /s C:\, Get-ChildItem -Recurse en la raíz): si algo no aparece, pregúntalo.»
 - **R92.5** [M17b] En cuanto el SDK entrega el resultado, el adaptador deja de leer mensajes y aborta la sesión (`AbortController`). Así el paso termina aunque quede una tarea en segundo plano, y Claude Code cierra lo que lanzó.
